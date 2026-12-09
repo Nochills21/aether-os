@@ -2,6 +2,7 @@
 //! dock, and every first-party window as ordinary widgets, using only values
 //! parsed from `design/theme.toml`.
 
+mod activity;
 mod app;
 mod capture;
 mod interaction;
@@ -17,8 +18,16 @@ mod connect;
 mod dev;
 mod display_audio;
 mod gaming;
+mod groups;
 mod management;
 mod network;
+mod notifications;
+mod palette;
+mod session;
+mod shortcuts;
+mod terminal;
+mod windows;
+mod workspaces;
 mod builder;
 mod organization;
 mod spaces;
@@ -113,6 +122,9 @@ pub enum Screen {
     ControlCenter,
     Menus,
     Skills,
+    Terminal,
+    Timeline,
+    Palette,
 }
 
 impl Screen {
@@ -140,6 +152,9 @@ impl Screen {
             "control" | "control-center" => Screen::ControlCenter,
             "menus" => Screen::Menus,
             "skills" | "flow" => Screen::Skills,
+            "terminal" | "cli" => Screen::Terminal,
+            "timeline" | "activity" => Screen::Timeline,
+            "palette" | "command-palette" => Screen::Palette,
             _ => return None,
         })
     }
@@ -167,9 +182,12 @@ impl Screen {
             Screen::ControlCenter => "control-center",
             Screen::Menus => "menus",
             Screen::Skills => "skills",
+            Screen::Terminal => "terminal",
+            Screen::Timeline => "timeline",
+            Screen::Palette => "palette",
         }
     }
-    pub fn all() -> [Screen; 22] {
+    pub fn all() -> [Screen; 25] {
         [
             Screen::Desktop,
             Screen::Files,
@@ -193,6 +211,9 @@ impl Screen {
             Screen::ControlCenter,
             Screen::Menus,
             Screen::Skills,
+            Screen::Terminal,
+            Screen::Timeline,
+            Screen::Palette,
         ]
     }
 }

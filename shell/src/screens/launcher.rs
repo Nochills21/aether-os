@@ -20,8 +20,8 @@ impl Default for LauncherState {
 }
 
 impl LauncherState {
-    pub fn apps() -> [WindowId; 18] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Organization, WindowId::Builder]
+    pub fn apps() -> [WindowId; 20] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline]
     }
 
     pub fn filtered(&self) -> Vec<WindowId> {
@@ -128,6 +128,8 @@ pub fn draw(
             WindowId::Skills => Icon::Aether,
             WindowId::Organization => Icon::Network,
             WindowId::Builder => Icon::Chip,
+            WindowId::Terminal => Icon::Code,
+            WindowId::Timeline => Icon::Refresh,
         };
         widgets::icon(&painter, Rect::from_center_size(Pos2::new(row.left() + 24.0, row.center().y), Vec2::splat(18.0)), glyph, theme.colors.text_secondary());
         painter.text(Pos2::new(row.left() + 46.0, row.center().y), Align2::LEFT_CENTER, app.app_name(), ty.medium(ty.body), theme.colors.text_primary());

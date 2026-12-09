@@ -34,6 +34,8 @@ pub enum WindowId {
     Skills,
     Organization,
     Builder,
+    Terminal,
+    Timeline,
 }
 
 impl WindowId {
@@ -58,6 +60,8 @@ impl WindowId {
             WindowId::Skills => "Aether Flow - Skills",
             WindowId::Organization => "Aether Organization",
             WindowId::Builder => "Aether Image Builder",
+            WindowId::Terminal => "Aether Terminal",
+            WindowId::Timeline => "Activity Timeline",
         }
     }
     pub fn app_name(self) -> &'static str {
@@ -81,10 +85,41 @@ impl WindowId {
             WindowId::Skills => "Aether Flow",
             WindowId::Organization => "Aether Organization",
             WindowId::Builder => "Aether Image Builder",
+            WindowId::Terminal => "Aether Terminal",
+            WindowId::Timeline => "Activity",
         }
     }
-    pub fn all() -> [WindowId; 19] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder]
+    /// Lower-case key used by the palette, the terminal and saved sessions.
+    pub fn key(self) -> &'static str {
+        match self {
+            WindowId::Files => "files",
+            WindowId::FilesTab => "files-tab",
+            WindowId::Settings => "settings",
+            WindowId::Monitor => "monitor",
+            WindowId::Assistant => "assistant",
+            WindowId::Store => "store",
+            WindowId::Recovery => "recovery",
+            WindowId::Hardware => "hardware",
+            WindowId::Power => "power",
+            WindowId::Connect => "connect",
+            WindowId::Network => "network",
+            WindowId::DisplayAudio => "display",
+            WindowId::Dev => "dev",
+            WindowId::Gaming => "gaming",
+            WindowId::Browser => "browser",
+            WindowId::Spaces => "spaces",
+            WindowId::Skills => "skills",
+            WindowId::Organization => "organization",
+            WindowId::Builder => "builder",
+            WindowId::Terminal => "terminal",
+            WindowId::Timeline => "activity",
+        }
+    }
+    pub fn from_key(key: &str) -> Option<Self> {
+        WindowId::all().into_iter().find(|id| id.key() == key)
+    }
+    pub fn all() -> [WindowId; 21] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline]
     }
 }
 
@@ -98,20 +133,13 @@ pub struct FloatingWindow {
     pub restore: Option<Rect>,
     pub workspace: usize,
     pub anim: f32,
+    pub minimized: bool,
 }
 
 impl FloatingWindow {
     fn new(id: WindowId, rect: Rect) -> Self {
-        Self { id, rect, open: false, z: 1, maximized: false, restore: None, workspace: 0, anim: 0.0 }
+        Self { id, rect, open: false, z: 1, maximized: false, restore: None, workspace: 0, anim: 0.0, minimized: false }
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct Notice {
-    pub title: String,
-    pub body: String,
-    pub at: chrono::DateTime<chrono::Local>,
-    pub unread: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -154,7 +182,7 @@ pub enum Cmd {
     SnapWindow(WindowId, u8),
     ToggleNotifications(bool),
     ToggleCalendar(bool),
-    DismissNotice(usize),
+    DismissNotice(u64),
     ClearNotices,
     NudgeVolume(f32),
     NudgeBrightness(f32),
@@ -254,6 +282,46 @@ pub enum Cmd {
     SpacesPlan(String),
     SpacesPlanRun,
     SpacesPlanDismiss,
+    Palette(bool),
+    PaletteRun,
+    PaletteKind(bool),
+    ShortcutsOpen(bool),
+    ShortcutBind(String, String),
+    ShortcutReset(String),
+    ShortcutResetAll,
+    TerminalSubmit,
+    TerminalKill,
+    TerminalClear,
+    TerminalNewTab,
+    TerminalCloseTab(usize),
+    TerminalTab(usize),
+    TerminalConfirm(bool),
+    TerminalFont(f32),
+    TerminalCursor,
+    TerminalColors,
+    TerminalOpacity(f32),
+    TimelineRecord(bool),
+    TimelineClear,
+    TimelineOpen(String),
+    WorkspaceCreate(String),
+    WorkspaceRename(usize, String),
+    WorkspaceDelete(usize),
+    WorkspaceNext,
+    WorkspacePrev,
+    WindowLayout(usize),
+    WindowMinimize(WindowId),
+    WindowSnapZone(WindowId, u8),
+    NotificationMarkAllRead,
+    GroupsOpen(bool),
+    GroupCreate(String),
+    GroupRename(usize, String),
+    GroupDelete(usize),
+    GroupPin(usize),
+    GroupAdd(usize, String),
+    GroupRemove(usize, String),
+    GroupApply(usize),
+    GroupDesktop(usize),
+    GroupSmart,
     QuitDialog,
     Confirm,
     CancelDialog,
@@ -306,6 +374,22 @@ pub struct ShellCore {
     pub text_scale: f32,
     pub pixels_per_point: f32,
     pub workspace: usize,
+    pub desktops: crate::workspaces::Workspaces,
+    pub palette: crate::palette::Palette,
+    pub shortcuts: crate::shortcuts::Shortcuts,
+    pub shortcut_view: crate::screens::shortcuts::ShortcutView,
+    pub shortcuts_open: bool,
+    pub window_mgr: crate::windows::Manager,
+    pub terminal: crate::terminal::Terminal,
+    pub timeline: crate::activity::Timeline,
+    pub timeline_view: crate::screens::timeline::TimelineView,
+    pub groups: crate::groups::Groups,
+    pub groups_open: bool,
+    pub groups_view: crate::screens::groups::GroupsView,
+    pub session: crate::session::Session,
+    pub config_dir: PathBuf,
+    pub file_index: Vec<crate::palette::Entry>,
+    pub last_session_save: Instant,
     pub files: crate::screens::files::FilesState,
     pub settings: crate::screens::settings::SettingsState,
     pub monitor: crate::screens::monitor::MonitorState,
@@ -349,7 +433,7 @@ pub struct ShellCore {
     pub tiling: bool,
     pub workspace_anim: f32,
     pub closing: Vec<(Rect, Instant)>,
-    pub notifications: Vec<Notice>,
+    pub notices: crate::notifications::Center,
     pub notif_open: bool,
     pub calendar_open: bool,
     pub month_offset: i32,
@@ -402,6 +486,8 @@ impl ShellCore {
             FloatingWindow::new(WindowId::Skills, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(1000.0, 600.0))),
             FloatingWindow::new(WindowId::Organization, Rect::from_min_size(Pos2::new(56.0, 56.0), Vec2::new(1180.0, 700.0))),
             FloatingWindow::new(WindowId::Builder, Rect::from_min_size(Pos2::new(56.0, 56.0), Vec2::new(1180.0, 700.0))),
+            FloatingWindow::new(WindowId::Terminal, Rect::from_min_size(Pos2::new(120.0, 120.0), Vec2::new(900.0, 520.0))),
+            FloatingWindow::new(WindowId::Timeline, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(860.0, 580.0))),
         ];
         let mut core = Self {
             theme,
@@ -420,6 +506,28 @@ impl ShellCore {
             text_scale: 1.0,
             pixels_per_point: 1.0,
             workspace: 0,
+            desktops: crate::workspaces::Workspaces::new(),
+            palette: crate::palette::Palette::new(),
+            shortcuts: crate::shortcuts::Shortcuts::new(),
+            shortcut_view: crate::screens::shortcuts::ShortcutView::default(),
+            shortcuts_open: false,
+            window_mgr: crate::windows::Manager::new(),
+            terminal: crate::terminal::Terminal::new(std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
+            timeline: crate::activity::Timeline::new(),
+            timeline_view: crate::screens::timeline::TimelineView::default(),
+            groups: crate::groups::Groups::new(),
+            groups_open: false,
+            groups_view: crate::screens::groups::GroupsView::default(),
+            session: crate::session::Session {
+                path: PathBuf::new(),
+                restore: true,
+                last: None,
+                after_unexpected_stop: false,
+                notice: None,
+            },
+            config_dir: PathBuf::new(),
+            file_index: Vec::new(),
+            last_session_save: Instant::now(),
             files: crate::screens::files::FilesState::new(),
             settings: crate::screens::settings::SettingsState::default(),
             monitor: crate::screens::monitor::MonitorState::new(),
@@ -463,20 +571,7 @@ impl ShellCore {
             tiling: false,
             workspace_anim: 0.0,
             closing: Vec::new(),
-            notifications: vec![
-                Notice {
-                    title: "Aether Flow is active".into(),
-                    body: "Translucent surfaces use the cached compositor material.".into(),
-                    at: chrono::Local::now() - chrono::Duration::minutes(4),
-                    unread: true,
-                },
-                Notice {
-                    title: "All systems nominal".into(),
-                    body: "Network, storage and session services report ready.".into(),
-                    at: chrono::Local::now() - chrono::Duration::hours(1),
-                    unread: false,
-                },
-            ],
+            notices: crate::notifications::Center::new(),
             notif_open: false,
             calendar_open: false,
             month_offset: 0,
@@ -511,6 +606,19 @@ impl ShellCore {
         core.windows = windows;
         core.files = crate::screens::files::FilesState::at(core.design_dir());
         core.files.sidebar = 1;
+        core.config_dir = core.args.state_path.as_ref().and_then(|path| path.parent().map(|parent| parent.to_path_buf())).unwrap_or_else(|| crate::prefs::default_path().parent().map(|parent| parent.to_path_buf()).unwrap_or_else(|| PathBuf::from(".")));
+        core.shortcuts = crate::shortcuts::Shortcuts::load(&core.config_path("shortcuts.conf"));
+        core.palette = crate::palette::Palette::load(&core.config_path("palette.state"));
+        core.desktops = crate::workspaces::Workspaces::load(&core.config_path("desktops.conf"));
+        core.notices = crate::notifications::Center::load(&core.config_path("notifications.json"));
+        core.timeline = crate::activity::Timeline::load(&core.config_path("activity.json"));
+        core.groups = crate::groups::Groups::load(&core.config_path("groups.json"));
+        let known: Vec<&str> = WindowId::all().iter().map(|id| id.key()).collect();
+        core.groups.purge(&known);
+        core.terminal.appearance = crate::terminal::Appearance::parse(&std::fs::read_to_string(core.config_path("terminal.conf")).unwrap_or_default());
+        core.session = crate::session::Session::start(core.config_path("session.json"), true);
+        core.workspace = core.desktops.current;
+        core.restore_session();
 
         match args.screen {
             crate::Screen::Desktop => {}
@@ -543,6 +651,23 @@ impl ShellCore {
                 core.launcher_open = true;
             }
             crate::Screen::ControlCenter => core.control_open = true,
+            crate::Screen::Terminal => {
+                core.terminal.active_mut().input = "help".into();
+                core.handle(Cmd::TerminalSubmit);
+                core.handle(Cmd::TerminalFont(-1.0));
+                core.open(WindowId::Terminal);
+            }
+            crate::Screen::Timeline => {
+                core.record_activity(crate::activity::Kind::App, "app:files", "Opened Files");
+                core.record_activity(crate::activity::Kind::File, "design/theme.toml", "Opened theme.toml");
+                core.record_activity(crate::activity::Kind::Workspace, "desktop-2", "Switched to Desktop 2");
+                core.open(WindowId::Timeline);
+            }
+            crate::Screen::Palette => {
+                core.open_palette();
+                core.palette.set_query("files");
+                core.palette.anim = 1.0;
+            }
             crate::Screen::Menus => {
                 core.menu = Some(MenuState {
                     anchor: Pos2::new(size.0 - 24.0, size.1 - 96.0),
@@ -644,6 +769,14 @@ impl ShellCore {
         }
         self.active = Some(id);
         self.bring_to_front(id);
+        self.window_mgr.open(id.key());
+        if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
+            window.minimized = false;
+        }
+        if let Some(window) = self.windows.iter().find(|window| window.id == id) {
+            self.desktops.observe(self.workspace, id.key(), Self::rect4(window.rect), window.maximized);
+        }
+        self.record_activity(crate::activity::Kind::App, &format!("app:{}", id.key()), &format!("Opened {}", id.app_name()));
         if self.tiling {
             self.arrange_tiles();
         }
@@ -691,7 +824,8 @@ impl ShellCore {
                 }
             }
         }
-        self.workspace = switch.workspace.min(switch.desktops.saturating_sub(1)).min(3);
+        self.workspace = switch.workspace.min(switch.desktops.saturating_sub(1)).min(self.desktops.len().saturating_sub(1));
+        self.desktops.current = self.workspace;
         self.workspace_anim = 1.0;
         self.active = self.windows.iter().filter(|window| window.open && window.workspace == self.workspace).max_by_key(|window| window.z).map(|window| window.id);
         let power_ok = if self.power.profile == switch.power { true } else { self.power.set_profile(switch.power, false) };
@@ -706,12 +840,493 @@ impl ShellCore {
         self.spaces.save();
     }
 
-    fn push_notice(&mut self, notice: Notice) {
+    fn push_notice(&mut self, category: crate::notifications::Category, title: &str, body: &str) -> u64 {
         if self.spaces.silenced() {
             self.spaces.suppress();
+            return 0;
+        }
+        let id = self.notices.push(category, title, body, chrono::Local::now().timestamp());
+        self.save_notices();
+        id
+    }
+
+    pub fn config_path(&self, name: &str) -> PathBuf {
+        self.config_dir.join(name)
+    }
+
+    fn save_notices(&self) {
+        if let Err(error) = self.notices.save(&self.config_path("notifications.json")) {
+            eprintln!("notifications: {error}");
+        }
+    }
+
+    fn save_desktops(&self) {
+        if let Err(error) = self.desktops.save(&self.config_path("desktops.conf")) {
+            eprintln!("desktops: {error}");
+        }
+    }
+
+    fn save_shortcuts(&self) {
+        if let Err(error) = self.shortcuts.save(&self.config_path("shortcuts.conf")) {
+            eprintln!("shortcuts: {error}");
+        }
+    }
+
+    fn save_palette_state(&self) {
+        if let Err(error) = self.palette.save(&self.config_path("palette.state")) {
+            eprintln!("palette: {error}");
+        }
+    }
+
+    fn save_groups(&self) {
+        if let Err(error) = self.groups.save(&self.config_path("groups.json")) {
+            eprintln!("groups: {error}");
+        }
+    }
+
+    fn save_terminal_config(&self) {
+        if let Err(error) = std::fs::write(self.config_path("terminal.conf"), self.terminal.appearance.render()) {
+            eprintln!("terminal: {error}");
+        }
+    }
+
+    fn record_activity(&mut self, kind: crate::activity::Kind, id: &str, label: &str) {
+        if self.timeline.record(kind, id, label, chrono::Local::now().timestamp()) {
+            if let Err(error) = self.timeline.save(&self.config_path("activity.json")) {
+                eprintln!("activity: {error}");
+            }
+        }
+    }
+
+    fn rebuild_palette(&mut self) {
+        let mut entries: Vec<crate::palette::Entry> = Vec::new();
+        for id in WindowId::all() {
+            if id == WindowId::FilesTab {
+                continue;
+            }
+            entries.push(crate::palette::Entry::new(&format!("app:{}", id.key()), id.app_name(), id.title(), crate::palette::Kind::App).with_keywords(&["open", "window"]));
+        }
+        for (index, label) in ["Appearance", "Motion", "Display", "Aether AI", "Apps", "About"].iter().enumerate() {
+            entries.push(crate::palette::Entry::new(&format!("settings:{index}"), *label, "Settings", crate::palette::Kind::Setting).with_keywords(&["preferences", "options", "configure"]));
+        }
+        let commands = [
+            ("theme-dark", "Switch to the dark theme", "Appearance"),
+            ("theme-light", "Switch to the light theme", "Appearance"),
+            ("theme-toggle", "Toggle the theme", "Appearance"),
+            ("wallpaper-next", "Next wallpaper", "Desktop"),
+            ("dock-position", "Cycle the dock position", "Desktop"),
+            ("tiling", "Toggle window tiling", "Windows"),
+            ("layout-2", "Arrange windows in two columns", "Windows"),
+            ("layout-3", "Arrange windows in three columns", "Windows"),
+            ("layout-main", "Arrange windows as main and stack", "Windows"),
+            ("layout-grid", "Arrange windows in a grid", "Windows"),
+            ("lock", "Lock the screen", "System"),
+            ("notifications", "Open notifications", "System"),
+            ("timeline", "Open the activity timeline", "System"),
+            ("shortcuts", "Keyboard shortcuts", "System"),
+            ("terminal", "Open Aether Terminal", "Terminal"),
+            ("terminal-new-tab", "New terminal tab", "Terminal"),
+            ("workspace-new", "New workspace", "Workspaces"),
+            ("session-toggle", "Toggle session restore", "System"),
+            ("reset-appearance", "Reset appearance", "System"),
+            ("palette", "Open the command palette", "Desktop"),
+            ("groups", "Window groups", "Collections of windows used together"),
+            ("groups-smart", "Group related windows", "Smart grouping of open windows"),
+        ];
+        for (id, title, detail) in commands {
+            entries.push(crate::palette::Entry::new(&format!("cmd:{id}"), title, detail, crate::palette::Kind::Command));
+        }
+        for (index, desktop) in self.desktops.desktops.iter().enumerate() {
+            entries.push(crate::palette::Entry::new(&format!("desktop:{index}"), &desktop.name, &format!("Workspace {} · {} windows", index + 1, desktop.count()), crate::palette::Kind::Workspace).with_keywords(&["desktop", "workspace", "switch"]));
+        }
+        for event in self.timeline.recent(crate::activity::Kind::File, 10) {
+            entries.push(crate::palette::file_entry(&event.id));
+        }
+        for native in crate::terminal::NATIVES.iter() {
+            entries.push(crate::palette::Entry::new(&format!("term:{}", native.name), native.usage, native.help, crate::palette::Kind::Terminal));
+        }
+        if self.file_index.is_empty() {
+            let mut roots = vec![self.design_dir()];
+            if let Some(home) = crate::terminal::home_dir() {
+                for name in ["Desktop", "Documents", "Downloads"] {
+                    let path = home.join(name);
+                    if path.is_dir() {
+                        roots.push(path);
+                    }
+                }
+            }
+            self.file_index = crate::palette::index_files(&roots, 2, 240);
+        }
+        entries.extend(self.file_index.iter().cloned());
+        self.palette.set_entries(entries);
+    }
+
+    pub fn open_palette(&mut self) {
+        self.rebuild_palette();
+        self.palette.show();
+    }
+
+    fn activate_palette(&mut self) {
+        let Some(entry) = self.palette.results().get(self.palette.cursor).map(|entry| (*entry).clone()) else { return };
+        let id = entry.id.clone();
+        if self.palette.commit(&id).is_some() {
+            self.save_palette_state();
+            self.run_palette_id(&id);
+        }
+    }
+
+    fn run_palette_id(&mut self, id: &str) {
+        if let Some(key) = id.strip_prefix("app:") {
+            if let Some(window) = WindowId::from_key(key) {
+                self.handle(Cmd::Open(window));
+            }
+        } else if let Some(index) = id.strip_prefix("settings:") {
+            if let Ok(index) = index.parse::<usize>() {
+                self.settings.section = index;
+                self.handle(Cmd::Open(WindowId::Settings));
+            }
+        } else if let Some(index) = id.strip_prefix("desktop:") {
+            if let Ok(index) = index.parse::<usize>() {
+                self.switch_desktop(index);
+            }
+        } else if let Some(path) = id.strip_prefix("file:") {
+            let path = PathBuf::from(path);
+            if path.exists() {
+                self.files.open_path(path.clone());
+                self.handle(Cmd::Open(WindowId::Files));
+                self.record_activity(crate::activity::Kind::File, &path.display().to_string(), &format!("Opened {}", path.display()));
+            } else {
+                self.toast = Some((format!("{} is no longer there", path.display()), Instant::now()));
+            }
+        } else if let Some(name) = id.strip_prefix("term:") {
+            self.handle(Cmd::Open(WindowId::Terminal));
+            self.terminal.active_mut().input = format!("{name} ");
+        } else if let Some(name) = id.strip_prefix("cmd:") {
+            self.run_command(name);
+        }
+    }
+
+    fn run_command(&mut self, name: &str) {
+        match name {
+            "theme-dark" => self.set_mode(crate::tokens::Mode::Dark),
+            "theme-light" => self.set_mode(crate::tokens::Mode::Light),
+            "theme-toggle" => {
+                let next = if self.theme.mode == crate::tokens::Mode::Dark { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark };
+                self.set_mode(next);
+            }
+            "wallpaper-next" => self.handle(Cmd::CycleWallpaper),
+            "dock-position" => self.handle(Cmd::CycleDockPosition),
+            "tiling" => self.handle(Cmd::ToggleTiling),
+            "layout-2" => self.handle(Cmd::WindowLayout(0)),
+            "layout-3" => self.handle(Cmd::WindowLayout(1)),
+            "layout-main" => self.handle(Cmd::WindowLayout(2)),
+            "layout-grid" => self.handle(Cmd::WindowLayout(3)),
+            "lock" => self.handle(Cmd::LockScreen),
+            "notifications" => self.handle(Cmd::ToggleNotifications(!self.notif_open)),
+            "timeline" => self.handle(Cmd::Open(WindowId::Timeline)),
+            "shortcuts" => self.shortcuts_open = true,
+            "terminal" => self.handle(Cmd::Open(WindowId::Terminal)),
+            "terminal-new-tab" => self.handle(Cmd::TerminalNewTab),
+            "workspace-new" => {
+                let name = format!("Workspace {}", self.desktops.len() + 1);
+                match self.desktops.create(&name) {
+                    Ok(index) => {
+                        self.save_desktops();
+                        self.switch_desktop(index);
+                        self.toast = Some((format!("{name} created"), Instant::now()));
+                    }
+                    Err(error) => self.toast = Some((error, Instant::now())),
+                }
+            }
+            "session-toggle" => {
+                self.session.set_restore(!self.session.restore);
+                let state = if self.session.restore { "Session restore is on" } else { "Session restore is off" };
+                self.toast = Some((state.into(), Instant::now()));
+            }
+            "reset-appearance" => self.handle(Cmd::AskReset),
+            "groups" => self.groups_open = true,
+            "groups-smart" => {
+                self.handle(Cmd::GroupSmart);
+                self.groups_open = true;
+            }
+            _ => {}
+        }
+    }
+
+    fn apply_terminal_effect(&mut self, effect: crate::terminal::Effect) {
+        use crate::terminal::{Effect, Line, WorkspaceCmd};
+        match effect {
+            Effect::Open(target) => {
+                if let Some(path) = target.strip_prefix("files:") {
+                    let path = PathBuf::from(path);
+                    self.files.open_path(path.clone());
+                    self.handle(Cmd::Open(WindowId::Files));
+                    self.record_activity(crate::activity::Kind::File, &path.display().to_string(), &format!("Opened {}", path.display()));
+                } else if let Some(window) = WindowId::from_key(&target) {
+                    self.handle(Cmd::Open(window));
+                } else {
+                    self.terminal.active_mut().push(Line { stream: crate::terminal::Stream::Err, text: format!("{target} is not an application in this build.") });
+                }
+            }
+            Effect::Close(target) => {
+                if let Some(window) = WindowId::from_key(&target) {
+                    self.handle(Cmd::Close(window));
+                    self.terminal.active_mut().push(Line::info(&format!("Closed {}.", window.app_name())));
+                } else {
+                    self.terminal.active_mut().push(Line { stream: crate::terminal::Stream::Err, text: format!("{target} is not an application in this build.") });
+                }
+            }
+            Effect::Theme(value) => {
+                let mode = match value.as_str() {
+                    "dark" => crate::tokens::Mode::Dark,
+                    "light" => crate::tokens::Mode::Light,
+                    "toggle" | "next" => {
+                        if self.theme.mode == crate::tokens::Mode::Dark { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark }
+                    }
+                    _ => self.theme.mode,
+                };
+                self.set_mode(mode);
+                self.terminal.active_mut().push(Line::info(&format!("Theme: {}.", if mode == crate::tokens::Mode::Dark { "dark" } else { "light" })));
+            }
+            Effect::Settings(section) => {
+                let index = match section.to_ascii_lowercase().as_str() {
+                    "appearance" | "theme" => 0,
+                    "motion" => 1,
+                    "display" => 2,
+                    "ai" | "aether-ai" => 3,
+                    "apps" => 4,
+                    "about" => 5,
+                    _ => 0,
+                };
+                self.settings.section = index;
+                self.handle(Cmd::Open(WindowId::Settings));
+                self.terminal.active_mut().push(Line::info("Settings opened."));
+            }
+            Effect::Workspace(command) => self.terminal_workspace(command),
+            Effect::Search(query) => {
+                self.open_palette();
+                self.palette.set_query(&query);
+                self.record_activity(crate::activity::Kind::Search, &format!("search:{query}"), &format!("Searched for {query}"));
+                self.terminal.active_mut().push(Line::info(&format!("Showing results for {query} in the command palette.")));
+            }
+            Effect::Clear => {}
+        }
+        let _ = WorkspaceCmd::List;
+    }
+
+    fn terminal_workspace(&mut self, command: crate::terminal::WorkspaceCmd) {
+        use crate::terminal::{Line, WorkspaceCmd};
+        match command {
+            WorkspaceCmd::List => {
+                let rows: Vec<String> = self
+                    .desktops
+                    .overview()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (name, count, active))| format!("{}{}  {name}  ({count} windows)", if *active { "*" } else { " " }, index + 1))
+                    .collect();
+                for row in rows {
+                    self.terminal.active_mut().push(Line::out(&row));
+                }
+            }
+            WorkspaceCmd::New(name) => match self.desktops.create(&name) {
+                Ok(index) => {
+                    let created = self.desktops.desktops[index].name.clone();
+                    self.save_desktops();
+                    self.switch_desktop(index);
+                    self.terminal.active_mut().push(Line::info(&format!("{created} created and opened.")));
+                }
+                Err(error) => self.terminal.active_mut().push(Line { stream: crate::terminal::Stream::Err, text: error }),
+            },
+            WorkspaceCmd::Rename(index, name) => {
+                let index = index.saturating_sub(1);
+                match self.desktops.rename(index, &name) {
+                    Ok(()) => {
+                        self.save_desktops();
+                        self.terminal.active_mut().push(Line::info("Desktop renamed."));
+                    }
+                    Err(error) => self.terminal.active_mut().push(Line { stream: crate::terminal::Stream::Err, text: error }),
+                }
+            }
+            WorkspaceCmd::Delete(index) => {
+                let index = index.saturating_sub(1);
+                match self.desktops.delete(index) {
+                    Ok(target) => {
+                        for window in self.windows.iter_mut() {
+                            if window.workspace == index {
+                                window.workspace = target;
+                            } else if window.workspace > index {
+                                window.workspace -= 1;
+                            }
+                        }
+                        self.workspace = self.desktops.current;
+                        self.capture_desktop_frames();
+                        self.save_desktops();
+                        self.save_session();
+                        let note = self.desktops.notice.clone().unwrap_or_else(|| "Desktop removed.".into());
+                        self.terminal.active_mut().push(Line::info(&note));
+                    }
+                    Err(error) => self.terminal.active_mut().push(Line { stream: crate::terminal::Stream::Err, text: error }),
+                }
+            }
+            WorkspaceCmd::Switch(index) => {
+                self.switch_desktop(index.saturating_sub(1));
+                let name = self.desktops.active().name.clone();
+                self.terminal.active_mut().push(Line::info(&format!("Switched to {name}.")));
+            }
+            WorkspaceCmd::Next => {
+                self.next_desktop();
+                let name = self.desktops.active().name.clone();
+                self.terminal.active_mut().push(Line::info(&format!("Switched to {name}.")));
+            }
+            WorkspaceCmd::Prev => {
+                self.previous_desktop();
+                let name = self.desktops.active().name.clone();
+                self.terminal.active_mut().push(Line::info(&format!("Switched to {name}.")));
+            }
+        }
+    }
+
+    fn rect4(rect: Rect) -> crate::workspaces::Rect4 {
+        crate::workspaces::Rect4::new(rect.min.x, rect.min.y, rect.width(), rect.height())
+    }
+
+    fn from_rect4(rect: crate::workspaces::Rect4) -> Rect {
+        Rect::from_min_size(Pos2::new(rect.x, rect.y), Vec2::new(rect.w, rect.h))
+    }
+
+    fn capture_desktop_frames(&mut self) {
+        let current = self.workspace;
+        let frames: Vec<(String, crate::workspaces::Rect4, bool)> = self
+            .windows
+            .iter()
+            .filter(|window| window.open && window.workspace == current)
+            .map(|window| (window.id.key().to_string(), ShellCore::rect4(window.rect), window.maximized))
+            .collect();
+        for (id, frame, maximized) in frames {
+            self.desktops.observe(current, &id, frame, maximized);
+        }
+    }
+
+    fn restore_desktop_frames(&mut self) {
+        let current = self.workspace;
+        for window in self.windows.iter_mut() {
+            if !window.open {
+                continue;
+            }
+            if let Some((frame, maximized)) = self.desktops.window_frame(current, window.id.key()) {
+                window.rect = ShellCore::from_rect4(frame);
+                window.maximized = maximized;
+            }
+        }
+    }
+
+    pub fn switch_desktop(&mut self, index: usize) {
+        if index >= self.desktops.len() || index == self.workspace {
             return;
         }
-        self.notifications.insert(0, notice);
+        self.capture_desktop_frames();
+        if !self.desktops.switch(index) {
+            return;
+        }
+        self.workspace = index;
+        for window in self.windows.iter_mut() {
+            window.minimized = false;
+        }
+        self.restore_desktop_frames();
+        self.workspace_anim = 1.0;
+        self.active = self.windows.iter().filter(|w| w.open && !w.minimized && w.workspace == index).max_by_key(|w| w.z).map(|w| w.id);
+        let name = self.desktops.desktops[index].name.clone();
+        self.record_activity(crate::activity::Kind::Workspace, &format!("desktop-{index}"), &format!("Switched to {name}"));
+        self.save_desktops();
+        self.save_session();
+    }
+
+    fn next_desktop(&mut self) {
+        let next = (self.workspace + 1) % self.desktops.len();
+        self.switch_desktop(next);
+    }
+
+    fn previous_desktop(&mut self) {
+        let next = (self.workspace + self.desktops.len() - 1) % self.desktops.len();
+        self.switch_desktop(next);
+    }
+
+    pub fn snapshot(&self) -> crate::session::Snapshot {
+        let windows = self
+            .windows
+            .iter()
+            .map(|window| crate::session::WindowState {
+                id: window.id.key().to_string(),
+                open: window.open,
+                desktop: window.workspace,
+                frame: Self::rect4(window.rect),
+                maximized: window.maximized,
+                minimized: window.minimized,
+            })
+            .collect();
+        crate::session::Snapshot {
+            version: crate::session::VERSION,
+            at: chrono::Local::now().timestamp(),
+            clean: false,
+            current: self.workspace,
+            desktops: self.desktops.desktops.clone(),
+            windows,
+        }
+    }
+
+    pub fn save_session(&mut self) {
+        if !self.session.restore {
+            return;
+        }
+        self.session.save(self.snapshot());
+    }
+
+    /// Called on a normal exit, so the next start knows the stop was orderly.
+    pub fn finish_session(&mut self) {
+        if !self.session.restore {
+            return;
+        }
+        self.capture_desktop_frames();
+        let mut snapshot = self.snapshot();
+        snapshot.clean = true;
+        self.session.last = Some(snapshot);
+        self.session.finish();
+    }
+
+    fn restore_session(&mut self) {
+        if !self.session.restore {
+            return;
+        }
+        let keys: Vec<&str> = WindowId::all().iter().map(|id| id.key()).collect();
+        let Some((snapshot, notes)) = self.session.validate(&keys, self.args.size) else { return };
+        if !snapshot.desktops.is_empty() {
+            self.desktops.desktops = snapshot.desktops;
+            if self.desktops.desktops.len() > crate::workspaces::MAX_DESKTOPS {
+                self.desktops.desktops.truncate(crate::workspaces::MAX_DESKTOPS);
+            }
+            self.desktops.current = snapshot.current.min(self.desktops.desktops.len().saturating_sub(1));
+        }
+        self.workspace = snapshot.current.min(self.desktops.len().saturating_sub(1));
+        self.desktops.current = self.workspace;
+        for state in snapshot.windows {
+            let Some(id) = WindowId::from_key(&state.id) else { continue };
+            if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
+                window.open = state.open;
+                window.workspace = state.desktop.min(self.desktops.len().saturating_sub(1));
+                window.rect = Self::from_rect4(state.frame).intersect(Rect::from_min_size(Pos2::ZERO, Vec2::new(self.args.size.0, self.args.size.1)));
+                window.maximized = state.maximized;
+                window.minimized = state.minimized;
+                window.anim = 1.0;
+            }
+        }
+        self.active = self.windows.iter().filter(|w| w.open && !w.minimized && w.workspace == self.workspace).max_by_key(|w| w.z).map(|w| w.id);
+        if !notes.is_empty() {
+            self.timeline.record(crate::activity::Kind::Session, "session:restore", &format!("Session restored; {} note(s)", notes.len()), chrono::Local::now().timestamp());
+        }
+        if let Some(notice) = self.session.notice.clone() {
+            self.toast = Some((notice, Instant::now()));
+        }
     }
 
     pub fn handle(&mut self, cmd: Cmd) {
@@ -803,13 +1418,7 @@ impl ShellCore {
                 self.wallpaper = self.wallpaper.next();
                 self.save_state();
             }
-            Cmd::Workspace(index) => {
-                if index < 4 && index != self.workspace {
-                    self.workspace = index;
-                    self.workspace_anim = 1.0;
-                    self.active = self.windows.iter().filter(|w| w.open && w.workspace == index).max_by_key(|w| w.z).map(|w| w.id);
-                }
-            }
+            Cmd::Workspace(index) => self.switch_desktop(index),
             Cmd::ToggleTiling => {
                 self.tiling = !self.tiling;
                 if self.tiling {
@@ -823,9 +1432,8 @@ impl ShellCore {
                     self.calendar_open = false;
                     self.launcher_open = false;
                     self.control_open = false;
-                    for notice in self.notifications.iter_mut() {
-                        notice.unread = false;
-                    }
+                    self.notices.mark_all_read();
+                    self.save_notices();
                 }
             }
             Cmd::ToggleCalendar(open) => {
@@ -836,12 +1444,15 @@ impl ShellCore {
                     self.control_open = false;
                 }
             }
-            Cmd::DismissNotice(index) => {
-                if index < self.notifications.len() {
-                    self.notifications.remove(index);
+            Cmd::DismissNotice(id) => {
+                if self.notices.dismiss(id) {
+                    self.save_notices();
                 }
             }
-            Cmd::ClearNotices => self.notifications.clear(),
+            Cmd::ClearNotices => {
+                self.notices.clear();
+                self.save_notices();
+            }
             Cmd::NudgeVolume(delta) => {
                 self.volume = (self.volume + delta).clamp(0.0, 1.0);
                 self.osd = Some((OsdKind::Volume, Instant::now()));
@@ -961,6 +1572,264 @@ impl ShellCore {
                     target: None,
                     target_id: None,
                 });
+            }
+            Cmd::Palette(open) => {
+                if open {
+                    self.open_palette();
+                } else {
+                    self.palette.hide();
+                }
+            }
+            Cmd::PaletteRun => self.activate_palette(),
+            Cmd::PaletteKind(forward) => self.palette.cycle_filter(forward),
+            Cmd::ShortcutsOpen(open) => {
+                self.shortcuts_open = open;
+                self.shortcut_view.capturing = None;
+            }
+            Cmd::ShortcutBind(action, keys) => {
+                let label = self.shortcuts.get(&action).map(|binding| binding.label).unwrap_or("The shortcut");
+                match self.shortcuts.set(&action, &keys) {
+                    Ok(()) => {
+                        self.save_shortcuts();
+                        let chord = self.shortcuts.chord(&action).unwrap_or(keys);
+                        self.shortcut_view.message = Some(format!("{label} is now {chord}."));
+                    }
+                    Err(error) => self.shortcut_view.message = Some(error.message().into()),
+                }
+            }
+            Cmd::ShortcutReset(action) => {
+                if self.shortcuts.reset_action(&action) {
+                    self.save_shortcuts();
+                }
+            }
+            Cmd::ShortcutResetAll => {
+                self.shortcuts.reset_all();
+                self.save_shortcuts();
+                self.shortcut_view.message = Some("Every shortcut is back to its default.".into());
+            }
+            Cmd::TerminalSubmit => {
+                let outcome = self.terminal.submit();
+                self.handle_terminal_outcome(outcome);
+            }
+            Cmd::TerminalKill => {
+                self.terminal.stop();
+            }
+            Cmd::TerminalClear => {
+                self.terminal.active_mut().lines.clear();
+            }
+            Cmd::TerminalNewTab => {
+                self.terminal.new_tab();
+            }
+            Cmd::TerminalCloseTab(index) => {
+                self.terminal.close_tab(index);
+            }
+            Cmd::TerminalTab(index) => {
+                if index < self.terminal.tabs.len() {
+                    self.terminal.active = index;
+                }
+            }
+            Cmd::TerminalConfirm(run) => {
+                if run {
+                    if let Some(command) = self.terminal.confirm.clone() {
+                        if let Err(error) = self.terminal.run(&command) {
+                            self.terminal.active_mut().push(crate::terminal::Line { stream: crate::terminal::Stream::Err, text: error });
+                        }
+                    }
+                    self.terminal.confirm = None;
+                } else {
+                    self.terminal.cancel_confirm();
+                }
+            }
+            Cmd::TerminalFont(delta) => {
+                let size = self.terminal.appearance.font_size + delta;
+                if self.terminal.appearance.set_font_size(size) {
+                    self.save_terminal_config();
+                }
+            }
+            Cmd::TerminalCursor => {
+                let all = crate::terminal::CursorStyle::ALL;
+                let index = all.iter().position(|style| *style == self.terminal.appearance.cursor).unwrap_or(0);
+                self.terminal.appearance.cursor = all[(index + 1) % all.len()];
+                self.save_terminal_config();
+            }
+            Cmd::TerminalColors => {
+                let all = crate::terminal::ColorTheme::ALL;
+                let index = all.iter().position(|theme| *theme == self.terminal.appearance.colors).unwrap_or(0);
+                self.terminal.appearance.colors = all[(index + 1) % all.len()];
+                self.save_terminal_config();
+            }
+            Cmd::TerminalOpacity(delta) => {
+                let value = self.terminal.appearance.opacity + delta;
+                if self.terminal.appearance.set_opacity(value) {
+                    self.save_terminal_config();
+                }
+            }
+            Cmd::TimelineRecord(on) => {
+                self.timeline.set_recording(on);
+                if let Err(error) = self.timeline.save(&self.config_path("activity.json")) {
+                    eprintln!("activity: {error}");
+                }
+            }
+            Cmd::TimelineClear => {
+                self.timeline.clear();
+                if let Err(error) = self.timeline.save(&self.config_path("activity.json")) {
+                    eprintln!("activity: {error}");
+                }
+                self.toast = Some(("Activity history cleared on this device".into(), Instant::now()));
+            }
+            Cmd::TimelineOpen(target) => {
+                if target.contains(':') {
+                    self.run_palette_id(&target);
+                } else if let Some(window) = WindowId::from_key(&target) {
+                    self.handle(Cmd::Open(window));
+                } else if PathBuf::from(&target).exists() {
+                    let path = PathBuf::from(&target);
+                    self.files.open_path(path.clone());
+                    self.handle(Cmd::Open(WindowId::Files));
+                } else {
+                    self.toast = Some((format!("{target} is no longer available"), Instant::now()));
+                }
+            }
+            Cmd::WorkspaceCreate(name) => {
+                match self.desktops.create(&name) {
+                    Ok(index) => {
+                        let created = self.desktops.desktops[index].name.clone();
+                        self.save_desktops();
+                        self.switch_desktop(index);
+                        self.toast = Some((format!("{created} created"), Instant::now()));
+                    }
+                    Err(error) => self.toast = Some((error, Instant::now())),
+                }
+            }
+            Cmd::WorkspaceRename(index, name) => match self.desktops.rename(index, &name) {
+                Ok(()) => {
+                    self.save_desktops();
+                    self.toast = Some(("Desktop renamed".into(), Instant::now()));
+                }
+                Err(error) => self.toast = Some((error, Instant::now())),
+            },
+            Cmd::WorkspaceDelete(index) => {
+                match self.desktops.delete(index) {
+                    Ok(target) => {
+                        for window in self.windows.iter_mut() {
+                            if window.workspace == index {
+                                window.workspace = target;
+                            } else if window.workspace > index {
+                                window.workspace -= 1;
+                            }
+                        }
+                        self.workspace = self.desktops.current;
+                        self.capture_desktop_frames();
+                        self.save_desktops();
+                        self.save_session();
+                        let note = self.desktops.notice.clone().unwrap_or_else(|| "Desktop removed".into());
+                        self.toast = Some((note, Instant::now()));
+                    }
+                    Err(error) => self.toast = Some((error, Instant::now())),
+                }
+            }
+            Cmd::WorkspaceNext => self.next_desktop(),
+            Cmd::WorkspacePrev => self.previous_desktop(),
+            Cmd::WindowLayout(index) => self.apply_layout(index),
+            Cmd::WindowMinimize(id) => {
+                if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
+                    window.minimized = !window.minimized;
+                    if window.minimized {
+                        self.window_mgr.minimize(id.key());
+                    } else {
+                        self.window_mgr.restore(id.key());
+                        self.bring_to_front(id);
+                    }
+                }
+                self.active = self.windows.iter().filter(|w| w.open && !w.minimized && w.workspace == self.workspace).max_by_key(|w| w.z).map(|w| w.id);
+            }
+            Cmd::WindowSnapZone(id, zone) => self.snap_window(id, zone),
+            Cmd::NotificationMarkAllRead => {
+                self.notices.mark_all_read();
+                self.save_notices();
+            }
+            Cmd::GroupsOpen(open) => self.groups_open = open,
+            Cmd::GroupCreate(name) => {
+                match self.groups.create(&name) {
+                    Ok(index) => {
+                        self.save_groups();
+                        self.groups_view.editing = Some(index);
+                        self.groups_view.edit_text = self.groups.collections[index].name.clone();
+                    }
+                    Err(error) => self.groups_view.message = Some(error),
+                }
+            }
+            Cmd::GroupRename(index, name) => match self.groups.rename(index, &name) {
+                Ok(()) => {
+                    self.save_groups();
+                    self.groups_view.message = Some("Collection renamed.".into());
+                }
+                Err(error) => self.groups_view.message = Some(error),
+            },
+            Cmd::GroupDelete(index) => {
+                if self.groups.delete(index) {
+                    self.save_groups();
+                    self.groups_view.editing = None;
+                }
+            }
+            Cmd::GroupPin(index) => {
+                if self.groups.toggle_pin(index) {
+                    self.save_groups();
+                }
+            }
+            Cmd::GroupAdd(index, key) => match self.groups.add(index, &key) {
+                Ok(()) => {
+                    self.save_groups();
+                    self.groups_view.message = Some(format!("{key} added to {}", self.groups.collections[index].name));
+                }
+                Err(error) => self.groups_view.message = Some(error),
+            },
+            Cmd::GroupRemove(index, key) => {
+                if self.groups.remove(index, &key) {
+                    self.save_groups();
+                }
+            }
+            Cmd::GroupDesktop(index) => {
+                let current = self.groups.collections.get(index).and_then(|collection| collection.desktop);
+                let next = match current {
+                    None => Some(self.workspace),
+                    Some(value) if value + 1 < self.desktops.len() => Some(value + 1),
+                    Some(_) => None,
+                };
+                self.groups.set_desktop(index, next);
+                self.save_groups();
+            }
+            Cmd::GroupApply(index) => {
+                let Some(collection) = self.groups.collections.get(index).cloned() else { return };
+                if let Some(desktop) = collection.desktop {
+                    self.switch_desktop(desktop.min(self.desktops.len().saturating_sub(1)));
+                }
+                let mut opened = 0usize;
+                let mut missing = Vec::new();
+                for key in &collection.members {
+                    if let Some(id) = WindowId::from_key(key) {
+                        self.handle(Cmd::Open(id));
+                        opened += 1;
+                    } else {
+                        missing.push(key.clone());
+                    }
+                }
+                self.groups_view.message = Some(if missing.is_empty() {
+                    format!("{} opened ({opened} windows)", collection.name)
+                } else {
+                    format!("{opened} opened; {} no longer available", missing.join(", "))
+                });
+            }
+            Cmd::GroupSmart => {
+                let open: Vec<String> = self.windows.iter().filter(|w| w.open && w.workspace == self.workspace).map(|w| w.id.key().to_string()).collect();
+                let refs: Vec<&str> = open.iter().map(String::as_str).collect();
+                match self.groups.organize(&refs) {
+                    Some((_, name)) => {
+                        self.save_groups();
+                        self.groups_view.message = Some(format!("{name} created from the open windows"));
+                    }
+                    None => self.groups_view.message = Some("Open two related windows, or add them to a collection yourself.".into()),
+                }
             }
             Cmd::QuitDialog => {
                 self.dialog = Some(Dialog {
@@ -1228,12 +2097,9 @@ impl ShellCore {
             Cmd::AssistantAllow => self.assistant.allow(),
             Cmd::AssistantDecline => self.assistant.decline(),
             Cmd::AssistantStop => self.assistant.stop(),
-            Cmd::SkillNotify(title, body) => self.push_notice(Notice {
-                title,
-                body,
-                at: chrono::Local::now(),
-                unread: true,
-            }),
+            Cmd::SkillNotify(title, body) => {
+                self.push_notice(crate::notifications::Category::Ai, &title, &body);
+            }
             Cmd::SettingsSection(index) => self.settings.section = index,
             Cmd::LauncherLaunch(index) => {
                 if let Some(app) = self.launcher.filtered().get(index).copied() {
@@ -1751,6 +2617,50 @@ impl ShellCore {
         }
     }
 
+    fn handle_terminal_outcome(&mut self, outcome: crate::terminal::Outcome) {
+        use crate::terminal::Outcome;
+        match outcome {
+            Outcome::Done | Outcome::Refused(_) => {}
+            Outcome::Effect(effect) => self.apply_terminal_effect(effect),
+            Outcome::Run { command, confirm } => {
+                if confirm {
+                    self.dialog = Some(Dialog {
+                        title: "Run this command?".into(),
+                        body: format!("{command}\n\nThis command can delete data. Aether runs it through the system shell with your permissions."),
+                        confirm: "Run command".into(),
+                        action: "terminal-run",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: Some(command),
+                    });
+                } else if let Err(error) = self.terminal.run(&command) {
+                    self.terminal.active_mut().push(crate::terminal::Line { stream: crate::terminal::Stream::Err, text: error });
+                }
+            }
+        }
+    }
+
+    fn apply_layout(&mut self, index: usize) {
+        let Some(layout) = crate::windows::Layout::ALL.get(index).copied() else { return };
+        let dock_left = if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 };
+        let dock_right = if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
+        let screen = crate::windows::Area::new(self.screen.min.x, self.screen.min.y, self.screen.width(), self.screen.height());
+        let work = crate::windows::work_area(screen, self.top_inset(), dock_left, dock_right);
+        let areas = layout.areas(work, crate::windows::GAP);
+        let mut open: Vec<(u8, WindowId)> = self.windows.iter().filter(|w| w.open && !w.minimized && w.workspace == self.workspace).map(|w| (w.z, w.id)).collect();
+        open.sort_by_key(|(z, _)| *z);
+        open.reverse();
+        for (slot, area) in areas.iter().enumerate() {
+            let Some((_, id)) = open.get(slot).copied() else { break };
+            if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
+                window.maximized = false;
+                window.restore = None;
+                window.rect = Rect::from_min_size(Pos2::new(area.x, area.y), Vec2::new(area.w, area.h));
+            }
+        }
+        self.toast = Some((format!("{} applied", layout.label()), Instant::now()));
+    }
+
     fn bring_to_front(&mut self, id: WindowId) {
         let max = self.windows.iter().map(|w| w.z).max().unwrap_or(0);
         if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
@@ -1761,6 +2671,15 @@ impl ShellCore {
     pub fn draw(&mut self, ctx: &egui::Context) {
         self.frames += 1;
         let ty = self.fonts();
+        // Terminal sessions stream on their own threads; drain them every frame.
+        self.terminal.poll();
+        if self.terminal.busy() {
+            ctx.request_repaint_after(Duration::from_millis(60));
+        }
+        self.palette.tick();
+        if self.palette.animating() {
+            ctx.request_repaint();
+        }
         // Store jobs stream through the engine; poll it every frame and
         // announce finished installs, removals and updates.
         self.store.poll();
@@ -1770,23 +2689,18 @@ impl ShellCore {
             } else {
                 format!("{id} could not be installed")
             };
-            self.push_notice(Notice {
-                title,
-                body: msg,
-                at: chrono::Local::now(),
-                unread: true,
-            });
+            self.push_notice(crate::notifications::Category::Apps, &title, &msg);
         }
         // Recovery runs long jobs (snapshots, backups, updates) on a worker and
         // reports one completion notice per finished job.
         self.recovery.poll();
         if let Some((what, ok, msg)) = self.recovery.take_completion() {
-            self.push_notice(Notice {
-                title: if ok { what } else { format!("{what} did not finish") },
-                body: msg,
-                at: chrono::Local::now(),
-                unread: true,
-            });
+            let line = if ok { what.clone() } else { format!("{what} did not finish") };
+            let id = self.push_notice(crate::notifications::Category::Apps, &line, &msg);
+            if ok {
+                self.notices.with_actions(id, vec![crate::notifications::Action::new("app:store", "Open Store")]);
+                self.save_notices();
+            }
         }
         // Hardware is read on a slow timer, and only while its window is open.
         self.hardware.poll();
@@ -1794,12 +2708,12 @@ impl ShellCore {
             self.hardware.tick();
         }
         if let Some((what, ok, msg)) = self.hardware.take_completion() {
-            self.push_notice(Notice {
-                title: if ok { what } else { format!("{what} did not finish") },
-                body: msg,
-                at: chrono::Local::now(),
-                unread: true,
-            });
+            let line = if ok { what.clone() } else { format!("{what} did not finish") };
+            let id = self.push_notice(crate::notifications::Category::Apps, &line, &msg);
+            if ok {
+                self.notices.with_actions(id, vec![crate::notifications::Action::new("app:store", "Open Store")]);
+                self.save_notices();
+            }
         }
         // Power is read on its own slow timer, and only while its window is
         // open, so a closed window costs nothing.
@@ -1847,12 +2761,12 @@ impl ShellCore {
             self.display_audio.tick();
         }
         if let Some((what, ok, msg)) = self.connect.take_completion() {
-            self.push_notice(Notice {
-                title: if ok { what } else { format!("{what} did not finish") },
-                body: msg,
-                at: chrono::Local::now(),
-                unread: true,
-            });
+            let line = if ok { what.clone() } else { format!("{what} did not finish") };
+            let id = self.push_notice(crate::notifications::Category::Apps, &line, &msg);
+            if ok {
+                self.notices.with_actions(id, vec![crate::notifications::Action::new("app:store", "Open Store")]);
+                self.save_notices();
+            }
         }
         if self.windows.iter().any(|w| w.id == WindowId::Spaces && w.open) {
             let hour = chrono::Timelike::hour(&chrono::Local::now()) as u8;
@@ -1865,12 +2779,12 @@ impl ShellCore {
             }
         }
         if let Some((what, ok, msg)) = self.power.take_completion() {
-            self.push_notice(Notice {
-                title: if ok { what } else { format!("{what} did not finish") },
-                body: msg,
-                at: chrono::Local::now(),
-                unread: true,
-            });
+            let line = if ok { what.clone() } else { format!("{what} did not finish") };
+            let id = self.push_notice(crate::notifications::Category::Apps, &line, &msg);
+            if ok {
+                self.notices.with_actions(id, vec![crate::notifications::Action::new("app:store", "Open Store")]);
+                self.save_notices();
+            }
         }
         if let Some(pos) = ctx.pointer_latest_pos() {
             self.pointer = pos;
@@ -1894,7 +2808,14 @@ impl ShellCore {
         self.shift_pressed = ctx.input(|i| i.modifiers.shift);
 
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if self.dialog.is_some() {
+            if self.palette.open {
+                self.palette.hide();
+            } else if self.shortcuts_open {
+                self.shortcuts_open = false;
+                self.shortcut_view.capturing = None;
+            } else if self.groups_open {
+                self.groups_open = false;
+            } else if self.dialog.is_some() {
                 self.dialog = None;
             } else if self.menu.is_some() {
                 self.menu = None;
@@ -1935,24 +2856,6 @@ impl ShellCore {
             self.switcher_alt = true;
         }
         if ctx.input(|i| i.modifiers.command && i.modifiers.alt) {
-            if ctx.input(|i| i.key_pressed(egui::Key::L)) {
-                cmds.push(Cmd::LockScreen);
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::T)) {
-                cmds.push(Cmd::ToggleTiling);
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                cmds.push(Cmd::NudgeVolume(0.06));
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                cmds.push(Cmd::NudgeVolume(-0.06));
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
-                cmds.push(Cmd::NudgeBrightness(0.06));
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
-                cmds.push(Cmd::NudgeBrightness(-0.06));
-            }
             if ctx.input(|i| i.key_pressed(egui::Key::S)) {
                 if ctx.input(|i| i.modifiers.shift) {
                     cmds.push(Cmd::SpacesPrevious);
@@ -1967,19 +2870,76 @@ impl ShellCore {
                     }
                 }
             }
-        } else if ctx.input(|i| i.modifiers.command) {
-            for (index, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4].into_iter().enumerate() {
-                if ctx.input(|i| i.key_pressed(key)) {
-                    cmds.push(Cmd::Workspace(index));
+        }
+        // Shortcut manager: one registry owns every other chord, so a rebinding
+        // in the shortcuts surface takes effect here without a restart.
+        if let Some(action) = self.shortcut_view.capturing {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.shortcut_view.capturing = None;
+            } else if let Some(chord) = pressed_chord(ctx) {
+                self.shortcut_view.capturing = None;
+                cmds.push(Cmd::ShortcutBind(action.to_string(), chord.text()));
+            }
+        } else if let Some(chord) = pressed_chord(ctx) {
+            let text_focus = ctx.memory(|memory| memory.focused().is_some());
+            let terminal_focused = self.active == Some(WindowId::Terminal);
+            let app = if terminal_focused { Some(crate::shortcuts::App::Terminal) } else { None };
+            if let Some(action) = self.shortcuts.dispatch(&chord, app, text_focus) {
+                match action {
+                    "palette" | "search" => cmds.push(Cmd::Palette(true)),
+                    "launcher" => cmds.push(Cmd::OpenLauncher(!self.launcher_open)),
+                    "notifications" => cmds.push(Cmd::ToggleNotifications(!self.notif_open)),
+                    "activity" => cmds.push(Cmd::Open(WindowId::Timeline)),
+                    "terminal" => cmds.push(Cmd::Open(WindowId::Terminal)),
+                    "tiling" => cmds.push(Cmd::ToggleTiling),
+                    "snap-left" => {
+                        if let Some(id) = self.active {
+                            cmds.push(Cmd::WindowSnapZone(id, 0));
+                        }
+                    }
+                    "snap-right" => {
+                        if let Some(id) = self.active {
+                            cmds.push(Cmd::WindowSnapZone(id, 1));
+                        }
+                    }
+                    "maximize" => {
+                        if let Some(id) = self.active {
+                            cmds.push(Cmd::WindowMaximize(id));
+                        }
+                    }
+                    "minimize" => {
+                        if let Some(id) = self.active {
+                            cmds.push(Cmd::WindowMinimize(id));
+                        }
+                    }
+                    "switcher" => cmds.push(Cmd::Switcher(true)),
+                    "close-window" => {
+                        if let Some(id) = self.active {
+                            cmds.push(Cmd::Close(id));
+                        }
+                    }
+                    "workspace-next" => cmds.push(Cmd::WorkspaceNext),
+                    "workspace-prev" => cmds.push(Cmd::WorkspacePrev),
+                    "lock" => cmds.push(Cmd::LockScreen),
+                    "volume-up" => cmds.push(Cmd::NudgeVolume(0.06)),
+                    "volume-down" => cmds.push(Cmd::NudgeVolume(-0.06)),
+                    "brightness-up" => cmds.push(Cmd::NudgeBrightness(0.06)),
+                    "brightness-down" => cmds.push(Cmd::NudgeBrightness(-0.06)),
+                    "groups" => cmds.push(Cmd::GroupsOpen(true)),
+                    "assistant" => cmds.push(Cmd::Open(WindowId::Assistant)),
+                    "terminal-tab" => cmds.push(Cmd::TerminalNewTab),
+                    "terminal-kill" => cmds.push(Cmd::TerminalKill),
+                    "terminal-clear" => cmds.push(Cmd::TerminalClear),
+                    other if other.starts_with("workspace-") => {
+                        if let Ok(number) = other.trim_start_matches("workspace-").parse::<usize>() {
+                            if number >= 1 && number <= self.desktops.len() {
+                                cmds.push(Cmd::Workspace(number - 1));
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::T)) && false {
-                cmds.push(Cmd::ToggleTiling);
-            }
-        }
-        // Global shortcut: Ctrl+Space opens Aether AI panel
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Space)) {
-            cmds.push(Cmd::Open(WindowId::Assistant));
         }
         // A Control Center or keyboard change to night light is mirrored into
         // the window's engine before it is drawn.
@@ -2046,6 +3006,19 @@ impl ShellCore {
                 if let Some(menu) = &mut self.menu {
                     crate::screens::menus::draw_menu(menu, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
                 }
+                self.palette_overlay(ui, screen, &ty, &mut cmds);
+                if self.shortcuts_open {
+                    crate::screens::shortcuts::draw(&mut self.shortcuts, &mut self.shortcut_view, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds);
+                }
+                if self.groups_open {
+                    let open: Vec<(String, String)> = self
+                        .windows
+                        .iter()
+                        .filter(|window| window.open && window.workspace == self.workspace)
+                        .map(|window| (window.id.key().to_string(), window.id.app_name().to_string()))
+                        .collect();
+                    crate::screens::groups::draw(&mut self.groups, &mut self.groups_view, &open, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds);
+                }
                 if let Some(dialog) = &mut self.dialog {
                     crate::screens::menus::draw_dialog(dialog, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
                 }
@@ -2087,6 +3060,84 @@ impl ShellCore {
             self.monitor.tick();
             ctx.request_repaint_after(Duration::from_millis(400));
         }
+        // A slow session checkpoint keeps the snapshot close to the live desktop
+        // without writing on every frame.
+        if self.last_session_save.elapsed() > Duration::from_secs(10) {
+            self.last_session_save = Instant::now();
+            self.capture_desktop_frames();
+            let snapshot = self.snapshot();
+            self.session.save(snapshot);
+        }
+    }
+
+    fn palette_overlay(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        if !self.palette.open && self.palette.anim <= 0.0 {
+            return;
+        }
+        let painter = ui.painter().clone();
+        let appear = self.palette.anim.clamp(0.0, 1.0);
+        painter.rect_filled(screen, 0.0, Color32::from_black_alpha((96.0 * appear) as u8));
+        let width = 620.0_f32.min(screen.width() - 64.0);
+        let height = 448.0_f32.min(screen.height() - 140.0);
+        let rect = Rect::from_min_size(Pos2::new(screen.center().x - width / 2.0, screen.top() + 84.0), Vec2::new(width, height));
+        painter.rect_filled(rect, self.theme.radii().component("card"), self.theme.colors.surface(1).gamma_multiply(appear));
+        painter.rect_stroke(rect, self.theme.radii().component("card"), Stroke::new(1.0, self.theme.colors.border_strong().gamma_multiply(appear)));
+        let input = Rect::from_min_size(rect.min, Vec2::new(width, 48.0));
+        painter.line_segment([input.left_bottom(), input.right_bottom()], Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(appear)));
+        widgets::icon(&painter, Rect::from_center_size(Pos2::new(input.left() + 20.0, input.center().y), Vec2::splat(14.0)), Icon::Search, self.theme.colors.text_tertiary());
+        let field = Rect::from_min_max(Pos2::new(input.left() + 36.0, input.top() + 8.0), Pos2::new(input.right() - 12.0, input.bottom() - 8.0));
+        let input_id = egui::Id::new("palette-input");
+        if self.palette.focus_requested {
+            self.palette.focus_requested = false;
+            ui.memory_mut(|memory| memory.request_focus(input_id));
+        }
+        let response = widgets::put(ui, field, |ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.palette.query).id(input_id).frame(false).hint_text("Search apps, settings, files and commands").font(ty.regular(ty.body)).desired_width(field.width()))
+        });
+        let filter_label = self.palette.filter.map(|kind| kind.label()).unwrap_or("Everything");
+        painter.text(Pos2::new(input.right() - 12.0, input.center().y), Align2::RIGHT_CENTER, filter_label, ty.regular(ty.caption), self.theme.colors.text_tertiary());
+        if response.has_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                cmds.push(Cmd::PaletteRun);
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                self.palette.move_cursor(1, self.palette.results().len());
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                self.palette.move_cursor(-1, self.palette.results().len());
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Tab)) {
+                self.palette.cycle_filter(!ui.input(|i| i.modifiers.shift));
+            }
+        }
+        let results: Vec<crate::palette::Entry> = self.palette.results().into_iter().cloned().collect();
+        let mut y = input.bottom() + 6.0;
+        if results.is_empty() {
+            painter.text(Pos2::new(rect.left() + 20.0, y + 12.0), Align2::LEFT_TOP, "No match. Try a shorter word, or Tab to widen the filter.", ty.regular(ty.body), self.theme.colors.text_tertiary());
+        }
+        for (index, entry) in results.iter().enumerate() {
+            let row = Rect::from_min_size(Pos2::new(rect.left() + 8.0, y), Vec2::new(width - 16.0, 44.0));
+            let selected = index == self.palette.cursor;
+            let resp = ui.interact(row, egui::Id::new(("palette-row", index)), Sense::click());
+            if selected {
+                painter.rect_filled(row, self.theme.radii().component("control"), self.theme.colors.surface(3).gamma_multiply(appear));
+                painter.rect_filled(Rect::from_min_size(row.left_top(), Vec2::new(2.0, row.height())), 1.0, self.theme.colors.accent().gamma_multiply(appear));
+            } else if resp.hovered() {
+                painter.rect_filled(row, self.theme.radii().component("control"), self.theme.colors.surface(2).gamma_multiply(appear));
+            }
+            painter.text(Pos2::new(row.left() + 16.0, row.top() + 7.0), Align2::LEFT_TOP, widgets::ellipsis(&painter, &entry.title, ty.medium(ty.body), row.width() - 160.0), ty.medium(ty.body), self.theme.colors.text_primary().gamma_multiply(appear));
+            painter.text(Pos2::new(row.left() + 16.0, row.top() + 26.0), Align2::LEFT_TOP, widgets::ellipsis(&painter, &entry.detail, ty.regular(ty.caption), row.width() - 160.0), ty.regular(ty.caption), self.theme.colors.text_tertiary().gamma_multiply(appear));
+            painter.text(Pos2::new(row.right() - 12.0, row.center().y), Align2::RIGHT_CENTER, entry.kind.label(), ty.regular(ty.caption), self.theme.colors.text_tertiary().gamma_multiply(appear));
+            if resp.clicked() {
+                self.palette.cursor = index;
+                cmds.push(Cmd::PaletteRun);
+            }
+            y += 46.0;
+        }
+        let footer = Rect::from_min_size(Pos2::new(rect.left() + 16.0, rect.bottom() - 30.0), Vec2::new(width - 32.0, 20.0));
+        painter.text(footer.left_center(), Align2::LEFT_CENTER, "Up and Down move · Enter opens · Tab filters · Esc closes", ty.regular(ty.caption), self.theme.colors.text_tertiary().gamma_multiply(appear));
+        let count = self.palette.results().len();
+        painter.text(footer.right_center(), Align2::RIGHT_CENTER, format!("{count} results"), ty.regular(ty.caption), self.theme.colors.text_tertiary().gamma_multiply(appear));
     }
 
     fn mode(&self) -> Mode {
@@ -2285,45 +3336,62 @@ impl ShellCore {
         if widgets::activated(ui.ctx(), &cresp, cfocused) {
             cmds.push(Cmd::ClearNotices);
         }
+        let unread = self.notices.unread();
+        let mark = Rect::from_min_size(Pos2::new(rect.right() - 172.0, rect.top() + 12.0), Vec2::new(84.0, 24.0));
+        let mresp = ui.interact(mark, egui::Id::new("notif-mark"), Sense::click());
+        let mfocused = self.focus.register(mresp.id, mark);
+        if mresp.hovered() || mfocused {
+            painter.rect_filled(mark, self.theme.radii().component("control"), self.theme.colors.surface(3));
+        }
+        painter.text(mark.center(), Align2::CENTER_CENTER, if unread > 0 { format!("Mark {unread} read") } else { "All read".to_string() }, ty.regular(ty.caption), self.theme.colors.text_secondary());
+        if widgets::activated(ui.ctx(), &mresp, mfocused) && unread > 0 {
+            cmds.push(Cmd::NotificationMarkAllRead);
+        }
         let mut y = rect.top() + 48.0;
-        if self.notifications.is_empty() {
+        let now = chrono::Local::now().timestamp();
+        if self.notices.items.is_empty() {
             painter.text(Pos2::new(rect.left() + 18.0, y), Align2::LEFT_TOP, "Nothing new.", ty.regular(ty.body), self.theme.colors.text_tertiary());
         }
-        for (index, notice) in self.notifications.iter().enumerate() {
-            let row = Rect::from_min_size(Pos2::new(rect.left() + 10.0, y), Vec2::new(rect.width() - 20.0, 68.0));
+        for (index, notice) in self.notices.items.iter().enumerate() {
+            let row = Rect::from_min_size(Pos2::new(rect.left() + 10.0, y), Vec2::new(rect.width() - 20.0, 82.0));
             let hover = ui.interact(row, egui::Id::new(("notice", index)), Sense::click());
             if hover.hovered() {
                 painter.rect_filled(row, self.theme.radii().component("control"), self.theme.colors.surface(3));
             }
-            if notice.unread {
+            if !notice.read {
                 painter.circle_filled(Pos2::new(row.left() + 10.0, row.top() + 18.0), 3.0, self.theme.colors.accent());
             }
-            painter.text(Pos2::new(row.left() + 20.0, row.top() + 10.0), Align2::LEFT_TOP, &notice.title, ty.medium(ty.caption), self.theme.colors.text_primary());
-            let mut body: String = notice.body.chars().take(46).collect();
-            if notice.body.chars().count() > 46 {
-                body.push_str("...");
-            }
-            painter.text(
-                Pos2::new(row.left() + 20.0, row.top() + 28.0),
-                Align2::LEFT_TOP,
-                body,
-                ty.regular(ty.caption),
-                self.theme.colors.text_secondary(),
-            );
+            painter.text(Pos2::new(row.left() + 20.0, row.top() + 10.0), Align2::LEFT_TOP, widgets::ellipsis(&painter, &notice.title, ty.medium(ty.caption), row.width() - 52.0), ty.medium(ty.caption), self.theme.colors.text_primary());
+            let body = widgets::ellipsis(&painter, &notice.body, ty.regular(ty.caption), row.width() - 32.0);
+            painter.text(Pos2::new(row.left() + 20.0, row.top() + 28.0), Align2::LEFT_TOP, body, ty.regular(ty.caption), self.theme.colors.text_secondary());
             painter.text(
                 Pos2::new(row.left() + 20.0, row.bottom() - 8.0),
                 Align2::LEFT_BOTTOM,
-                notice.at.format("%H:%M").to_string(),
+                format!("{} · {}", notice.category.label(), notice.age(now)),
                 ty.regular(ty.caption),
                 self.theme.colors.text_tertiary(),
             );
+            let mut ax = row.right() - 12.0;
+            for (slot, action) in notice.actions.iter().rev().enumerate().take(2) {
+                let width = 20.0 + action.label.chars().count() as f32 * 6.4;
+                let chip = Rect::from_min_size(Pos2::new(ax - width, row.bottom() - 26.0), Vec2::new(width, 20.0));
+                let aresp = ui.interact(chip, egui::Id::new(("notice-action", index, slot)), Sense::click());
+                if aresp.hovered() {
+                    painter.rect_filled(chip, self.theme.radii().component("control"), self.theme.colors.surface(4));
+                }
+                painter.text(chip.center(), Align2::CENTER_CENTER, &action.label, ty.regular(ty.caption), self.theme.colors.accent());
+                if aresp.clicked() {
+                    cmds.push(Cmd::TimelineOpen(action.id.clone()));
+                }
+                ax = chip.left() - 6.0;
+            }
             let close = Rect::from_center_size(Pos2::new(row.right() - 12.0, row.top() + 16.0), Vec2::splat(20.0));
             let dresp = ui.interact(close, egui::Id::new(("notice-close", index)), Sense::click());
             if dresp.clicked() {
-                cmds.push(Cmd::DismissNotice(index));
+                cmds.push(Cmd::DismissNotice(notice.id));
             }
             widgets::icon(&painter, Rect::from_center_size(close.center(), Vec2::splat(9.0)), Icon::Close, self.theme.colors.text_tertiary());
-            y += 76.0;
+            y += 90.0;
         }
         // Quick settings at the foot of the panel: real values, fixed steps.
         let footer = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - 96.0), Vec2::new(rect.width() - 20.0, 86.0));
@@ -2513,6 +3581,8 @@ impl ShellCore {
                 WindowId::Skills => Icon::Aether,
                 WindowId::Organization => Icon::Network,
                 WindowId::Builder => Icon::Chip,
+                WindowId::Terminal => Icon::Code,
+                WindowId::Timeline => Icon::Refresh,
             }, self.theme.colors.text_primary());
             painter.text(
                 Pos2::new(tile.center().x, tile.bottom() - 16.0),
@@ -2692,7 +3762,7 @@ impl ShellCore {
         if bfocused {
             widgets::focus_ring(&painter, &self.theme, bell);
         }
-        if self.notifications.iter().any(|n| n.unread) {
+        if self.notices.unread() > 0 {
             painter.circle_filled(Pos2::new(bell.right() - 4.0, bell.top() + 4.0), 2.6, self.theme.colors.accent());
         }
         if widgets::activated(ui.ctx(), &bresp, bfocused) {
@@ -2765,7 +3835,7 @@ impl ShellCore {
             ghost_painter.rect_filled(rect, self.theme.radii().component("window"), self.theme.colors.surface(0).gamma_multiply(fade * 0.5));
             ghost_painter.rect_stroke(rect, self.theme.radii().component("window"), Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(fade)));
         }
-        let mut ordered: Vec<usize> = (0..self.windows.len()).filter(|i| self.windows[*i].open && self.windows[*i].workspace == self.workspace).collect();
+        let mut ordered: Vec<usize> = (0..self.windows.len()).filter(|i| self.windows[*i].open && !self.windows[*i].minimized && self.windows[*i].workspace == self.workspace).collect();
         ordered.sort_by_key(|i| self.windows[*i].z);
         for index in ordered {
             if self.windows[index].anim < 1.0 {
@@ -2918,6 +3988,8 @@ impl ShellCore {
                     WindowId::Skills => crate::screens::skills::draw(&mut self.skills_flow, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::Organization => crate::screens::organization::draw(&mut self.organization, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Builder => crate::screens::builder::draw(&mut self.builder, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Terminal => crate::screens::terminal::draw(&mut self.terminal, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
+                    WindowId::Timeline => crate::screens::timeline::draw(&mut self.timeline, &mut self.timeline_view, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                 }
             });
 
@@ -3157,6 +4229,49 @@ impl ShellCore {
     }
 }
 
+/// The chord pressed in this frame, if any. Tab is left to the window
+/// switcher, and text fields decide separately whether a bare key counts.
+fn pressed_chord(ctx: &egui::Context) -> Option<crate::shortcuts::Chord> {
+    let keys = [
+        (egui::Key::K, "k"),
+        (egui::Key::N, "n"),
+        (egui::Key::F, "f"),
+        (egui::Key::A, "a"),
+        (egui::Key::T, "t"),
+        (egui::Key::L, "l"),
+        (egui::Key::M, "m"),
+        (egui::Key::H, "h"),
+        (egui::Key::Q, "q"),
+        (egui::Key::C, "c"),
+        (egui::Key::S, "s"),
+        (egui::Key::G, "g"),
+        (egui::Key::Space, "space"),
+        (egui::Key::Enter, "enter"),
+        (egui::Key::ArrowUp, "up"),
+        (egui::Key::ArrowDown, "down"),
+        (egui::Key::ArrowLeft, "left"),
+        (egui::Key::ArrowRight, "right"),
+        (egui::Key::PageUp, "pageup"),
+        (egui::Key::PageDown, "pagedown"),
+        (egui::Key::Num1, "1"),
+        (egui::Key::Num2, "2"),
+        (egui::Key::Num3, "3"),
+        (egui::Key::Num4, "4"),
+    ];
+    let modifiers = ctx.input(|i| i.modifiers);
+    for (key, name) in keys {
+        if ctx.input(|i| i.key_pressed(key)) {
+            return Some(crate::shortcuts::Chord {
+                primary: modifiers.command,
+                alt: modifiers.alt,
+                shift: modifiers.shift,
+                key: name.to_string(),
+            });
+        }
+    }
+    None
+}
+
 fn target_fade(on: bool) -> f32 {
     if on { 1.0 } else { 0.0 }
 }
@@ -3262,6 +4377,10 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
+    fn on_exit(&mut self, _gl: Option<&glow::Context>) {
+        self.core.finish_session();
+    }
+
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.core.draw(ctx);
         if let Some(path) = self.core.args.capture.clone() {

@@ -9,8 +9,17 @@
 // so the organization engine binds to the real Capability Broker in both builds.
 extern crate self as aether_shell;
 
+pub mod activity;
 pub mod branding;
 pub mod browser;
+pub mod groups;
+pub mod notifications;
+pub mod palette;
+pub mod session;
+pub mod shortcuts;
+pub mod terminal;
+pub mod windows;
+pub mod workspaces;
 pub mod builder;
 pub mod dev;
 pub mod display_audio;

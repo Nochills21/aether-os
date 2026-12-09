@@ -2698,17 +2698,7 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
 
             core.handle(Cmd::ToggleNotifications(true));
 
-            core.notifications.push(crate::app::Notice {
-
-                title: "Backup finished".into(),
-
-                body: "Snapshot 2026-12-05 completed and verified.".into(),
-
-                at: chrono::Local::now(),
-
-                unread: true,
-
-            });
+            core.notices.push(crate::notifications::Category::System, "Backup finished", "Snapshot 2026-12-05 completed and verified.", chrono::Local::now().timestamp());
 
         }
 
