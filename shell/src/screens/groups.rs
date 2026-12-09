@@ -92,6 +92,9 @@ pub fn draw(groups: &mut Groups, view: &mut GroupsView, open: &[(String, String)
             break;
         }
         let row = Rect::from_min_size(Pos2::new(left, y), Vec2::new(right - left, 58.0));
+        // The row is itself the drop target; registering it keeps the hit area
+        // readable to tests and to keyboard focus alike.
+        ui.interact(row, egui::Id::new(("group-row", index)), Sense::hover());
         let collection = groups.collections[index].clone();
         let hovered = ui.rect_contains_pointer(row);
         painter.rect_filled(row, theme.radii().component("control"), if hovered { theme.colors.surface(2) } else { theme.colors.surface(0) });

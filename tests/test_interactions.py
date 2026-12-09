@@ -56,6 +56,28 @@ REQUIRED = [
     "desktop action locks the desktop",
     "desktop action opens Files",
     "desktop action opens Settings",
+    # Missions 24-34, driven through the same input path.
+    "Ctrl+K opens the command palette",
+    "typing filters the palette",
+    "arrow keys move the selection",
+    "Tab narrows the result kind",
+    "Escape closes the palette",
+    "Enter opens the selected result",
+    "Ctrl+Alt+Enter opens Aether Terminal",
+    "the typed command reaches the process",
+    "the process output comes back",
+    "the exit code is reported",
+    "cd changes the session folder",
+    "each tab keeps its own history",
+    "the session keeps both tabs after switching away",
+    "dropping a window on a collection adds it",
+    "the dropped window is saved to disk",
+    "pressing F8 binds notifications to it",
+    "a conflicting chord is refused",
+    "the guard keeps F8 from firing while typing",
+    "F8 works once no text field has focus",
+    "a long command starts",
+    "Ctrl+C stops the long command",
 ]
 
 

@@ -95,6 +95,22 @@ impl Harness {
         }
     }
 
+    /// Text as the keyboard sends it: a text event goes to whatever text field
+    /// currently owns the keyboard.
+    fn typed(&mut self, text: &str) {
+        self.frame(vec![Event::Text(text.to_string())], Modifiers::NONE);
+    }
+
+    /// The rectangle the last frame gave a widget, so a test clicks exactly what
+    /// a person sees instead of guessing coordinates.
+    fn rect_of(&self, id: egui::Id) -> Option<Rect> {
+        self.ctx.read_response(id).map(|response| response.rect)
+    }
+
+    fn text_focus(&self) -> bool {
+        self.ctx.memory(|memory| memory.focused().is_some())
+    }
+
     fn key(&mut self, key: Key, modifiers: Modifiers) {
         self.frame(
             vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }],
@@ -177,9 +193,12 @@ impl Harness {
 }
 
 fn state_path(tag: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("aether-interaction-{}-{tag}.toml", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    path
+    // Each suite gets its own folder: a snapshot or a shortcut file left by
+    // another suite must not change the windows a later suite starts with.
+    let dir = std::env::temp_dir().join(format!("aether-interaction-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("state.toml")
 }
 
 fn ctrl(alt: bool) -> Modifiers {
@@ -429,6 +448,308 @@ fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f3
     );
 }
 
+/// Missions 24–34 under real input: palette keys, terminal execution and
+/// control, drag-to-group, chord capture and the focus guard. Every step below
+/// goes through `ShellCore::draw`; commands only put a surface on screen.
+fn missions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    use std::time::{Duration, Instant};
+
+    // A fresh state directory keeps an old session snapshot out of this run:
+    // restored windows would change which surface owns the keyboard.
+    let dir = std::env::temp_dir().join(format!("aether-missions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, dir.join("state.toml"));
+    h.settle(3);
+
+    // ---- command palette: open, filter, move, Tab, Enter, Esc -------------
+    h.key(Key::K, ctrl(false));
+    h.settle(2);
+    c.truth("Ctrl+K opens the command palette", h.core.palette.open, "palette stayed closed");
+    c.truth("the palette takes the keyboard", h.text_focus(), "no text focus after opening");
+    let before = h.core.palette.results().len();
+    h.typed("term");
+    h.settle(1);
+    let after = h.core.palette.results().len();
+    c.truth(
+        "typing filters the palette",
+        h.core.palette.query == "term" && after < before && after > 0,
+        format!("query {:?}, {before} -> {after} results", h.core.palette.query),
+    );
+    c.truth(
+        "the filtered list holds the terminal app",
+        h.core.palette.results().iter().any(|entry| entry.id == "app:terminal"),
+        "terminal missing from results",
+    );
+    h.typed("inal");
+    h.settle(1);
+    let first = h.core.palette.results().first().map(|entry| entry.id.clone()).unwrap_or_default();
+    c.truth("the best match is a terminal entry", first.contains("terminal"), format!("first {first:?}"));
+    h.key(Key::ArrowDown, Modifiers::NONE);
+    h.settle(1);
+    let down = h.core.palette.cursor;
+    h.key(Key::ArrowUp, Modifiers::NONE);
+    h.settle(1);
+    c.truth(
+        "arrow keys move the selection",
+        down > 0 && h.core.palette.cursor == 0,
+        format!("after Down {down}, after Up {}", h.core.palette.cursor),
+    );
+    let filter_before = h.core.palette.filter;
+    h.key(Key::Tab, Modifiers::NONE);
+    h.settle(1);
+    c.truth(
+        "Tab narrows the result kind",
+        h.core.palette.filter.is_some() && h.core.palette.filter != filter_before,
+        format!("filter {:?} -> {:?}", filter_before, h.core.palette.filter),
+    );
+    h.key(Key::Tab, Modifiers::NONE);
+    h.settle(1);
+    c.truth(
+        "Tab keeps the keyboard on the palette input",
+        h.text_focus() && h.core.palette.open,
+        "Tab moved focus away from the palette",
+    );
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(2);
+    c.truth("Escape closes the palette", !h.core.palette.open, "palette still open");
+
+    h.key(Key::K, ctrl(false));
+    h.settle(2);
+    h.typed("settings");
+    h.settle(1);
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(3);
+    c.truth(
+        "Enter opens the selected result",
+        !h.core.palette.open && h.core.windows.iter().any(|window| window.id == WindowId::Settings && window.open),
+        "Settings did not open from Enter",
+    );
+
+    // ---- terminal: run a command, read streamed output and the exit code --
+    h.key(Key::Enter, ctrl(true));
+    h.settle(3);
+    c.truth(
+        "Ctrl+Alt+Enter opens Aether Terminal",
+        h.core.windows.iter().any(|window| window.id == WindowId::Terminal && window.open),
+        "terminal window missing",
+    );
+    c.truth("the terminal input holds the keyboard", h.text_focus(), "no text focus in the terminal");
+    h.typed("echo aether-io");
+    h.key(Key::Enter, Modifiers::NONE);
+    let start = Instant::now();
+    while h.core.terminal.active().last_exit.is_none() && start.elapsed() < Duration::from_secs(20) {
+        h.settle(1);
+    }
+    let tab = h.core.terminal.active();
+    let text: Vec<String> = tab.lines.iter().map(|line| line.text.clone()).collect();
+    c.truth(
+        "the typed command reaches the process",
+        text.iter().any(|line| line.contains("echo aether-io")),
+        format!("{text:?}"),
+    );
+    c.truth(
+        "the process output comes back",
+        text.iter().any(|line| line.contains("aether-io") && !line.contains("echo")),
+        format!("{text:?}"),
+    );
+    c.eq("the exit code is reported", tab.last_exit, Some(0));
+    let cwd = tab.cwd.clone();
+
+    h.typed("cd ..");
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(2);
+    c.truth(
+        "cd changes the session folder",
+        h.core.terminal.active().cwd != cwd,
+        format!("cwd still {}", cwd.display()),
+    );
+
+    let plus = h.rect_of(egui::Id::new("term-new-tab")).expect("new tab button");
+    h.click(plus.center());
+    h.settle(2);
+    c.eq("the plus opens a second tab", h.core.terminal.tabs.len(), 2);
+    c.eq("the new tab is active", h.core.terminal.active, 1);
+    c.truth(
+        "a new tab starts empty but in the same folder",
+        h.core.terminal.tabs[1].history.is_empty() && h.core.terminal.tabs[1].cwd == h.core.terminal.tabs[0].cwd,
+        format!("history {:?} cwd {:?}", h.core.terminal.tabs[1].history, h.core.terminal.tabs[1].cwd),
+    );
+    h.typed("version");
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(3);
+    c.truth(
+        "each tab keeps its own history",
+        h.core.terminal.tabs[1].history.contains(&"version".to_string())
+            && !h.core.terminal.tabs[1].history.contains(&"cd ..".to_string()),
+        format!("{:?}", h.core.terminal.tabs[1].history),
+    );
+    let first_tab_id = h.core.terminal.tabs[0].id;
+    let tab_rect = h.rect_of(egui::Id::new(("term-tab", first_tab_id))).expect("first tab");
+    h.click(tab_rect.center());
+    h.settle(2);
+    c.eq("clicking a tab switches back", h.core.terminal.active, 0);
+    c.truth(
+        "the first tab keeps its commands",
+        h.core.terminal.tabs[0].history.contains(&"echo aether-io".to_string()) && h.core.terminal.tabs[0].history.contains(&"cd ..".to_string()),
+        format!("{:?}", h.core.terminal.tabs[0].history),
+    );
+
+    // Switching to another window and back must not reset the session.
+    h.core.handle(Cmd::Open(WindowId::Files));
+    h.settle(2);
+    h.key(Key::Enter, ctrl(true));
+    h.settle(2);
+    c.eq("the session keeps both tabs after switching away", h.core.terminal.tabs.len(), 2);
+    c.eq("the session keeps the active tab", h.core.terminal.active, 0);
+    c.truth(
+        "the session keeps history and folder",
+        h.core.terminal.tabs[0].history.contains(&"cd ..".to_string()) && h.core.terminal.tabs[0].cwd != cwd,
+        "state was reset on return",
+    );
+
+    // ---- groups: drop a window on a collection and keep it ---------------
+    h.key(Key::K, ctrl(false));
+    h.settle(2);
+    h.typed("window groups");
+    h.settle(1);
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(2);
+    c.truth("the palette opens window groups", h.core.groups_open, "group surface did not open");
+
+    let name_field = h.rect_of(egui::Id::new("groups-name")).expect("group name field");
+    h.click(name_field.center());
+    h.settle(1);
+    h.typed("Trip");
+    let create = h.rect_of(egui::Id::new("groups-create")).expect("create button");
+    h.click(create.center());
+    h.settle(2);
+    c.eq("typing a name and clicking Create makes a collection", h.core.groups.collections.len(), 1);
+    c.eq("the collection keeps the typed name", h.core.groups.collections[0].name.clone(), "Trip".to_string());
+
+    let files_key = WindowId::Files.key().to_string();
+    let chip = h.rect_of(egui::Id::new(("group-open", &files_key))).expect("open window chip");
+    let row = h.rect_of(egui::Id::new(("group-row", 0usize))).expect("collection row");
+    h.drag(chip.center(), row.center());
+    h.settle(2);
+    c.truth(
+        "dropping a window on a collection adds it",
+        h.core.groups.contains(0, &files_key),
+        format!("members {:?}", h.core.groups.collections[0].members),
+    );
+    let saved = std::fs::read_to_string(dir.join("groups.json")).unwrap_or_default();
+    let reloaded = crate::groups::Groups::parse(&saved);
+    c.truth(
+        "the dropped window is saved to disk",
+        reloaded.collections.first().is_some_and(|collection| collection.members.contains(&files_key)),
+        format!("file {saved:?}"),
+    );
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(2);
+
+    // ---- shortcuts: rebind by capture, then the focus guard --------------
+    h.key(Key::K, ctrl(false));
+    h.settle(2);
+    h.typed("keyboard shortcuts");
+    h.settle(1);
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(2);
+    c.truth("the palette opens the shortcut editor", h.core.shortcuts_open, "editor did not open");
+
+    let chord_chip = h.rect_of(egui::Id::new(("shortcut-chord", "notifications"))).expect("notifications chord");
+    h.click(chord_chip.center());
+    h.settle(1);
+    c.eq("clicking a chord starts capture", h.core.shortcut_view.capturing, Some("notifications"));
+    h.key(Key::F8, Modifiers::NONE);
+    h.settle(2);
+    c.eq(
+        "pressing F8 binds notifications to it",
+        h.core.shortcuts.get("notifications").map(|binding| binding.chord.clone()),
+        Some("F8".to_string()),
+    );
+    c.eq("capture ends after one chord", h.core.shortcut_view.capturing, None);
+    let bound = std::fs::read_to_string(dir.join("shortcuts.conf")).unwrap_or_default();
+    c.truth("the new chord is saved", bound.contains("notifications|F8"), format!("{bound:?}"));
+
+    // A chord already in use is refused and the old binding stays.
+    h.click(chord_chip.center());
+    h.settle(1);
+    h.key(Key::K, ctrl(false));
+    h.settle(2);
+    c.eq(
+        "a conflicting chord is refused",
+        h.core.shortcuts.get("notifications").map(|binding| binding.chord.clone()),
+        Some("F8".to_string()),
+    );
+    c.truth("the editor explains the conflict", h.core.shortcut_view.message.is_some(), "no message");
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(1);
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(2);
+    c.truth("Escape closes the shortcut editor", !h.core.shortcuts_open, "editor still open");
+
+    // Guard: a bare key does nothing while a text field has focus...
+    h.key(Key::K, ctrl(false));
+    h.settle(2);
+    h.typed("f8 guard");
+    h.settle(1);
+    h.key(Key::F8, Modifiers::NONE);
+    h.settle(2);
+    c.truth(
+        "the guard keeps F8 from firing while typing",
+        !h.core.notif_open && h.core.palette.open,
+        "notifications opened while the palette had the keyboard",
+    );
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(3);
+    h.key(Key::F8, Modifiers::NONE);
+    h.settle(2);
+    c.truth("F8 works once no text field has focus", h.core.notif_open, "notifications stayed closed");
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(2);
+
+    // ---- a long command runs and stops without freezing the UI ------------
+    h.key(Key::Enter, ctrl(true));
+    h.settle(2);
+    let input = h.rect_of(egui::Id::new("term-input")).expect("terminal input");
+    h.click(input.center());
+    h.settle(1);
+    let slow = if cfg!(windows) { "ping -n 30 127.0.0.1" } else { "sleep 30" };
+    h.typed(slow);
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(3);
+    c.truth("a long command starts", h.core.terminal.busy(), "no process is running");
+    h.key(Key::F8, Modifiers::NONE);
+    h.settle(1);
+    c.truth(
+        "the guard also blocks bare keys while the terminal has the keyboard",
+        !h.core.notif_open,
+        "notifications opened from the terminal",
+    );
+    let frames_start = Instant::now();
+    h.settle(6);
+    c.truth(
+        "frames still complete while the process runs",
+        h.core.terminal.busy() && frames_start.elapsed() < Duration::from_secs(10),
+        "the UI stalled or the process ended early",
+    );
+    let stop_start = Instant::now();
+    h.key(Key::C, ctrl(false));
+    while h.core.terminal.busy() && stop_start.elapsed() < Duration::from_secs(10) {
+        h.settle(1);
+    }
+    c.truth(
+        "Ctrl+C stops the long command",
+        !h.core.terminal.busy(),
+        "the process kept running",
+    );
+    c.truth(
+        "stopping returns control in under ten seconds",
+        stop_start.elapsed() < Duration::from_secs(10),
+        format!("{:?}", stop_start.elapsed()),
+    );
+}
+
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
     let mut results = RunSummary { passed: 0, failed: 0, lines: Vec::new() };
     for (size, ppp) in [((1280.0, 800.0), 1.0), ((1920.0, 1080.0), 1.0), ((1280.0, 800.0), 1.5)] {
@@ -442,6 +763,13 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         results.failed += c.failed;
         results.lines.extend(c.lines);
         results.lines.push(format!("RESULT {}x{}@{}x: {} passed, {} failed", size.0 as u32, size.1 as u32, ppp, c.passed, c.failed));
+    }
+    {
+        let mut c = Checker::new("missions@1280x800".to_string());
+        missions(args, theme, &mut c);
+        results.passed += c.passed;
+        results.failed += c.failed;
+        results.lines.extend(c.lines);
     }
     results.lines.push(format!("interaction: total {} passed, {} failed", results.passed, results.failed));
     results

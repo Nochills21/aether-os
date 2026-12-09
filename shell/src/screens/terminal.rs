@@ -127,6 +127,10 @@ pub fn draw(terminal: &mut Terminal, theme: &Theme, ty: &Type, ui: &mut Ui, body
     let field = Rect::from_min_max(Pos2::new(input_rect.left() + prompt_width + 16.0, input_rect.top() + 4.0), Pos2::new(input_rect.right() - 10.0, input_rect.bottom() - 4.0));
     let blocked = terminal.active().running.is_some();
     let input_id = egui::Id::new("term-input");
+    // The caret must still count as focused in the frame Enter arrives: a text
+    // edit can surrender focus while it handles the key, and the command would
+    // then be typed but never sent.
+    let had_focus = ui.memory(|memory| memory.has_focus(input_id));
     if terminal.focus_requested {
         terminal.focus_requested = false;
         ui.memory_mut(|memory| memory.request_focus(input_id));
@@ -147,18 +151,18 @@ pub fn draw(terminal: &mut Terminal, theme: &Theme, ty: &Type, ui: &mut Ui, body
         response = response.on_hover_text("A command is running in this tab. Press Ctrl+C to stop it, or open a new tab.");
     }
     painter.text(Pos2::new(input_rect.right() - 10.0, input_rect.center().y), Align2::RIGHT_CENTER, if blocked { "running" } else { "Enter to run" }, ty.regular(ty.caption), dim);
-    let focused = response.has_focus();
+    let focused = response.has_focus() || had_focus;
     if focused {
-        if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
             cmds.push(Cmd::TerminalSubmit);
         }
-        if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)) {
             terminal.history_up();
         }
-        if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)) {
             terminal.history_down();
         }
-        if ui.input(|i| i.key_pressed(egui::Key::Tab)) {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)) {
             let input = terminal.active().input.clone();
             let matches = terminal.complete(&input);
             if let Some(first) = matches.first().cloned() {

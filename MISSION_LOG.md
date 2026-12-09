@@ -238,7 +238,7 @@ promote the adapter.
 
 New library modules under `shell/src/`, each with integration tests in
 `shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
-test binaries**; the interaction harness is **183 assertions, 0 failed**.
+test binaries**; the interaction harness is **228 assertions, 0 failed**.
 
 - **M24 command palette** — `palette.rs` (ranked index, recent entries, search
   history, filter, bounded file index) and the palette overlay in `app.rs`.
@@ -284,6 +284,25 @@ test binaries**; the interaction harness is **183 assertions, 0 failed**.
   environment dumps, validates paths and tokens, confirms destructive commands,
   caps output. Appearance: font size, cursor, colour set, opacity, persisted.
   Tests: `test_terminal.rs` (includes a real echoed process and a killed one).
+
+### Input pass, 9 December 2026
+
+The interaction harness now drives these surfaces through `ShellCore::draw` with
+real `egui::RawInput` key and pointer events (45 new assertions, 228 total):
+palette open/filter/arrows/Tab/Enter/Esc; terminal command entry, streamed output
+and exit code; `cd`; plus/tab switching and per-tab history; state kept after
+switching away and back; drag a window onto a collection and reload it from disk;
+chord capture, conflict refusal, and the text-focus guard; a 30 s command started,
+left running while frames complete, and stopped with Ctrl+C.
+
+Three defects that pass found and this commit fixes: chord capture only knew a
+fixed key list, so most keys could not be bound (keys are now named from the
+event, and digits and arrows keep their saved names); the terminal lost Enter
+when the text edit surrendered focus in the same frame, so commands were typed but
+never sent (the input now remembers it had focus and consumes its keys); and
+opening, returning to, or adding a tab in the terminal did not put the caret back
+in the prompt. The harness also gets one state folder per suite, because a
+snapshot left by another run changed which windows started open.
 
 Limits recorded honestly: the offscreen renderer returns "not implemented" on
 this Windows host, so none of the new surfaces could be screenshotted here. The

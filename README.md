@@ -62,7 +62,7 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 183 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 228 synthetic-input assertions
 python tests/test_interactions.py   # fails when an interaction assertion regresses
 python tests/test_design_renders.py # 5 layout-proof tests -> OK
 bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS
@@ -167,7 +167,7 @@ CI gate covers it.
 | Count | Measured from |
 | --- | --- |
 | 268 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
-| 183 synthetic-input assertions | `aether-shell --test-interactions` |
+| 228 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |

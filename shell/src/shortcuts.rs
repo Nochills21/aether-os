@@ -216,6 +216,31 @@ fn normalise_key(raw: &str) -> Result<String, String> {
             if other.chars().count() == 1 && other.chars().all(|c| c.is_ascii_alphanumeric()) {
                 return Ok(other.to_string());
             }
+            // egui names its number keys `Num1`..`Num0`; accept that form too,
+            // so a captured digit binds to the same key a person presses.
+            for prefix in ["num", "digit"] {
+                if let Some(rest) = other.strip_prefix(prefix) {
+                    if rest.chars().count() == 1 && rest.chars().all(|c| c.is_ascii_digit()) {
+                        return Ok(rest.to_string());
+                    }
+                }
+            }
+            let punctuation = match other {
+                "period" => Some("."),
+                "comma" => Some(","),
+                "slash" => Some("/"),
+                "semicolon" => Some(";"),
+                "quote" => Some("'"),
+                "backslash" => Some("\\"),
+                "equals" => Some("="),
+                "backtick" => Some("`"),
+                "openbracket" => Some("["),
+                "closebracket" => Some("]"),
+                _ => None,
+            };
+            if let Some(mark) = punctuation {
+                return Ok(mark.to_string());
+            }
             if let Some(rest) = other.strip_prefix('f') {
                 if let Ok(number) = rest.parse::<u8>() {
                     if (1..=24).contains(&number) {

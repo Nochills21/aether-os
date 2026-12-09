@@ -1333,6 +1333,11 @@ impl ShellCore {
         match cmd {
             Cmd::Open(id) => {
                 self.open(id);
+                if id == WindowId::Terminal {
+                    // Opening or returning to the terminal puts the caret back in
+                    // the prompt, so a person can type at once.
+                    self.terminal.focus_requested = true;
+                }
                 self.launcher_open = false;
                 self.control_open = false;
             }
@@ -1610,6 +1615,8 @@ impl ShellCore {
             Cmd::TerminalSubmit => {
                 let outcome = self.terminal.submit();
                 self.handle_terminal_outcome(outcome);
+                // The next command should be typeable without another click.
+                self.terminal.focus_requested = true;
             }
             Cmd::TerminalKill => {
                 self.terminal.stop();
@@ -1619,6 +1626,7 @@ impl ShellCore {
             }
             Cmd::TerminalNewTab => {
                 self.terminal.new_tab();
+                self.terminal.focus_requested = true;
             }
             Cmd::TerminalCloseTab(index) => {
                 self.terminal.close_tab(index);
@@ -1626,6 +1634,7 @@ impl ShellCore {
             Cmd::TerminalTab(index) => {
                 if index < self.terminal.tabs.len() {
                     self.terminal.active = index;
+                    self.terminal.focus_requested = true;
                 }
             }
             Cmd::TerminalConfirm(run) => {
@@ -3071,7 +3080,13 @@ impl ShellCore {
     }
 
     fn palette_overlay(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let input_id = egui::Id::new("palette-input");
         if !self.palette.open && self.palette.anim <= 0.0 {
+            // Closing the palette must hand the keyboard back, or a bare
+            // shortcut would stay blocked by a field that is no longer drawn.
+            if ui.memory(|memory| memory.has_focus(input_id)) {
+                ui.memory_mut(|memory| memory.surrender_focus(input_id));
+            }
             return;
         }
         let painter = ui.painter().clone();
@@ -3086,28 +3101,32 @@ impl ShellCore {
         painter.line_segment([input.left_bottom(), input.right_bottom()], Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(appear)));
         widgets::icon(&painter, Rect::from_center_size(Pos2::new(input.left() + 20.0, input.center().y), Vec2::splat(14.0)), Icon::Search, self.theme.colors.text_tertiary());
         let field = Rect::from_min_max(Pos2::new(input.left() + 36.0, input.top() + 8.0), Pos2::new(input.right() - 12.0, input.bottom() - 8.0));
-        let input_id = egui::Id::new("palette-input");
         if self.palette.focus_requested {
             self.palette.focus_requested = false;
             ui.memory_mut(|memory| memory.request_focus(input_id));
         }
+        let had_focus = ui.memory(|memory| memory.has_focus(input_id));
         let response = widgets::put(ui, field, |ui| {
             ui.add(egui::TextEdit::singleline(&mut self.palette.query).id(input_id).frame(false).hint_text("Search apps, settings, files and commands").font(ty.regular(ty.body)).desired_width(field.width()))
         });
         let filter_label = self.palette.filter.map(|kind| kind.label()).unwrap_or("Everything");
         painter.text(Pos2::new(input.right() - 12.0, input.center().y), Align2::RIGHT_CENTER, filter_label, ty.regular(ty.caption), self.theme.colors.text_tertiary());
-        if response.has_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if response.has_focus() || had_focus {
+            let shift = ui.input(|i| i.modifiers.shift);
+            let results = self.palette.results().len();
+            // Consume these keys so a text edit cannot also act on them: Tab
+            // must change the result kind, not move keyboard focus away.
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
                 cmds.push(Cmd::PaletteRun);
             }
-            if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                self.palette.move_cursor(1, self.palette.results().len());
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)) {
+                self.palette.move_cursor(1, results);
             }
-            if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                self.palette.move_cursor(-1, self.palette.results().len());
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)) {
+                self.palette.move_cursor(-1, results);
             }
-            if ui.input(|i| i.key_pressed(egui::Key::Tab)) {
-                self.palette.cycle_filter(!ui.input(|i| i.modifiers.shift));
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)) {
+                self.palette.cycle_filter(!shift);
             }
         }
         let results: Vec<crate::palette::Entry> = self.palette.results().into_iter().cloned().collect();
@@ -4229,47 +4248,47 @@ impl ShellCore {
     }
 }
 
-/// The chord pressed in this frame, if any. Tab is left to the window
-/// switcher, and text fields decide separately whether a bare key counts.
+/// Canonical key name for a chord, from egui's own key name. Digits and arrows
+/// must match the names the registry and its saved files already use.
+fn chord_key_name(key: egui::Key) -> String {
+    let raw = format!("{key:?}").to_ascii_lowercase();
+    match raw.as_str() {
+        "arrowup" => "up".into(),
+        "arrowdown" => "down".into(),
+        "arrowleft" => "left".into(),
+        "arrowright" => "right".into(),
+        other => match other.strip_prefix("num") {
+            Some(digit) if digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => digit.to_string(),
+            _ => raw,
+        },
+    }
+}
+
+/// The chord pressed in this frame, if any. The name comes from the key itself,
+/// so any letter, digit, function key or punctuation mark can be captured, not
+/// just the keys the shell binds by default. Escape is left to the overlays, and
+/// text fields decide separately whether a bare key counts.
 fn pressed_chord(ctx: &egui::Context) -> Option<crate::shortcuts::Chord> {
-    let keys = [
-        (egui::Key::K, "k"),
-        (egui::Key::N, "n"),
-        (egui::Key::F, "f"),
-        (egui::Key::A, "a"),
-        (egui::Key::T, "t"),
-        (egui::Key::L, "l"),
-        (egui::Key::M, "m"),
-        (egui::Key::H, "h"),
-        (egui::Key::Q, "q"),
-        (egui::Key::C, "c"),
-        (egui::Key::S, "s"),
-        (egui::Key::G, "g"),
-        (egui::Key::Space, "space"),
-        (egui::Key::Enter, "enter"),
-        (egui::Key::ArrowUp, "up"),
-        (egui::Key::ArrowDown, "down"),
-        (egui::Key::ArrowLeft, "left"),
-        (egui::Key::ArrowRight, "right"),
-        (egui::Key::PageUp, "pageup"),
-        (egui::Key::PageDown, "pagedown"),
-        (egui::Key::Num1, "1"),
-        (egui::Key::Num2, "2"),
-        (egui::Key::Num3, "3"),
-        (egui::Key::Num4, "4"),
-    ];
-    let modifiers = ctx.input(|i| i.modifiers);
-    for (key, name) in keys {
-        if ctx.input(|i| i.key_pressed(key)) {
-            return Some(crate::shortcuts::Chord {
+    let mut found = None;
+    ctx.input(|input| {
+        for event in &input.events {
+            let egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } = event else { continue };
+            // Escape closes overlays and Tab drives focus and the switcher;
+            // both keep their own handling and cannot be captured as chords.
+            if matches!(key, egui::Key::Escape | egui::Key::Tab) {
+                continue;
+            }
+            let name = chord_key_name(*key);
+            found = Some(crate::shortcuts::Chord {
                 primary: modifiers.command,
                 alt: modifiers.alt,
                 shift: modifiers.shift,
-                key: name.to_string(),
+                key: name,
             });
+            break;
         }
-    }
-    None
+    });
+    found
 }
 
 fn target_fade(on: bool) -> f32 {
