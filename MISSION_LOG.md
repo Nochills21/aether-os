@@ -47,7 +47,7 @@ Verified on this host (files + live runs):
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 108 paths.
 - `tests/run-all.sh`: 22 passed, 0 failed, 1 skipped (shellcheck not installed).
-- `python tests/check_counts.py`: PASS, 38 claims over 12 files. A perturbed
+- `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
 Per-item blocked inventory is in `docs/IMPLEMENTATION_ROADMAP.md` under "Blocked-item inventory":

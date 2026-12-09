@@ -14,7 +14,7 @@ or archive evidence, not about an install that happened.
 |---|---|---|
 | Every apt package name is in trixie for amd64 | **PASS** | 55/55 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,829 packages, fetched 5 December 2026) |
 | The script parses | **PASS** | `bash -n scripts/bootstrap-debian.sh` |
-| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 8 passed, 0 failed, 1 skipped |
+| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 22 passed, 0 failed, 1 skipped |
 | `--dry-run` mutates nothing | **PASS** (inspection) | every mutating command is wrapped in `run()` or sits in an `if [ "$DRY_RUN" -eq 0 ]` branch |
 | A failed tool check exits non-zero | **PASS** (inspection) | `check()` counts failures; the script exits 1 when the count is non-zero. The same helper text was run in isolation and exited 1 on a false check |
 | One unresolvable name does not abort the install | **PASS** (automated, real code path) | `tests/test_bootstrap.py` sources `scripts/bootstrap-debian.sh` and calls its `plan_packages()` with a stub `apt-cache` first on `PATH`: `just` is reported missing, the other required names still reach the install set, `syslinux-efi` and `libssl-dev` warn and skip, and the call returns 0. 2 tests, OK |

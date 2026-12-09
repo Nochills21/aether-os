@@ -128,6 +128,25 @@ def measure():
         raise RuntimeError("interaction suite failed:\n" + (interactions.stdout + interactions.stderr)[-3000:])
     values["interaction_assertions"] = int(match.group(1))
 
+    # The shell's own self-tests, each printing its own total.
+    self_tests = {
+        "organization_checks": ("--test-organization", r"(\d+) checks, 0 failures"),
+        "builder_checks": ("--test-builder", r"(\d+) checks, 0 failures"),
+        "connect_checks": ("--test-connect", r": (\d+) passed, 0 failed"),
+        "gaming_checks": ("--test-gaming", r": (\d+) passed, 0 failed"),
+        "dev_checks": ("--test-dev", r": (\d+) passed, 0 failed"),
+        "hardware_checks": ("--test-hardware", r": (\d+) passed, 0 failed"),
+        "store_checks": ("--test-store", r": (\d+) passed, 0 failed"),
+        "recovery_checks": ("--test-recovery", r": (\d+) passed, 0 failed"),
+    }
+    for key, (flag, pattern) in self_tests.items():
+        suite = run([binary, flag], timeout=300)
+        output = suite.stdout + suite.stderr
+        total = re.search(pattern, output)
+        if suite.returncode != 0 or not total:
+            raise RuntimeError(f"{flag} failed:\n" + output[-3000:])
+        values[key] = int(total.group(1))
+
     return values
 
 
@@ -184,6 +203,20 @@ CLAIMS = [
     ("design/tokens-spec.md", r"runs (\d+) checks per run", ["lint_checks"]),
     ("design/tokens-spec.md", r"writes (\d+) SVGs", ["svg_proofs"]),
     ("docs/ZEN_LITE.md", r"\| (\d+) captures at 1280", ["browser_captures"]),
+
+    # The shell's self-tests, quoted by the document that owns each screen.
+    ("docs/IMPLEMENTATION_ROADMAP.md", r"`aether-shell --test-organization` \| (\d+) checks",
+     ["organization_checks"]),
+    ("docs/IMPLEMENTATION_ROADMAP.md", r"`aether-shell --test-builder` \| (\d+) checks",
+     ["builder_checks"]),
+    ("docs/AETHER_CONNECT.md", r"--test-connect\s+# (\d+) passed, 0 failed", ["connect_checks"]),
+    ("docs/AETHER_GAMING.md", r"--test-gaming` — \*\*(\d+) passed, 0 failed\*\*",
+     ["gaming_checks"]),
+    ("docs/AETHER_GAMING.md", r"--test-dev` — \*\*(\d+) passed, 0 failed\*\*", ["dev_checks"]),
+    ("docs/AETHER_HARDWARE.md", r": \*\*(\d+) checks, 0 failures\*\*", ["hardware_checks"]),
+    ("docs/AETHER_STORE.md", r"self-test \((\d+) checks\)", ["store_checks"]),
+    ("docs/AETHER_RECOVERY.md", r"runs (\d+) checks against a scripted runner",
+     ["recovery_checks"]),
 ]
 
 
@@ -227,6 +260,24 @@ def main():
     for key in sorted(values):
         if key not in claimed:
             failures.append(f"{key}: measured {values[key]} but no document states it")
+
+    # This checker states its own size in MISSION_LOG; keep that number honest.
+    log_path = os.path.join(ROOT, "MISSION_LOG.md")
+    if os.path.exists(log_path):
+        with open(log_path, encoding="utf-8", errors="replace") as handle:
+            log_text = handle.read()
+        stated = re.search(r"claims over (\d+) files", log_text)
+        if stated:
+            file_count = len({claim[0] for claim in CLAIMS})
+            if int(stated.group(1)) != file_count:
+                failures.append(
+                    f"MISSION_LOG.md: claims over {stated.group(1)} files, measured {file_count}"
+                )
+        size = re.search(r"counts\.py`: PASS, (\d+) claims over", log_text)
+        if size and int(size.group(1)) != claims:
+            failures.append(
+                f"MISSION_LOG.md: documented {size.group(1)} claims, measured {claims}"
+            )
 
     summary = ", ".join(f"{key}={values[key]}" for key in sorted(values))
     if failures:
