@@ -1,0 +1,49 @@
+name: gate
+
+# The full host-independent gate: tests/run-all.sh. A nonzero exit from that
+# script fails this job. There is no `|| true` and no continue-on-error on the
+# gate step, by design.
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev \
+            python3 shellcheck
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            shell/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('shell/Cargo.lock') }}
+
+      # The gate runs the release binary for the engine self-tests and the
+      # synthetic-interaction suite. Without it those steps skip, so the binary
+      # is built first and a build failure fails the pipeline.
+      - name: Build the shell (release)
+        run: cargo build --release --manifest-path shell/Cargo.toml
+
+      - name: Run the gate
+        run: bash tests/run-all.sh

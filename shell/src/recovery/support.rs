@@ -133,6 +133,13 @@ impl Runner for ScriptRunner {
     }
 }
 
+/// Deadline for a scripted job to finish. The worker sleeps in the scripted
+/// replies and the host may be loaded, so a fixed 2 s wall clock failed the
+/// whole self-test under I/O pressure. This is a fail cap, not a target: a job
+/// that never finishes still fails, because `pump_until` returns the condition
+/// when the deadline is reached.
+const WAIT_MS: u64 = 20_000;
+
 fn pump(recovery: &mut Recovery, millis: u64) {
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(millis) {
@@ -188,7 +195,13 @@ impl Checker {
 /// `--test-recovery`: exercises the real state machine against scripted tools.
 /// Returns a process exit code.
 pub fn self_test() -> i32 {
-    let base = std::env::temp_dir().join(format!("aether-recovery-test-{}", std::process::id()));
+    // Unique per run, not per process: a recycled PID or a second gate run must
+    // never share this directory. Cleanup still happens at the end.
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let base = std::env::temp_dir().join(format!("aether-recovery-test-{}-{unique}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let _ = std::fs::create_dir_all(&base);
     let key_path = base.join("backup.key");
@@ -296,7 +309,7 @@ pub fn self_test() -> i32 {
     checks.check("restic detected", recovery.restic, "no restic");
     checks.check("encrypted key available", recovery.key_present, recovery.key_note.clone());
     checks.check("recovery environment entry found", recovery.recovery_entry, "entry not found");
-    pump_until(&mut recovery, |r| r.loaded && !r.updates.is_empty(), 2_000);
+    pump_until(&mut recovery, |r| r.loaded && !r.updates.is_empty(), WAIT_MS);
     checks.check("snapshots listed", recovery.snapshots.len() == 3, format!("{}", recovery.snapshots.len()));
     checks.check(
         "pre-update point marked automatic",
@@ -332,7 +345,7 @@ pub fn self_test() -> i32 {
 
     // 4. Snapshots.
     checks.check("snapshot creation accepted", recovery.create_snapshot("Before update"), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("snapshot creation finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     checks.check("snapshot command used snapper", runner.ran("snapper -c root create --description Before update"), "no command");
     checks.check(
@@ -345,7 +358,7 @@ pub fn self_test() -> i32 {
     checks.check("restore without confirmation refused", !recovery.restore_snapshot("12", false), "restored");
     checks.check("refused restore ran nothing", !runner.ran("snapper -c root rollback 12"), "rollback ran");
     checks.check("restore accepted with confirmation", recovery.restore_snapshot("12", true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("restore finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     checks.check("restore asks for a restart", recovery.pending_restart, "no restart pending");
     recovery.clear_job();
@@ -364,20 +377,20 @@ pub fn self_test() -> i32 {
     );
     checks.check("retention without confirmation refused", !recovery.apply_retention(false), "applied");
     checks.check("retention accepted with confirmation", recovery.apply_retention(true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("retention finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     recovery.clear_job();
 
     // 5. Backups.
     checks.check("prepare without confirmation refused", !recovery.prepare_target(&target_id, false), "prepared");
     checks.check("prepare accepted", recovery.prepare_target(&target_id, true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("encrypted repository prepared", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     recovery.clear_job();
     checks.check("backup starts", recovery.backup(&target_id), recovery.notice.clone().unwrap_or_default());
-    let saw_progress = pump_until(&mut recovery, |r| r.job.as_ref().is_some_and(|j| j.progress > 0.0), 2_000);
+    let saw_progress = pump_until(&mut recovery, |r| r.job.as_ref().is_some_and(|j| j.progress > 0.0), WAIT_MS);
     checks.check("backup progress reported", saw_progress, "no progress");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("backup finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     checks.check(
         "backup recorded on the target",
@@ -394,7 +407,7 @@ pub fn self_test() -> i32 {
     recovery.clear_job();
 
     checks.check("verify starts", recovery.verify(&target_id), recovery.notice.clone().unwrap_or_default());
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("verify succeeded", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     checks.check(
         "target marked verified",
@@ -405,7 +418,7 @@ pub fn self_test() -> i32 {
 
     checks.check("file restore without confirmation refused", !recovery.restore_backup(&target_id, false), "restored");
     checks.check("file restore accepted", recovery.restore_backup(&target_id, true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("file restore finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     checks.check("restore wrote to a separate folder", runner.ran("restore latest --target"), "no restore command");
     recovery.clear_job();
@@ -414,7 +427,7 @@ pub fn self_test() -> i32 {
     let update_ids: Vec<String> = recovery.updates.iter().map(|u| u.id.clone()).collect();
     let calls_before_update = runner.calls().len();
     checks.check("updates start", recovery.install_updates(&update_ids), recovery.notice.clone().unwrap_or_default());
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("updates finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     let update_calls: Vec<String> = runner.calls().into_iter().skip(calls_before_update).collect();
     checks.check(
@@ -436,20 +449,20 @@ pub fn self_test() -> i32 {
     checks.check("rollback available from the pre-update point", recovery.can_rollback(), "no rollback");
     checks.check("rollback without confirmation refused", !recovery.rollback(false), "rolled back");
     checks.check("rollback accepted", recovery.rollback(true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("rollback finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     recovery.clear_job();
 
     // 7. Recovery environment, checks and logs.
     checks.check("recovery restart without confirmation refused", !recovery.enter_recovery(false), "restarted");
     checks.check("recovery restart accepted", recovery.enter_recovery(true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("recovery environment requested", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     checks.check("boot entry command used", runner.ran("systemctl reboot --boot-loader-entry=aether-recovery"), "no reboot command");
     recovery.clear_job();
 
     checks.check("filesystem check starts", recovery.check_filesystem(), recovery.notice.clone().unwrap_or_default());
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("filesystem check finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     recovery.clear_job();
     let calls_before_repair = runner.calls().len();
@@ -463,7 +476,7 @@ pub fn self_test() -> i32 {
 
     checks.check("boot rebuild without confirmation refused", !recovery.rebuild_bootloader(false), "rebuilt");
     checks.check("boot rebuild accepted", recovery.rebuild_bootloader(true), "refused");
-    pump_until(&mut recovery, job_finished, 2_000);
+    pump_until(&mut recovery, job_finished, WAIT_MS);
     checks.check("boot rebuild finished", job_done(&recovery), format!("{:?}", recovery.job.as_ref().map(|j| j.status.clone())));
     recovery.clear_job();
 
@@ -527,10 +540,10 @@ pub fn self_test() -> i32 {
         runner.add_stream("apt-get -y install --only-upgrade pkg-fail", 1, &["Unpacking pkg-fail", "E: Sub-process /usr/bin/dpkg returned an error code (1)"], 5);
         runner.add("snapper -c root rollback 12", 0, "prepared\n");
         let mut failed = Recovery::new(runner.clone());
-        pump_until(&mut failed, |r| r.loaded && !r.updates.is_empty(), 2_000);
+        pump_until(&mut failed, |r| r.loaded && !r.updates.is_empty(), WAIT_MS);
         checks.check("failed host lists the update", !failed.updates.is_empty(), "no update");
         checks.check("failed update starts", failed.install_updates(&[]), "refused");
-        pump_until(&mut failed, job_finished, 2_000);
+        pump_until(&mut failed, job_finished, WAIT_MS);
         checks.check(
             "failed update reported",
             failed.job.as_ref().is_some_and(|j| matches!(j.status, JobStatus::Failed(_))),
@@ -541,7 +554,7 @@ pub fn self_test() -> i32 {
         checks.check("failure did not restart", !runner.ran("systemctl reboot"), "rebooted");
         checks.check("failure suggests the recovery point", failed.can_rollback(), "no rollback");
         checks.check("rollback after failure works", failed.rollback(true), "refused");
-        pump_until(&mut failed, job_finished, 2_000);
+        pump_until(&mut failed, job_finished, WAIT_MS);
         checks.check("failure rollback finished", job_done(&failed), format!("{:?}", failed.job.as_ref().map(|j| j.status.clone())));
     }
 
@@ -662,7 +675,7 @@ pub fn self_test() -> i32 {
         corrupt.add_target("Corrupt drive", "/mnt/corrupt", TargetKind::External);
         let id = corrupt.targets.iter().find(|t| t.label == "Corrupt drive").map(|t| t.id.clone()).unwrap_or_default();
         checks.check("corrupt verify starts", corrupt.verify(&id), corrupt.notice.clone().unwrap_or_default());
-        pump_until(&mut corrupt, job_finished, 2_000);
+        pump_until(&mut corrupt, job_finished, WAIT_MS);
         checks.check(
             "corrupt backup verification fails",
             corrupt.job.as_ref().is_some_and(|j| matches!(j.status, JobStatus::Failed(_))),

@@ -133,6 +133,20 @@ The build runs the design gate and the static gate first, then builds COSMIC at
 `epoch-1.12.0`, then `lb build`, then writes a sha256 next to the ISO. It refuses
 to run on a non-trixie host rather than producing a subtly wrong image.
 
+## Continuous integration
+
+`.github/workflows/gate.yml` runs on every push and pull request. It installs
+the Rust toolchain and the desktop libraries egui needs, builds the shell in
+release mode, then runs `bash tests/run-all.sh`. The gate's exit status is the
+job's exit status: a failed check fails the pipeline.
+
+Local equivalent:
+
+```bash
+cd shell && cargo build --release && cd ..
+bash tests/run-all.sh
+```
+
 ## Principles
 
 - Mature upstream components over new ones we would have to maintain.
