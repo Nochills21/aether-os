@@ -231,7 +231,7 @@ both places.
 `wlr-randr`, `xrandr`, `pactl`, `gsettings`, `colormgr` and `bluetoothctl`
 output, so it is safe on any host.
 
-`cargo test --tests` includes this file and reports **158 tests across 12 test
+`cargo test --tests` includes this file and reports **268 tests across 21 test
 binaries, 0 failed**. `cargo build --release` exits 0.
 
 Captured states from `--capture-all` include every section at 1280×800 and

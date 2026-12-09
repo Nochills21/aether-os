@@ -21,13 +21,24 @@ widget and a hide-icons action; and a glass Dock that floats or spans the screen
 on any of four edges, compact or expanded, with animated hover enlargement,
 pinned dots and running indicators plus its own context menu. Window frames fade
 in and out, snap to the left/right half or the top edge, tile into columns, and
-belong to one of four workspaces with a short transition. Panels cover
-notifications with quick settings, a real month calendar, volume/brightness
-overlays, an Alt+Tab switcher and a lock screen.
+belong to one of up to eight virtual desktops, each with its own windows and
+frames, through a short transition. Panels cover notifications with quick
+settings, a real month calendar, volume/brightness overlays, an Alt+Tab
+switcher and a lock screen.
 
-Keyboard: `Ctrl+Alt+T` tile, `Ctrl+Alt+L` lock, `Ctrl+Alt+↑/↓` volume,
-`Ctrl+Alt+←/→` brightness, `Ctrl+1..4` workspaces, `Alt+Tab` switcher, `Esc`
-closes panels, `Enter` unlocks.
+New windows: a command palette with system-wide search, an activity timeline,
+window groups, a shortcut editor and Aether Terminal. The terminal runs real
+commands through the platform shell, streams stdout and stderr, shows an exit
+code, keeps tabs, history and aliases, and asks before a destructive command.
+Session restore is on by default and can be switched off from the palette or
+the terminal.
+
+Keyboard: `Ctrl+K` palette, `Ctrl+Alt+Enter` terminal, `Ctrl+N` notifications,
+`Ctrl+Shift+A` activity, `Ctrl+Shift+G` window groups, `Ctrl+Alt+T` tile,
+`Ctrl+Alt+L` lock, `Ctrl+Alt+↑/↓` volume, `Ctrl+Alt+←/→` brightness,
+`Ctrl+Alt+Shift+←/→` snap, `Ctrl+Alt+Page Up/Down` desktops, `Ctrl+1..4`
+desktops, `Alt+Tab` switcher, `Esc` closes panels, `Enter` unlocks. All of
+these can be changed in the shortcut editor.
 
 ```bash
 scripts/run-shell.sh --dock left --dock-style taskbar --dock-size compact
@@ -155,7 +166,7 @@ CI gate covers it.
 
 | Count | Measured from |
 | --- | --- |
-| 158 shell tests, 12 test binaries, 0 failures | `cargo test --tests` |
+| 268 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
 | 183 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |

@@ -233,3 +233,61 @@ promote the adapter.
   beside `README.md` was written)
 - No top-level `adapter_model.safetensors` beside `README.md` was written; only the checkpoint copy exists.
 - No `training_report.json` or `TRAINING_REPORT.md` written.
+
+## 9 December 2026 — missions 24–34 (desktop productivity and terminal)
+
+New library modules under `shell/src/`, each with integration tests in
+`shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
+test binaries**; the interaction harness is **183 assertions, 0 failed**.
+
+- **M24 command palette** — `palette.rs` (ranked index, recent entries, search
+  history, filter, bounded file index) and the palette overlay in `app.rs`.
+  `Ctrl+K`. Keyboard: Up/Down, Enter, Tab filter, Esc. Tests: `test_palette.rs`.
+- **M25 window management** — `windows.rs`: nine snap zones, four split
+  layouts, work-area clamp, minimum size, z-order, minimize and Alt+Tab cycle.
+  Wired to drag edges, title double-click, `Cmd::WindowLayout`, `WindowMinimize`.
+  Tests: `test_windows.rs`.
+- **M26 shortcut manager** — `shortcuts.rs`: 29 defaults in six categories,
+  conflict detection per overlapping scope, app-scoped chords, text-field guard,
+  reset one/all, atomic save. Editor overlay `screens/shortcuts.rs` captures the
+  next chord. Tests: `test_shortcuts.rs`.
+- **M27 virtual desktops** — `workspaces.rs`: up to 8 desktops, create, rename,
+  delete (windows move to the neighbour), per-desktop window frames, overview,
+  persistence. `Ctrl+1..4`, `Ctrl+Alt+Page Up/Down`. Tests: `test_workspaces.rs`.
+- **M28 notification centre** — `notifications.rs`: bounded history, unread
+  count, categories, dismiss/clear, real timestamps, actions, local JSON.
+  Panel rewritten to read it; Mark-all-read added. Tests: `test_notifications.rs`.
+- **M29 quick settings** — the existing Control Center already holds theme,
+  display, audio, connectivity, brightness and links to preferences. No second
+  panel was built; the notification footer and the palette give faster access to
+  the same shared state. **PASS (existing surface)**; not re-rendered here.
+- **M30 session restore** — `session.rs`: snapshot of windows, frames, desktops;
+  `clean` flag written false while running and true on exit; an unclean file is
+  reported as an unexpected stop; restore skips missing apps and clamps frames;
+  can be switched off. Tests: `test_session.rs`.
+- **M31 smart organization** — `groups.rs` extends the Spaces window groups into
+  user collections: named groups, pinning, per-desktop binding, add/remove,
+  drag-window-onto-group, smart suggestions from related open windows, JSON
+  persistence. `screens/groups.rs` overlay, `Ctrl+Shift+G`. Tests:
+  `test_groups.rs`. The Spaces per-Space layout engine is unchanged.
+- **M32 universal search** — the same palette index covers apps, settings,
+  actions, desktops, recent files, terminal commands and an indexed file walk.
+  Tests: `test_palette.rs`.
+- **M33 activity timeline** — `activity.rs`: app, file, workspace, search and
+  session events; search and kind filter; recording pause and clear; bounded
+  local JSON. `screens/timeline.rs` window. Tests: `test_activity.rs`.
+- **M34 Aether Terminal** — `terminal.rs` + `screens/terminal.rs`: real processes
+  through `cmd /C` or `/bin/sh -c`, streamed stdout/stderr on threads, exit code,
+  stop, 10-minute warning, tabs with independent cwd/history/aliases, completion,
+  history walk, `cd`/`ls`/`pwd`, native `open`, `close`, `theme`, `settings`,
+  `workspace`, `search`, `history`, `version`, `help`, `clear`; refuses
+  environment dumps, validates paths and tokens, confirms destructive commands,
+  caps output. Appearance: font size, cursor, colour set, opacity, persisted.
+  Tests: `test_terminal.rs` (includes a real echoed process and a killed one).
+
+Limits recorded honestly: the offscreen renderer returns "not implemented" on
+this Windows host, so none of the new surfaces could be screenshotted here. The
+palette, terminal, timeline and group overlays start and draw for 2 s without a
+panic at 1280x800; their look is **not visually verified**. Hardware-dependent
+behaviour (real brightness, real workspace compositor) is unchanged and still
+**LIMITED**.
