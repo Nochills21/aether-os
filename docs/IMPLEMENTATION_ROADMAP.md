@@ -283,7 +283,7 @@ Run on this Windows host; recorded 8 December 2026.
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests, 141 pass, 2 skipped**; control plane 25.8 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
-| `bash tests/run-all.sh` | **21 passed, 0 failed, 1 skipped** (shellcheck not installed; token drift check green after the branding extractor) |
+| `bash tests/run-all.sh` | **22 passed, 0 failed, 1 skipped** (shellcheck not installed; token drift check green after the branding extractor; documented-count check green) |
 | `ls design/renders/live` | **249** files: 248 compiled captures plus `CONTRAST.md`; 22 of them Image Builder |
 | `scripts/check-roadmap.py` | every path and specification cited here exists |
 

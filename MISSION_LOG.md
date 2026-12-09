@@ -46,7 +46,9 @@ Verified on this host (files + live runs):
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 108 paths.
-- `tests/run-all.sh`: 21 passed, 0 failed, 1 skipped (shellcheck not installed).
+- `tests/run-all.sh`: 22 passed, 0 failed, 1 skipped (shellcheck not installed).
+- `python tests/check_counts.py`: PASS, 38 claims over 12 files. A perturbed
+  count exits 1 with a `file:line key: documented X, measured Y` message.
 
 Per-item blocked inventory is in `docs/IMPLEMENTATION_ROADMAP.md` under "Blocked-item inventory":
 G1/G2/G3/G10/G7/G8 blocked externally; G4's only locally actionable part (Ed25519 policy
