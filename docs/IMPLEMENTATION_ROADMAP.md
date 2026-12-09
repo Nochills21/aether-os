@@ -321,7 +321,7 @@ host, and Release 1 remains unqualified.
 
 | Item | Current state | What is missing | Concrete unblock |
 | --- | --- | --- | --- |
-| G1 | live-build config authored, never run | Debian 13 userland with `live-build`, `debootstrap`, `squashfs-tools`, `xorriso`, `cryptsetup`, `btrfs-progs`; WSL2 or a reachable Linux host | Install WSL2+Debian or provision a Debian 13 host, then run `docs/RUNBOOK_BUILD_HOST.md` |
+| G1 | live-build config authored, never run; WSL2 and the Debian image are installed on the host but inactive until the pending Windows restart | Debian 13 userland with `live-build`, `debootstrap`, `squashfs-tools`, `xorriso`, `cryptsetup`, `btrfs-progs` | Restart Windows, then run `docs/RUNBOOK_BUILD_HOST.md` section 2 (`--from-bookworm --yes` or a trixie rootfs import) |
 | G2 | native shell runs on Windows; panel/dock are inside its window | A COSMIC session on Linux, a compositor, and a session autostart entry | Build COSMIC after G1; add the shell autostart unit; test on a real display |
 | G3 | AI packaging and AppArmor profile authored | Linux host, installed systemd units, AF_UNIX socket, AppArmor enforcement | Install `ai/packaging` on the G1 host and run the daemon/socket tests there |
 | G10 | policy keys enforced in the engine only | systemd/portal/AppArmor enforcement points and a managed device to observe | Map each policy key to an OS mechanism, implement the agent, test on a device |

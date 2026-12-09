@@ -55,6 +55,23 @@ G1/G2/G3/G10/G7/G8 blocked externally; G4's only locally actionable part (Ed2551
 verification) is implemented and tested; G6 residual is a deployment-service step. No queue item is
 closed end to end.
 
+### 9 December 2026 — build host (G1) started
+
+- The P0 queue is closed: the build compiles, `v0.1-baseline` is tagged, the CI gate runs, and
+  `tests/check_counts.py` fails the gate when a documented count drifts.
+- G1 host: WSL was absent. `wsl.exe --install --no-distribution` ran elevated (log:
+  `%TEMP%\wsl-install.log`). WSL 3.0.5.0 and the Virtual Machine Platform are installed;
+  DISM returned 3010, so **the features are not active until Windows restarts**.
+- `wsl.exe --install -d Debian --no-launch` returned 0 and staged the Debian image. It also
+  reports that it needs the restart.
+- `wsl --status` now runs and says: default version 2; WSL2 cannot start until the machine
+  restarts. Firmware virtualization is on (`Win32_Processor.VirtualizationFirmwareEnabled` True).
+- Next step after the restart: check `wsl -l -v`, then run `docs/RUNBOOK_BUILD_HOST.md` from
+  section 2. WSL gives bookworm, so the plan is `sudo scripts/bootstrap-debian.sh --from-bookworm --yes`,
+  or an imported trixie rootfs if the upgrade is too risky.
+- Nothing about these steps is claimed as PASS for M1: no package install, no COSMIC build and
+  no ISO build has run yet.
+
 **What is implemented vs skeleton vs not exercised (Aether AI side):**
 - Implemented and tested: Broker grants/exclusions/protected-data path + mount + symlink checks,
   typed tool registry with no shell/exec tool, BM25 index with exclusion-aware retrieval and docx/pdf
