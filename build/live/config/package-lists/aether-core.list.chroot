@@ -1,0 +1,104 @@
+# AetherOS core - Debian 13 (trixie) package names.
+# Installed into the live root and the installed system.
+# Rule: everything here must earn its memory. See ARCHITECTURE.md service table.
+
+# --- init, boot, firmware ------------------------------------------------
+systemd
+systemd-sysv
+systemd-boot-efi-amd64-signed
+systemd-timesyncd
+initramfs-tools
+grub-efi-amd64
+grub-efi-amd64-signed
+shim-signed
+efibootmgr
+firmware-linux-free
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-sof-signed
+
+# --- storage, encryption -------------------------------------------------
+cryptsetup
+cryptsetup-initramfs
+btrfs-progs
+snapper
+udisks2
+gvfs
+gvfs-backends
+parted
+dosfstools
+e2fsprogs
+zstd
+
+# --- networking ----------------------------------------------------------
+network-manager
+network-manager-gnome
+wireless-regdb
+iw
+rfkill
+ca-certificates
+curl
+
+# --- audio ---------------------------------------------------------------
+pipewire
+pipewire-audio
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-ucm-conf
+libspa-0.2-bluetooth
+bluez
+rtkit
+
+# --- security ------------------------------------------------------------
+apparmor
+apparmor-profiles
+apparmor-profiles-extra
+nftables
+polkitd
+flatpak
+bubblewrap
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+libpam-systemd
+sudo
+
+# --- fonts and design ----------------------------------------------------
+fonts-ibm-plex
+fonts-noto-core
+fonts-noto-color-emoji
+fontconfig
+
+# --- session basics ------------------------------------------------------
+# xdg-desktop-portal-cosmic is NOT here: it lives in its own upstream repo
+# (pop-os/xdg-desktop-portal-cosmic) and is not packaged in trixie. Verified
+# against the archive with scripts/check-packages.sh. scripts/build-iso.sh
+# builds it and stages it alongside COSMIC.
+dbus
+dbus-user-session
+greetd
+xdg-user-dirs
+xdg-utils
+hicolor-icon-theme
+adwaita-icon-theme
+desktop-file-utils
+shared-mime-info
+
+# --- printing (on demand, D-Bus activated) -------------------------------
+cups
+cups-filters
+system-config-printer
+
+# --- system utilities ----------------------------------------------------
+less
+nano
+htop
+pciutils
+usbutils
+lshw
+procps
+cgroup-tools
+smartmontools
+rsync
+bash-completion

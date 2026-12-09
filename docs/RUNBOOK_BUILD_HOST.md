@@ -1,0 +1,198 @@
+# Runbook: preparing a Debian 13 build host
+
+Purpose: turn one Debian 13 machine into the environment `scripts/build-iso.sh`
+expects, so M1 can start. One script does the install; this page says how to get
+a host, what the script changes, and what has actually been checked.
+
+The script has never been executed anywhere. It was written on Windows, where
+none of these packages exist. Read every PASS below as a statement about static
+or archive evidence, not about an install that happened.
+
+## Verification state
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Every apt package name is in trixie for amd64 | **PASS** | 55/55 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,829 packages, fetched 5 December 2026) |
+| The script parses | **PASS** | `bash -n scripts/bootstrap-debian.sh` |
+| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 8 passed, 0 failed, 1 skipped |
+| `--dry-run` mutates nothing | **PASS** (inspection) | every mutating command is wrapped in `run()` or sits in an `if [ "$DRY_RUN" -eq 0 ]` branch |
+| A failed tool check exits non-zero | **PASS** (inspection) | `check()` counts failures; the script exits 1 when the count is non-zero. The same helper text was run in isolation and exited 1 on a false check |
+| One unresolvable name does not abort the install | **PASS** (automated, real code path) | `tests/test_bootstrap.py` sources `scripts/bootstrap-debian.sh` and calls its `plan_packages()` with a stub `apt-cache` first on `PATH`: `just` is reported missing, the other required names still reach the install set, `syslinux-efi` and `libssl-dev` warn and skip, and the call returns 0. 2 tests, OK |
+| Real `apt-cache` resolution on this host | **BLOCKED** | `command -v apt-cache` is empty and `/etc/os-release` is absent on MINGW64_NT-10.0-26300, so there is no apt index here to query. The names were verified against the archive `Packages.gz` instead, as recorded above |
+| shellcheck clean | **PARTIAL** | shellcheck is not installed here and installing it would modify this machine. `tests/run-all.sh` skips it for the same reason. A manual pass was done; no shellcheck run exists |
+| The install itself | **NOT TESTED** | requires a trixie host |
+| COSMIC builds with Debian's rustc 1.85.1 | **NOT TESTED** | requires the checkout and a full build |
+
+No package name needed a correction: all 55 resolve in trixie main amd64. One
+behaviour did change, from the earlier draft of the script: `just` was treated
+as a soft install and is now a hard requirement, because the archive confirms it
+as `just 1.40.0-1+b1` (amd64). The interactive confirmation prompt for
+`--from-bookworm` was removed; the flag now requires `--yes`, so the script never
+reads from stdin.
+
+Selected versions from the index, recorded because they are what M1 will use:
+
+| Package | Version | Arch |
+|---|---|---|
+| live-build | 1:20250505+deb13u1 | all |
+| debootstrap | 1.0.141 | all |
+| squashfs-tools | 1:4.6.1-1 | amd64 |
+| xorriso | 1.5.6-1.2+b1 | amd64 |
+| isolinux / syslinux | 3:6.04~git20190206.bf6db5b4+dfsg1-3.1 | all / amd64 |
+| syslinux-efi | 3:6.04~git20190206.bf6db5b4+dfsg1-3.1 | all |
+| grub-efi-amd64-bin | 2.12-9+deb13u4 | amd64 |
+| qemu-system-x86 | 1:10.0.13+ds-0+deb13u1 | amd64 |
+| ovmf | 2025.02-8+deb13u1 | all |
+| just | 1.40.0-1+b1 | amd64 |
+| cargo / rustc | 1.85.1+dfsg1-1+deb13u1 | amd64 |
+| mold | 2.37.1+dfsg-1 | amd64 |
+| libseat-dev | 0.9.1-1 | amd64 |
+| libegl-dev | 1.7.0-1+b2 | amd64 |
+| libclang-dev | 1:19.0-63 | amd64 |
+
+To repeat the check:
+
+```bash
+curl -fsSL https://deb.debian.org/debian/dists/trixie/main/binary-amd64/Packages.gz |
+    gzip -dc | awk '/^Package: /{print $2}' | sort -u
+```
+
+The index is fetched live over HTTPS, not shipped with the repository. Every
+name was confirmed that way; none are unconfirmed, and none come from a suite
+other than trixie.
+
+## 1. Get a trixie host
+
+Any of these works. Use a disposable VM or container, not a machine you care
+about: the script installs packages as root.
+
+| Option | Notes |
+|---|---|
+| Debian 13 netinst VM | Best fidelity. Give it 4+ vCPU, 12 GB RAM, 60 GB disk. |
+| Debian 13 cloud image | `debian-13-genericcloud-amd64.qcow2`, same sizing. |
+| Container on a Linux host | `docker run --privileged -it debian:trixie`; live-build needs `--privileged`. No KVM inside, so benchmarks will be TCG. |
+| WSL2 | `wsl --install -d Debian` gives bookworm. Either import a trixie rootfs, or upgrade with `--from-bookworm --yes`. |
+
+Check the release before anything else:
+
+```bash
+. /etc/os-release && echo "$PRETTY_NAME"   # must say Debian GNU/Linux 13 (trixie)
+```
+
+## 2. Run the bootstrap
+
+From the repository root, as root:
+
+```bash
+sudo scripts/bootstrap-debian.sh
+```
+
+Variants:
+
+```bash
+scripts/bootstrap-debian.sh --dry-run             # print the plan, change nothing
+sudo scripts/bootstrap-debian.sh --rustup         # rustup toolchain instead of apt rustc
+sudo scripts/bootstrap-debian.sh --from-bookworm --yes
+```
+
+What it does, in order:
+
+1. **Preflight.** Refuses anything that is not Debian amd64. Warns below 8 GB RAM
+   (linking cosmic-applets) and stops below 20 GiB free on `/var`. Reports
+   whether `/dev/kvm` is writable, because a TCG-only host cannot produce valid
+   benchmark numbers.
+2. **Sources.** Leaves trixie alone. With `--from-bookworm --yes` it backs up the
+   existing source files, writes deb822 trixie and trixie-security entries, then
+   runs `apt-get full-upgrade` with conffile prompts keeping the old files. That
+   is a real in-place upgrade, with the usual risk; a fresh trixie image is
+   preferable.
+3. **Packages.** The 55 names checked above, in three groups. 33 required:
+   live-build, debootstrap, squashfs-tools, xorriso, the syslinux and grub-efi
+   packages named in `build/live/auto/config`, dosfstools, mtools, QEMU with
+   OVMF, `just`, the compilers `build-iso.sh` preflights, and `libwayland-dev`.
+   2 optional: `syslinux-efi` and `qemu-system-gui`. 18 dev: the `-dev`
+   headers a COSMIC build needs first. `cargo` and `rustc` join the required
+   group unless `--rustup` is used.
+
+   Every name is resolved with `apt-cache show` after the index update. A name
+   the index does not offer is printed once and left out of the install call, so
+   one miss no longer aborts the group. A missing required name still fails the
+   run, but at the verify step, after everything else is installed and with the
+   name in the message. A missing optional or dev name is a warning and the run
+   continues.
+
+   Resolution is checked again after the install: the verify step runs
+   `dpkg-query` over every resolved required name, so a package the index
+   offered but apt did not install is reported there rather than at first use.
+4. **Rust.** Debian's signed `cargo` and `rustc` by default. `--rustup` installs
+   rustup system-wide under `/usr/local` (because the ISO build runs as root),
+   with `RUST_TOOLCHAIN` (default `stable`) and a checkout's
+   `rust-toolchain.toml` taking precedence. rustup-init is the official
+   installer fetched over TLS and is not hash-pinned, which is one reason
+   Debian's rustc is the default.
+5. **Verify.** Runs every tool and reports PASS/FAIL: `lb`, `debootstrap`,
+   `mksquashfs`, `xorriso`, the isolinux binary, the syslinux and grub module
+   directories, `qemu-system-x86_64`, `qemu-img`, the OVMF firmware file,
+   `cargo`, `rustc`, `just`, `mold`, `clang`, `pkg-config`, Python `tomllib`,
+   `shellcheck`, Wayland headers, and `/dev/kvm`. Exits non-zero if any check
+   fails.
+
+It does not build anything, does not touch the repository, and does not add the
+user to the `kvm` group. If `/dev/kvm` is not writable, run
+`sudo usermod -aG kvm "$USER"` and start a new login session.
+
+Re-running is safe: apt is idempotent, an existing rustup install is detected
+before the installer runs, and a trixie host keeps its sources untouched.
+
+## 3. The resolution test
+
+`tests/test_bootstrap.py` is part of `bash tests/run-all.sh`. It writes a stub
+`apt-cache` that reports `just` (required), `syslinux-efi` (optional) and
+`libssl-dev` (dev) as absent, sources the real script, and calls
+`plan_packages()` with that stub first on `PATH`. It asserts that the misses
+are named, that the other required names still reach the install arrays, and
+that the call exits 0. Running it directly:
+
+```bash
+python tests/test_bootstrap.py     # 2 tests, OK
+```
+
+The stub replaces `apt-cache`; the real index cannot be queried on this host,
+which has no apt at all. That attempt and its result are in `MISSION_LOG.md`.
+The install itself never runs in the test.
+
+## 4. Start M1
+
+```bash
+bash tests/run-all.sh            # design, unit and syntax gates; no root
+bash scripts/check-packages.sh   # every package name against the live archive
+sudo scripts/build-iso.sh        # COSMIC from source, then lb build
+scripts/vm-run.sh --disk         # 4 vCPU, 4 GB, VirtIO, UEFI if OVMF present
+```
+
+`build-iso.sh` runs both gates again before it builds, so a red gate stops the
+ISO there rather than an hour later.
+
+## 5. Expected first-run problems
+
+These are known and are work, not surprises:
+
+- **Missing `-dev` header.** COSMIC's `just build-release` names the header it
+  wants; install the matching `lib*-dev` package and re-run. The bootstrap
+  installs the common set, not every optional one.
+- **Rust too old.** trixie ships rustc 1.85.1. If the build fails on an edition
+  or feature, re-run the bootstrap with `--rustup`; a vendored
+  `rust-toolchain.toml` then pins the version COSMIC expects.
+- **Disk.** A COSMIC debug build plus a chroot plus an ISO can exceed 20 GiB.
+  `df -h /var` after the first attempt, before blaming the build.
+- **A package name no longer resolves.** The pre-check prints `required names
+  not in the apt index: ...`, installs everything else, and verification fails
+  on the affected tool. Find the current name in the archive and update the
+  list.
+- **TCG instead of KVM.** Everything still boots, but idle CPU and window-cycle
+  results are not comparable to the gates. Label them TCG.
+
+Record what actually happened in `MISSION_LOG.md` with the host, the commands
+and the PASS/FAIL/BLOCKED result. If the bootstrap fails, keep the failing
+check's output; a runbook that says "it worked" without the transcript is not
+evidence.

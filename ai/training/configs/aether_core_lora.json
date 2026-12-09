@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "candidate": "aether-core-0.6b",
+  "base_model": "Qwen/Qwen3-0.6B",
+  "base_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "base_license": "Apache-2.0",
+  "local_model": "../models/qwen3-0.6b",
+  "train_file": "data/train.jsonl",
+  "validation_file": "data/validation.jsonl",
+  "output_dir": "artifacts/aether-core-0.6b-lora",
+  "seed": 20251208,
+  "max_sequence_length": 768,
+  "epochs": 6,
+  "learning_rate": 0.0002,
+  "batch_size": 1,
+  "gradient_accumulation": 8,
+  "warmup_steps": 4,
+  "lora": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05
+  },
+  "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "notes": [
+    "CPU float32 because this host has no CUDA device.",
+    "Only assistant tokens contribute to loss.",
+    "The production Qwen2.5-1.5B model is not modified."
+  ]
+}

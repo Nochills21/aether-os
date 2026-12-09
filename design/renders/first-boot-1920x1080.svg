@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<rect width="1920" height="1080" fill="#11100E"/>
+<text x="960.0" y="132.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="34" font-weight="600" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Welcome to AetherOS</text>
+<text x="960.0" y="166.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Three things, then you are done.</text>
+<rect x="680.0" y="232.0" width="560.0" height="68.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="700.0" y="260.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Appearance</text>
+<text x="700.0" y="280.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Dark, with the copper accent</text>
+<text x="1220.0" y="272.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#D18F5F" text-anchor="end" xml:space="preserve">Change</text>
+<rect x="680.0" y="316.0" width="560.0" height="68.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="700.0" y="344.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Aether AI</text>
+<text x="700.0" y="364.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Local model, 1.5B, not yet loaded</text>
+<text x="1220.0" y="356.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#D18F5F" text-anchor="end" xml:space="preserve">Set up</text>
+<rect x="680.0" y="400.0" width="560.0" height="68.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="700.0" y="428.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Online accounts</text>
+<text x="700.0" y="448.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Optional. Nothing is required.</text>
+<text x="1220.0" y="440.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#D18F5F" text-anchor="end" xml:space="preserve">Add</text>
+<rect x="870.0" y="528.0" width="180.0" height="40.0" rx="4.0" fill="#D18F5F" />
+<text x="960.0" y="552.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#201207" text-anchor="middle" xml:space="preserve">Finish setup</text>
+<text x="960.0" y="596.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="middle" xml:space="preserve">You can change all of this in Settings.</text>
+<text x="1904" y="1070" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - first-boot · 1920x1080 · layout proof, not a screenshot</text>
+</svg>

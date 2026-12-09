@@ -1,0 +1,36 @@
+#!/bin/sh
+# live-build configuration for AetherOS.
+# Invoked by scripts/build-iso.sh; must run on Debian 13 (trixie), because
+# live-build's documented requirement is to build on the target distribution.
+#
+# The image is a hybrid ISO/USB with the Debian installer present, so the same
+# media boots live and installs.
+
+set -e
+
+lb config noauto \
+    --mode debian \
+    --distribution trixie \
+    --architectures amd64 \
+    --linux-flavours amd64 \
+    --binary-images iso-hybrid \
+    --archive-areas "main contrib non-free non-free-firmware" \
+    --debian-installer live \
+    --debian-installer-gui true \
+    --bootappend-live "boot=live components quiet splash username=aether hostname=aether" \
+    --bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal" \
+    --bootloader "syslinux grub-efi" \
+    --memtest none \
+    --iso-application "AetherOS" \
+    --iso-publisher "AetherOS Project" \
+    --iso-volume "AETHEROS_1_0" \
+    --image-name "aetheros" \
+    --checksums sha256 \
+    --apt-indices false \
+    --apt-recommends false \
+    --firmware-chroot true \
+    --initsystem systemd \
+    --system live \
+    --security false \
+    --updates false \
+    --verbose

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
+<rect width="2560" height="1600" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<rect x="0.0" y="40.0" width="196.0" height="1560.0" rx="4.0" fill="#181613" />
+<line x1="196.0" y1="40.0" x2="196.0" y2="1600.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="68.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Aether Power</text>
+<rect x="8.0" y="74.0" width="180.0" height="30.0" rx="4.0" fill="#27231E" />
+<rect x="8.0" y="74.0" width="2.5" height="30.0" rx="2.0" fill="#D18F5F" />
+<text x="24.0" y="95.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Overview</text>
+<text x="24.0" y="129.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Battery</text>
+<text x="24.0" y="163.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Performance</text>
+<text x="24.0" y="197.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Optimize</text>
+<text x="16.0" y="88.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">On battery</text>
+<text x="16.0" y="1526.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Power source</text>
+<text x="16.0" y="1544.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">power-profiles-daemon</text>
+<text x="16.0" y="1564.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Read-only by default. Ch…</text>
+<text x="224.0" y="86.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Overview</text>
+<rect x="2440.0" y="70.0" width="92.0" height="28.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<text x="2486.0" y="88.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Rescan</text>
+<rect x="2364.0" y="70.0" width="68.0" height="28.0" rx="4.0" fill="#1F1C18" />
+<text x="2398.0" y="89.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#D18F5F" text-anchor="middle" xml:space="preserve">Battery</text>
+<text x="224.0" y="108.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">How much charge is left, what is drawing it, and the profile in force.</text>
+<rect x="224.0" y="132.0" width="569.5" height="82.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="236.0" y="152.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Battery</text>
+<text x="236.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">68%</text>
+<text x="236.0" y="202.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Discharging</text>
+<rect x="803.5" y="132.0" width="569.5" height="82.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="815.5" y="152.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Time left</text>
+<text x="815.5" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">3 h 12 min</text>
+<text x="815.5" y="202.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">estimate</text>
+<rect x="1383.0" y="132.0" width="569.5" height="82.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="1395.0" y="152.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Draw</text>
+<text x="1395.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">8.4 W</text>
+<text x="1395.0" y="202.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">measured</text>
+<rect x="1962.5" y="132.0" width="569.5" height="82.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="1974.5" y="152.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Profile</text>
+<text x="1974.5" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#D18F5F" text-anchor="start" xml:space="preserve">Balanced</text>
+<text x="1974.5" y="202.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">auto switch on</text>
+<rect x="224.0" y="226.0" width="2308.0" height="112.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="238.0" y="248.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">CHARGE THIS SESSION</text>
+<text x="2518.0" y="248.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">9 samples · 10 s cadence</text>
+<rect x="361.7" y="297.4" width="6.0" height="24.6" rx="2.0" fill="#27231E" />
+<rect x="615.0" y="299.5" width="6.0" height="22.5" rx="2.0" fill="#27231E" />
+<line x1="364.7" y1="284.6" x2="618.0" y2="281.3" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="868.3" y="301.5" width="6.0" height="20.5" rx="2.0" fill="#27231E" />
+<line x1="618.0" y1="281.3" x2="871.3" y2="278.1" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="1121.7" y="302.9" width="6.0" height="19.1" rx="2.0" fill="#27231E" />
+<line x1="871.3" y1="278.1" x2="1124.7" y2="274.8" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="1375.0" y="304.9" width="6.0" height="17.1" rx="2.0" fill="#27231E" />
+<line x1="1124.7" y1="274.8" x2="1378.0" y2="271.6" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="1628.3" y="306.3" width="6.0" height="15.7" rx="2.0" fill="#27231E" />
+<line x1="1378.0" y1="271.6" x2="1631.3" y2="268.3" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="1881.7" y="308.4" width="6.0" height="13.6" rx="2.0" fill="#27231E" />
+<line x1="1631.3" y1="268.3" x2="1884.7" y2="265.1" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="2135.0" y="310.1" width="6.0" height="11.9" rx="2.0" fill="#27231E" />
+<line x1="1884.7" y1="265.1" x2="2138.0" y2="261.8" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="2388.3" y="311.8" width="6.0" height="10.2" rx="2.0" fill="#27231E" />
+<line x1="2138.0" y1="261.8" x2="2391.3" y2="258.6" stroke="#D18F5F" stroke-width="1.6"/>
+<circle cx="2518.0" cy="284.6" r="3.0" fill="#D18F5F"/>
+<text x="238.0" y="330.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">09:10</text>
+<text x="2518.0" y="330.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">13:10 · 68%</text>
+<text x="224.0" y="358.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">POWER PROFILE</text>
+<rect x="224.0" y="368.0" width="571.0" height="52.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="234.0" y="390.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Battery Saver</text>
+<text x="234.0" y="410.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">switch</text>
+<rect x="803.0" y="368.0" width="571.0" height="52.0" rx="8.0" fill="#27231E" stroke="#D18F5F" stroke-width="1.0" />
+<text x="813.0" y="390.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Balanced</text>
+<text x="813.0" y="410.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">current</text>
+<rect x="1382.0" y="368.0" width="571.0" height="52.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="1392.0" y="390.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Performance</text>
+<text x="1392.0" y="410.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">switch</text>
+<rect x="1961.0" y="368.0" width="571.0" height="52.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="1971.0" y="390.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Maximum Performance</text>
+<text x="1971.0" y="410.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">asks first</text>
+<rect x="224.0" y="428.0" width="2308.0" height="38.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="236.0" y="444.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">AUTOMATIC SWITCHING</text>
+<text x="236.0" y="459.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Follows the charger; the pair below applies on change.</text>
+<text x="2206.0" y="454.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">On</text>
+<text x="2290.0" y="454.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">AC: Performance</text>
+<text x="2406.0" y="454.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Batt: Balanced</text>
+<text x="224.0" y="484.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">WHAT NEEDS ATTENTION</text>
+<rect x="224.0" y="498.0" width="2308.0" height="58.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<circle cx="240.0" cy="516.0" r="3.0" fill="#D18F5F"/>
+<text x="254.0" y="518.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">tracker-miner-fs is using the processor</text>
+<text x="254.0" y="536.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">31.8% of one CPU. The power cost is an estimate from its CPU share.</text>
+<text x="2518.0" y="518.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">estimate</text>
+<rect x="224.0" y="568.0" width="2308.0" height="76.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="238.0" y="590.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">AETHER AI</text>
+<text x="316.0" y="590.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Running on battery</text>
+<text x="238.0" y="612.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Balanced at 68%. Battery Saver gives the longest runtime.</text>
+<text x="2518.0" y="630.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Plan a trip…</text>
+<rect x="224.0" y="656.0" width="2308.0" height="50.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="240.0" y="676.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Measured, estimated, or unavailable</text>
+<text x="240.0" y="694.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Watts come from the battery; remaining time is derived; a missing reading is labelled.</text>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - power · 2560x1600 · layout proof, not a screenshot</text>
+</svg>

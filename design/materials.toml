@@ -1,0 +1,94 @@
+# Aether Flow material system.
+# Source of truth for translucent surfaces. Colours come from design/theme.toml
+# by token name, never as hex here; this file owns opacity, blur, border and
+# fallback behaviour. Read by shell/src/materials.rs at startup.
+
+schema = 1
+name = "Aether Flow"
+version = "1.0.0"
+
+# Render profiles. `blur-px` is the maximum backdrop blur a surface may request;
+# a material's own blur is clamped to it. Boosting opacity is how the shell
+# degrades when blur is unavailable: no fake blur, just more tint.
+[mode.enhanced]
+label = "Enhanced Glass"
+blur-px = 24
+reflection = 0.06
+transition-ms = 220
+opacity-boost = 0.0
+[mode.balanced]
+label = "Balanced"
+blur-px = 12
+reflection = 0.035
+transition-ms = 160
+opacity-boost = 0.06
+[mode.lightweight]
+label = "Lightweight"
+blur-px = 0
+reflection = 0.0
+transition-ms = 110
+opacity-boost = 0.14
+[mode.instant]
+label = "Instant"
+blur-px = 0
+reflection = 0.0
+transition-ms = 0
+opacity-boost = 0.22
+
+# Each material: role, tint token, opacity per mode, border token and opacity,
+# edge highlight, own blur ceiling, fallback opacity for reduced transparency,
+# and the minimum text contrast expected on the resolved surface.
+[material.glass-clear]
+role = "Floating controls, tooltips, dock chrome"
+fill = "surface-2"
+opacity = { dark = 0.28, light = 0.42 }
+border = "border-strong"
+border-opacity = { dark = 0.22, light = 0.36 }
+highlight-opacity = { dark = 0.10, light = 0.50 }
+blur-px = 18
+fallback-opacity = { dark = 0.94, light = 0.96 }
+min-text-contrast = 4.5
+
+[material.glass-regular]
+role = "Taskbar, Dock, navigation panels, menus"
+fill = "surface-1"
+opacity = { dark = 0.44, light = 0.56 }
+border = "border-strong"
+border-opacity = { dark = 0.26, light = 0.38 }
+highlight-opacity = { dark = 0.11, light = 0.52 }
+blur-px = 22
+fallback-opacity = { dark = 0.95, light = 0.97 }
+min-text-contrast = 4.5
+
+[material.glass-thick]
+role = "Dialogs, Control Center, information overlays"
+fill = "surface-3"
+opacity = { dark = 0.68, light = 0.76 }
+border = "border-strong"
+border-opacity = { dark = 0.30, light = 0.42 }
+highlight-opacity = { dark = 0.12, light = 0.56 }
+blur-px = 26
+fallback-opacity = { dark = 0.97, light = 0.98 }
+min-text-contrast = 4.5
+
+[material.surface-solid]
+role = "Document content and large working surfaces"
+fill = "surface-0"
+opacity = { dark = 1.0, light = 1.0 }
+border = "border-subtle"
+border-opacity = { dark = 0.35, light = 0.45 }
+highlight-opacity = { dark = 0.0, light = 0.0 }
+blur-px = 0
+fallback-opacity = { dark = 1.0, light = 1.0 }
+min-text-contrast = 4.5
+
+[material.glass-active]
+role = "Focused or hovered glass control"
+fill = "surface-3"
+opacity = { dark = 0.55, light = 0.66 }
+border = "accent"
+border-opacity = { dark = 0.55, light = 0.55 }
+highlight-opacity = { dark = 0.20, light = 0.70 }
+blur-px = 20
+fallback-opacity = { dark = 0.96, light = 0.98 }
+min-text-contrast = 4.5

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+<rect width="1280" height="800" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="1280.0" height="36.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="36.0" x2="1280.0" y2="36.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="1264.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<line x1="0.0" y1="496.0" x2="1280.0" y2="496.0" stroke="#1F1C18" stroke-width="2.0"/>
+<text x="48.0" y="680.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="26" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">AETHEROS</text>
+<text x="48.0" y="708.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Quiet precision</text>
+<rect x="1020.0" y="96.0" width="15.6" height="20.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<line x1="1023.2" y1="102.4" x2="1032.4" y2="102.4" stroke="#B9B1A4" stroke-width="1.2"/>
+<line x1="1023.2" y1="107.0" x2="1030.4" y2="107.0" stroke="#B9B1A4" stroke-width="1.2"/>
+<text x="1052.0" y="105.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Field notes</text>
+<text x="1052.0" y="123.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">3 items</text>
+<rect x="1020.0" y="180.0" width="15.6" height="20.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<line x1="1023.2" y1="186.4" x2="1032.4" y2="186.4" stroke="#B9B1A4" stroke-width="1.2"/>
+<line x1="1023.2" y1="191.0" x2="1030.4" y2="191.0" stroke="#B9B1A4" stroke-width="1.2"/>
+<text x="1052.0" y="189.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Reference</text>
+<text x="1052.0" y="207.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">12 items</text>
+<rect x="444.0" y="708.0" width="392.0" height="60.0" rx="8.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<rect x="456.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#302B25" stroke="#2C2822" stroke-width="1.0" />
+<rect x="468.0" y="730.0" width="20.0" height="15.0" rx="2.0" fill="#181613" stroke="#B9B1A4" stroke-width="1.0" />
+<line x1="468.0" y1="734.0" x2="475.0" y2="734.0" stroke="#B9B1A4" stroke-width="2.0"/>
+<line x1="458.0" y1="764.0" x2="498.0" y2="764.0" stroke="#D18F5F" stroke-width="2.0"/>
+<rect x="510.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<text x="532.0" y="743.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">&gt;_</text>
+<rect x="564.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<line x1="576.0" y1="730.0" x2="596.0" y2="730.0" stroke="#B9B1A4" stroke-width="1.5"/>
+<circle cx="581.0" cy="730.0" r="1.8" fill="#F2EDE4"/>
+<line x1="576.0" y1="738.0" x2="596.0" y2="738.0" stroke="#B9B1A4" stroke-width="1.5"/>
+<circle cx="587.0" cy="738.0" r="1.8" fill="#F2EDE4"/>
+<line x1="576.0" y1="746.0" x2="596.0" y2="746.0" stroke="#B9B1A4" stroke-width="1.5"/>
+<circle cx="593.0" cy="746.0" r="1.8" fill="#F2EDE4"/>
+<rect x="618.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<polyline points="629.0,743.0 635.0,735.0 641.0,741.0 651.0,730.0" fill="none" stroke="#B9B1A4" stroke-width="1.6"/>
+<rect x="672.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<rect x="687.0" y="729.0" width="11.7" height="15.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<line x1="689.4" y1="733.8" x2="696.3" y2="733.8" stroke="#B9B1A4" stroke-width="1.2"/>
+<line x1="689.4" y1="737.2" x2="694.8" y2="737.2" stroke="#B9B1A4" stroke-width="1.2"/>
+<rect x="726.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<rect x="737.0" y="730.0" width="22.0" height="16.0" rx="2.0" fill="#181613" stroke="#B9B1A4" stroke-width="1.0" />
+<polyline points="740.0,742.0 745.0,737.0 750.0,740.0 756.0,734.0" fill="none" stroke="#B9B1A4" stroke-width="1.4"/>
+<rect x="780.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<rect x="795.0" y="731.0" width="14" height="14" transform="rotate(45 802.0 738.0)" fill="none" stroke="#D18F5F" stroke-width="1.6"/>
+<text x="1264" y="790" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - desktop · 1280x800 · layout proof, not a screenshot</text>
+</svg>

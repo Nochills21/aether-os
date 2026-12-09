@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+<rect width="1280" height="800" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="280.0" height="800.0" rx="4.0" fill="#181613" />
+<line x1="280.0" y1="0.0" x2="280.0" y2="800.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="32.0" y="56.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">AetherOS</text>
+<text x="32.0" y="78.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Install 1.0</text>
+<text x="36.0" y="132.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">1</text>
+<text x="62.0" y="132.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Language</text>
+<text x="36.0" y="184.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">2</text>
+<text x="62.0" y="184.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Disk</text>
+<rect x="20.0" y="214.0" width="240.0" height="36.0" rx="4.0" fill="#27231E" />
+<rect x="20.0" y="214.0" width="2.5" height="36.0" rx="2.0" fill="#D18F5F" />
+<text x="36.0" y="236.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">3</text>
+<text x="62.0" y="236.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Encryption</text>
+<text x="36.0" y="288.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">4</text>
+<text x="62.0" y="288.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Account</text>
+<text x="36.0" y="340.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">5</text>
+<text x="62.0" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Summary</text>
+<text x="32.0" y="768.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">No telemetry. No account required.</text>
+<text x="328.0" y="76.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="34" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Disk encryption</text>
+<text x="328.0" y="106.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">LUKS2 protects the disk when the machine is off. You will enter this passphrase at every boot.</text>
+<rect x="328.0" y="156.0" width="680.0" height="92.0" rx="4.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<text x="348.0" y="184.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Encrypt this disk</text>
+<text x="348.0" y="206.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Recommended. Argon2id, 4 s target on this CPU.</text>
+<rect x="928.0" y="180.0" width="36.0" height="20.0" rx="999.0" fill="#D18F5F" />
+<circle cx="952.0" cy="190.0" r="7.0" fill="#201207"/>
+<text x="328.0" y="272.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Passphrase</text>
+<rect x="328.0" y="280.0" width="360.0" height="36.0" rx="4.0" fill="#181613" stroke="#7A7164" stroke-width="1.0" />
+<text x="340.0" y="303.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">At least 12 characters</text>
+<text x="328.0" y="356.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Confirm passphrase</text>
+<rect x="328.0" y="364.0" width="360.0" height="36.0" rx="4.0" fill="#181613" stroke="#7A7164" stroke-width="1.0" />
+<text x="340.0" y="387.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Repeat passphrase</text>
+<rect x="328.0" y="716.0" width="360.0" height="40.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="340.0" y="741.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#8FBF9A" text-anchor="start" xml:space="preserve">Passphrase strength: strong</text>
+<rect x="1060.0" y="716.0" width="88.0" height="40.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<text x="1104.0" y="740.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Back</text>
+<rect x="1160.0" y="716.0" width="96.0" height="40.0" rx="4.0" fill="#D18F5F" />
+<text x="1208.0" y="740.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#201207" text-anchor="middle" xml:space="preserve">Continue</text>
+<text x="1264" y="790" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - installer · 1280x800 · layout proof, not a screenshot</text>
+</svg>

@@ -1,0 +1,18 @@
+[Unit]
+Description=Aether AI reminder tick
+Documentation=man:aether(1)
+# Local only. No network ordering because the unit makes no network calls.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aether tick
+# Reminders are the only thing that runs unattended, and it is a short read of
+# one SQLite table. No model is loaded, no file is read, no socket is opened.
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/aether-ai
+MemoryMax=64M

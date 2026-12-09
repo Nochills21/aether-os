@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
+<rect width="2560" height="1600" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<rect x="0.0" y="40.0" width="204.0" height="1560.0" rx="4.0" fill="#181613" />
+<line x1="204.0" y1="40.0" x2="204.0" y2="1600.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="68.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Aether Recovery</text>
+<rect x="8.0" y="74.0" width="188.0" height="30.0" rx="4.0" fill="#27231E" />
+<rect x="8.0" y="74.0" width="2.5" height="30.0" rx="2.0" fill="#D18F5F" />
+<text x="24.0" y="95.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Overview</text>
+<text x="24.0" y="129.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Snapshots</text>
+<text x="24.0" y="163.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Backups</text>
+<text x="24.0" y="197.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Updates</text>
+<text x="24.0" y="231.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Recovery</text>
+<text x="16.0" y="1546.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Storage</text>
+<text x="16.0" y="1565.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">584.0 GB free of 930.2 GB</text>
+<text x="16.0" y="1582.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Snapshots share this disk.</text>
+<text x="232.0" y="86.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Aether Recovery</text>
+<text x="232.0" y="108.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Snapshots, independent backups and updates with a way back.</text>
+<rect x="232.0" y="128.0" width="1142.0" height="96.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<circle cx="250.0" cy="148.0" r="3.0" fill="#8FBF9A"/>
+<text x="260.0" y="153.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">System snapshots</text>
+<text x="250.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">3 recovery points</text>
+<text x="250.0" y="204.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Newest: before the kernel update</text>
+<rect x="1390.0" y="128.0" width="1142.0" height="96.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<circle cx="1408.0" cy="148.0" r="3.0" fill="#8FBF9A"/>
+<text x="1418.0" y="153.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Personal backup</text>
+<text x="1408.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Yesterday, 02:00</text>
+<text x="1408.0" y="204.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Studio SSD · encrypted · verified</text>
+<rect x="232.0" y="240.0" width="2300.0" height="84.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="250.0" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">2 updates are waiting</text>
+<text x="250.0" y="286.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">linux-image 6.9.4 · firefox 129.0</text>
+<text x="250.0" y="306.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">A recovery point is created before installing.</text>
+<rect x="2404.0" y="270.0" width="110.0" height="28.0" rx="4.0" fill="#D18F5F" />
+<text x="2459.0" y="288.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#201207" text-anchor="middle" xml:space="preserve">Install all</text>
+<text x="232.0" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Recent activity</text>
+<rect x="232.0" y="368.0" width="2300.0" height="30.0" rx="4.0" fill="#181613" />
+<circle cx="248.0" cy="383.0" r="3.0" fill="#9A9184"/>
+<text x="260.0" y="387.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">update</text>
+<text x="358.0" y="387.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">2 updates installed</text>
+<text x="2516.0" y="387.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">today 09:42</text>
+<rect x="232.0" y="402.0" width="2300.0" height="30.0" rx="4.0" fill="#181613" />
+<circle cx="248.0" cy="417.0" r="3.0" fill="#9A9184"/>
+<text x="260.0" y="421.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">backup</text>
+<text x="358.0" y="421.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Personal backup</text>
+<text x="2516.0" y="421.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">yesterday 02:00</text>
+<rect x="232.0" y="436.0" width="2300.0" height="30.0" rx="4.0" fill="#181613" />
+<circle cx="248.0" cy="451.0" r="3.0" fill="#9A9184"/>
+<text x="260.0" y="455.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">recovery point</text>
+<text x="358.0" y="455.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Before graphics driver</text>
+<text x="2516.0" y="455.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">2 Dec 18:23</text>
+<rect x="232.0" y="1508.0" width="2300.0" height="56.0" rx="8.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<text x="250.0" y="1532.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Recovery environment</text>
+<text x="250.0" y="1551.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Boot independently to restore a snapshot or check the disk.</text>
+<rect x="2356.0" y="1522.0" width="158.0" height="28.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<text x="2435.0" y="1540.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Open recovery</text>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - recovery · 2560x1600 · layout proof, not a screenshot</text>
+</svg>

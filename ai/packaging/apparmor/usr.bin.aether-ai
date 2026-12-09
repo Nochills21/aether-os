@@ -1,0 +1,62 @@
+# AppArmor profile for Aether AI.
+#
+# Once loaded, the "no cloud fallback" promise is enforced here, not in a
+# prompt: without a `network` rule the process cannot open an inet socket at
+# all. File access is limited to the assistant's own state plus whatever the
+# Broker has granted, which for the intended build is the user's home minus
+# protected paths. Nothing in this repository installs or loads this file.
+#
+# Install (manual, by an operator): cp to /etc/apparmor.d/usr.bin.aether-ai &&
+# apparmor_parser -r ...
+# NOT TESTED: no Linux host with AppArmor was available to validate this profile.
+
+#include <tunables/global>
+
+profile aether-ai /usr/bin/aether flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/python>
+
+  # --- explicitly no network ---------------------------------------------
+  # (no `network inet`, `network inet6`, or `network netlink` rules)
+
+  # --- own state, read/write ---------------------------------------------
+  owner @{HOME}/.local/share/aether-ai/** rwk,
+  owner @{HOME}/.local/state/aether-ai/** rwk,
+
+  # --- model files, read only --------------------------------------------
+  /var/lib/aether-ai/models/** r,
+
+  # --- local inference socket --------------------------------------------
+  /run/aether-ai/llama.sock rw,
+
+  # --- documents the Broker authorised -----------------------------------
+  # The Broker performs the real check; AppArmor is the second wall. Broad read
+  # is intentional here because grants are dynamic, and it is paired with the
+  # kernel's own protections for /proc, /sys and /dev.
+  owner @{HOME}/** r,
+  deny @{HOME}/.ssh/** r,
+  deny @{HOME}/.gnupg/** r,
+  deny @{HOME}/.local/share/keyrings/** r,
+  deny @{HOME}/.password-store/** r,
+  deny @{HOME}/.config/keepassxc/** r,
+
+  # --- system facts, read only -------------------------------------------
+  /proc/meminfo r,
+  /proc/loadavg r,
+  /proc/uptime r,
+  /proc/cpuinfo r,
+  /sys/devices/system/cpu/** r,
+
+  # --- never these -------------------------------------------------------
+  deny /etc/shadow r,
+  deny /etc/gshadow r,
+  deny /var/lib/fprint/** r,
+  deny /proc/*/mem r,
+  deny /dev/mem r,
+
+  # --- runtime plumbing ---------------------------------------------------
+  /usr/bin/python3* ix,
+  /usr/lib/python3*/** mr,
+  /tmp/** rw,
+  /dev/urandom r,
+}

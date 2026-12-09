@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
+<rect width="2560" height="1600" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<rect x="2164.0" y="52.0" width="380.0" height="560.0" rx="8.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<text x="2184.0" y="84.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Today</text>
+<text x="2524.0" y="84.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Clear all</text>
+<rect x="2176.0" y="108.0" width="356.0" height="92.0" rx="4.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<text x="2192.0" y="132.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">FILES</text>
+<text x="2516.0" y="132.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">2 min</text>
+<text x="2192.0" y="156.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Copy finished</text>
+<text x="2192.0" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">3.2 GB to Archive</text>
+<rect x="2176.0" y="212.0" width="356.0" height="92.0" rx="4.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<text x="2192.0" y="236.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">AETHER</text>
+<text x="2516.0" y="236.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">18 min</text>
+<text x="2192.0" y="260.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Reminder</text>
+<text x="2192.0" y="280.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Call Sam - 17:00</text>
+<rect x="2176.0" y="316.0" width="356.0" height="92.0" rx="4.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<text x="2192.0" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">SYSTEM</text>
+<text x="2516.0" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">1 h</text>
+<text x="2192.0" y="364.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Update ready</text>
+<text x="2192.0" y="384.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Restart when convenient</text>
+<text x="2184.0" y="552.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Do not disturb</text>
+<text x="2184.0" y="572.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Until 08:00 tomorrow</text>
+<rect x="2478.0" y="544.0" width="36.0" height="20.0" rx="999.0" fill="#181613" stroke="#7A7164" stroke-width="1.0" />
+<circle cx="2490.0" cy="554.0" r="7.0" fill="#9A9184"/>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - notifications · 2560x1600 · layout proof, not a screenshot</text>
+</svg>

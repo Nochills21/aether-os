@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
+<rect width="2560" height="1600" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<text x="24.0" y="80.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">System Monitor</text>
+<line x1="186.0" y1="92.0" x2="276.0" y2="92.0" stroke="#D18F5F" stroke-width="2.0"/>
+<text x="200.0" y="85.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Overview</text>
+<text x="308.0" y="85.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Processes</text>
+<text x="416.0" y="85.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Storage</text>
+<text x="524.0" y="85.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Network</text>
+<rect x="24.0" y="122.0" width="826.7" height="96.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="40.0" y="148.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Memory</text>
+<text x="40.0" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">6.2 / 15.7 GB</text>
+<rect x="40.0" y="194.0" width="794.7" height="3.0" rx="2.0" fill="#27231E" />
+<rect x="40.0" y="194.0" width="309.9" height="3.0" rx="2.0" fill="#D18F5F" />
+<rect x="866.7" y="122.0" width="826.7" height="96.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="882.7" y="148.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">CPU</text>
+<text x="882.7" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">8%</text>
+<rect x="882.7" y="194.0" width="794.7" height="3.0" rx="2.0" fill="#27231E" />
+<rect x="882.7" y="194.0" width="63.6" height="3.0" rx="2.0" fill="#D18F5F" />
+<rect x="1709.3" y="122.0" width="826.7" height="96.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
+<text x="1725.3" y="148.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Disk</text>
+<text x="1725.3" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">184 / 512 GB</text>
+<rect x="1725.3" y="194.0" width="794.7" height="3.0" rx="2.0" fill="#27231E" />
+<rect x="1725.3" y="194.0" width="286.1" height="3.0" rx="2.0" fill="#D18F5F" />
+<text x="24.0" y="242.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Processes</text>
+<text x="2536.0" y="242.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">sample data</text>
+<text x="24.0" y="270.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Name</text>
+<text x="1129.3" y="270.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">CPU</text>
+<text x="1481.0" y="270.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Memory</text>
+<text x="1933.1" y="270.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Disk</text>
+<text x="24.0" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">cosmic-comp</text>
+<text x="1129.3" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">2.1%</text>
+<text x="1481.0" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">312 MB</text>
+<text x="1933.1" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">idle</text>
+<text x="24.0" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="1129.3" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">0.4%</text>
+<text x="1481.0" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">26 MB</text>
+<text x="1933.1" y="340.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">idle</text>
+<rect x="16.0" y="354.0" width="2528.0" height="34.0" rx="4.0" fill="#1F1C18" />
+<text x="24.0" y="378.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">firefox</text>
+<text x="1129.3" y="378.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">4.8%</text>
+<text x="1481.0" y="378.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">940 MB</text>
+<text x="1933.1" y="378.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">read</text>
+<text x="24.0" y="416.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">llama-server</text>
+<text x="1129.3" y="416.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">-</text>
+<text x="1481.0" y="416.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">-</text>
+<text x="1933.1" y="416.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">unloaded</text>
+<text x="24.0" y="1572.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">PSS summed separately from RSS; cached memory reported, not hidden.</text>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - monitor · 2560x1600 · layout proof, not a screenshot</text>
+</svg>

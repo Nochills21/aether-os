@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<rect width="1920" height="1080" fill="#11100E"/>
+<rect x="0.0" y="0.0" width="1920.0" height="40.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="40.0" x2="1920.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="1904.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<text x="20.0" y="96.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Panel and dock, measured</text>
+<text x="20.0" y="120.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Workspaces left, window title centre, status right. The dock floats; it is not a second bar.</text>
+<rect x="20.0" y="152.0" width="1880.0" height="44.0" rx="4.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<text x="32.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">1</text>
+<text x="62.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">2</text>
+<text x="92.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">3</text>
+<text x="122.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">4</text>
+<text x="960.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Files - Projects</text>
+<text x="1732.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">wifi</text>
+<text x="1784.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">vol</text>
+<text x="1836.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">bat</text>
+<text x="1888.0" y="179.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">14:32</text>
+<rect x="764.0" y="248.0" width="392.0" height="60.0" rx="8.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<rect x="776.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#302B25" stroke="#2C2822" stroke-width="1.0" />
+<rect x="788.0" y="270.0" width="20.0" height="15.0" rx="2.0" fill="#181613" stroke="#B9B1A4" stroke-width="1.0" />
+<line x1="788.0" y1="274.0" x2="795.0" y2="274.0" stroke="#B9B1A4" stroke-width="2.0"/>
+<line x1="778.0" y1="304.0" x2="818.0" y2="304.0" stroke="#D18F5F" stroke-width="2.0"/>
+<rect x="830.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<text x="852.0" y="283.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">&gt;_</text>
+<rect x="884.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<line x1="896.0" y1="270.0" x2="916.0" y2="270.0" stroke="#B9B1A4" stroke-width="1.5"/>
+<circle cx="901.0" cy="270.0" r="1.8" fill="#F2EDE4"/>
+<line x1="896.0" y1="278.0" x2="916.0" y2="278.0" stroke="#B9B1A4" stroke-width="1.5"/>
+<circle cx="907.0" cy="278.0" r="1.8" fill="#F2EDE4"/>
+<line x1="896.0" y1="286.0" x2="916.0" y2="286.0" stroke="#B9B1A4" stroke-width="1.5"/>
+<circle cx="913.0" cy="286.0" r="1.8" fill="#F2EDE4"/>
+<rect x="938.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<polyline points="949.0,283.0 955.0,275.0 961.0,281.0 971.0,270.0" fill="none" stroke="#B9B1A4" stroke-width="1.6"/>
+<rect x="992.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<rect x="1007.0" y="269.0" width="11.7" height="15.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
+<line x1="1009.4" y1="273.8" x2="1016.3" y2="273.8" stroke="#B9B1A4" stroke-width="1.2"/>
+<line x1="1009.4" y1="277.2" x2="1014.8" y2="277.2" stroke="#B9B1A4" stroke-width="1.2"/>
+<rect x="1046.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<rect x="1057.0" y="270.0" width="22.0" height="16.0" rx="2.0" fill="#181613" stroke="#B9B1A4" stroke-width="1.0" />
+<polyline points="1060.0,282.0 1065.0,277.0 1070.0,280.0 1076.0,274.0" fill="none" stroke="#B9B1A4" stroke-width="1.4"/>
+<rect x="1100.0" y="256.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
+<rect x="1115.0" y="271.0" width="14" height="14" transform="rotate(45 1122.0 278.0)" fill="none" stroke="#D18F5F" stroke-width="1.6"/>
+<text x="20.0" y="372.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Dock: 44 px targets, 10 px gaps, one accent underline for the running app. Hover lifts the tonal surface, never the shadow.</text>
+<text x="1904" y="1070" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - panel-dock · 1920x1080 · layout proof, not a screenshot</text>
+</svg>

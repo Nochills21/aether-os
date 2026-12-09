@@ -1,0 +1,142 @@
+# AetherOS
+
+A Debian 13 based Linux desktop: minimal base, COSMIC Wayland desktop built from
+pinned source, a design system enforced by a linter, a local AI assistant, and
+A/B atomic updates with rollback.
+
+Status: **M0 done, M3 partial (native shell runs), M1/M2 blocked.** Architecture,
+tokens, threat model, AI spec and build harness exist and are checked, and a real
+Rust shell in `shell/` renders every screen from `design/theme.toml` and the
+Aether Flow material table in `design/materials.toml`, with live theme
+switching, keyboard focus and four adaptive rendering modes. There is no ISO yet: this machine runs
+Windows, so COSMIC/Wayland, boot, LUKS2 and the VM benchmarks are blocked.
+Details are in `MISSION_LOG.md`; the host report is `docs/HOST_INSPECTION.md`.
+
+## Liquid Desktop
+
+The shell now carries the full Aether Flow desktop, not only the material table:
+three generated wallpapers (Aether Flow, Copper Dusk, Quiet Meadow) cached per
+appearance; a clean shortcut grid with a desktop context menu, optional clock
+widget and a hide-icons action; and a glass Dock that floats or spans the screen
+on any of four edges, compact or expanded, with animated hover enlargement,
+pinned dots and running indicators plus its own context menu. Window frames fade
+in and out, snap to the left/right half or the top edge, tile into columns, and
+belong to one of four workspaces with a short transition. Panels cover
+notifications with quick settings, a real month calendar, volume/brightness
+overlays, an Alt+Tab switcher and a lock screen.
+
+Keyboard: `Ctrl+Alt+T` tile, `Ctrl+Alt+L` lock, `Ctrl+Alt+↑/↓` volume,
+`Ctrl+Alt+←/→` brightness, `Ctrl+1..4` workspaces, `Alt+Tab` switcher, `Esc`
+closes panels, `Enter` unlocks.
+
+```bash
+scripts/run-shell.sh --dock left --dock-style taskbar --dock-size compact
+scripts/run-shell.sh --wallpaper dusk --widgets --hide-icons
+shell/target/release/aether-shell.exe --state S --write-state --dock right --wallpaper meadow
+```
+
+## What is verified right now
+
+```bash
+scripts/build-shell.sh              # cargo build --release (needs rustup + a linker)
+scripts/run-shell.sh --capture-all design/renders/live   # every capture setup in one session
+scripts/run-shell.sh --bench-glass 300                    # CPU paint per glass mode
+shell/target/release/aether-shell.exe --bench-frames 600 --report design/renders/perf/FRAME_PACING.md
+powershell -File scripts/measure-gpu.ps1                  # frame pacing + real GPU counters
+shell/target/release/aether-shell.exe --state S --print-state  # saved appearance readback
+shell/target/release/aether-shell.exe --glass-status         # blur request vs support per material
+python scripts/measure-contrast.py --write design/renders/live/CONTRAST.md
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/measure-shell-idle.ps1
+bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> PASS
+python tests/test_contrast.py       # 7 unit tests -> OK
+python tests/test_materials.py      # 6 Aether Flow material tests -> OK
+python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
+shell/target/release/aether-shell.exe --test-interactions  # 177 synthetic-input assertions
+python tests/test_interactions.py   # fails when an interaction assertion regresses
+python tests/test_design_renders.py # 5 layout-proof tests -> OK
+bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS
+bash tests/run-all.sh               # everything that works on any host
+```
+
+The design direction is in `docs/DESIGN_DIRECTION.md`: warm graphite and paper
+surfaces, one copper accent, IBM Plex, borders instead of shadows. The screens
+are laid out from the same tokens as 42 SVG proofs in `design/renders/`, and the
+native shell's own captures are in `design/renders/live/` (248 captures: every
+screen at 1280x800 and 1920x1080, light theme, 2x, hover, pressed, Tab focus,
+per-app empty/approval/no-hardware states, Zen-Lite's six places and browser
+states, Aether Organization's six administration places plus approval, BYOD,
+exam and personal-mode states, Aether Image Builder's eight places plus
+blocked, ready, custom, publish, deploy-failed and rollback states, one Control Center per glass mode, reduced
+transparency, higher contrast, a forced-blur fallback, a same-process theme
+switch, and the Liquid Desktop set: dock on all four edges, taskbar and compact
+modes, three wallpapers, clock widget, hidden icons, notification center,
+calendar, lock screen, app switcher, tiling, snapping, workspaces and OSD). The material contract is `design/materials-spec.md`; the paint path,
+persistence, frame-pacing and GPU evidence are in
+`design/rendering-architecture.md`, with raw tables in `design/renders/perf/`. Offscreen captures
+prove the widgets and layout; they are not desktop screenshots. The AI package
+has its own suite; see `ai/README.md`.
+
+## What is not verified
+
+Everything that needs Linux: the ISO, COSMIC/Wayland, boot, LUKS2, Secure Boot,
+portals, the AI daemon on Linux, and every memory and CPU number. Frame time and
+input latency are unmeasured. They are labelled NOT TESTED, BLOCKED or ESTIMATE
+in every document that mentions them.
+
+## Layout
+
+```
+ARCHITECTURE.md            boot chain, disk layout, services, memory budget
+MISSION_LOG.md             milestone status, commands, blockers, next steps
+design/theme.toml          the only place colour, type, spacing, radii live
+design/materials.toml      Aether Flow materials: opacity, border, blur, fallback
+design/materials-spec.md   material roles, modes, fallback and accessibility
+design/rendering-architecture.md  paint path, persistence, pacing and GPU evidence
+design/renders/perf/        FRAME_PACING.md (600 frames/mode) and GPU.md counters
+design/tokens-spec.md      token semantics and the contrast contract
+design/renders/            42 layout proofs plus a contact sheet
+design/renders/live/       248 captures from the compiled shell (offscreen)
+design/renders/proof/      token-edit proof (accent + radius changed at runtime)
+shell/                     native shell: tokens, widgets, screens, capture
+scripts/run-shell.sh       build/run/capture the shell
+docs/DESIGN_DIRECTION.md   Quiet Precision: identity, 14 screen specs, states
+scripts/render-screens.py  deterministic layout proofs from the tokens
+tests/test_design_renders.py  fails when a proof drifts from the tokens
+docs/ADR.md                15 architecture decisions with alternatives and costs
+docs/THREAT_MODEL.md       assets, adversaries, mitigations, residual risks
+docs/AETHER_AI_SPEC.md     AI V1 capabilities, injection defence, eval plan
+docs/AETHER_ORGANIZATION.md  modes, console, policy trust, offline cache, BYOD, limits
+docs/AETHER_ORGANIZATION_BUILDER.md  editions, image specification, release gate, channels, limits
+docs/IMPLEMENTATION_ROADMAP.md  the 23 specifications mapped to milestones, modules, tests and status
+scripts/check-roadmap.py   fails when the roadmap cites a missing specification, module or test
+docs/HOST_INSPECTION.md    M0 inspection of this machine
+scripts/lint-design.sh     design gate
+scripts/build-iso.sh       reproducible ISO build (Debian 13, root)
+scripts/vm-run.sh          QEMU/KVM at 4 vCPU / 4 GB / VirtIO
+bench/                     idle 60 s window, 100 window cycles
+tests/                     unit tests + static gate
+build/live/                live-build config, package lists, chroot hooks
+```
+
+## Build (requires Debian 13)
+
+```bash
+sudo scripts/bootstrap-debian.sh   # installs and verifies the build host
+sudo scripts/build-iso.sh
+scripts/vm-run.sh --disk
+```
+
+The bootstrap is not tested yet; `docs/RUNBOOK_BUILD_HOST.md` covers getting a
+trixie host, what the script changes, and the expected first-run failures.
+
+The build runs the design gate and the static gate first, then builds COSMIC at
+`epoch-1.12.0`, then `lb build`, then writes a sha256 next to the ISO. It refuses
+to run on a non-trixie host rather than producing a subtly wrong image.
+
+## Principles
+
+- Mature upstream components over new ones we would have to maintain.
+- One token file, generated per toolkit, gated by a linter.
+- Measured numbers or no numbers.
+- No telemetry, no ads, no uploads without an explicit action.
+- Nothing destructive outside a VM.

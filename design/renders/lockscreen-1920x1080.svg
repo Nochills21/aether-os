@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<rect width="1920" height="1080" fill="#11100E"/>
+<text x="960.0" y="324.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="34" font-weight="600" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">14:32</text>
+<text x="960.0" y="358.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Saturday, 5 December</text>
+<rect x="780.0" y="561.6" width="360.0" height="152.0" rx="8.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
+<circle cx="824.0" cy="609.6" r="18.0" fill="#302B25"/>
+<text x="856.0" y="605.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Zaid</text>
+<text x="856.0" y="625.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Password required</text>
+<rect x="800.0" y="649.6" width="320.0" height="36.0" rx="4.0" fill="#181613" stroke="#7A7164" stroke-width="1.0" />
+<text x="812.0" y="672.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Enter password</text>
+<text x="1120.0" y="703.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#D18F5F" text-anchor="end" xml:space="preserve">Unlock</text>
+<text x="760.0" y="703.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Switch user</text>
+<rect x="0.0" y="1024.0" width="1920.0" height="56.0" rx="4.0" fill="#181613" />
+<line x1="0.0" y1="1024.0" x2="1920.0" y2="1024.0" stroke="#2C2822" stroke-width="1.0"/>
+<text x="24.0" y="1048.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Battery 64%</text>
+<text x="1896.0" y="1048.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Wi-Fi connected</text>
+<text x="1904" y="1070" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - lockscreen · 1920x1080 · layout proof, not a screenshot</text>
+</svg>

@@ -1,0 +1,3287 @@
+//! Shell core: state, the desktop layer, the panel and dock, floating windows,
+//! overlays and the frame loop. Every colour, size and radius comes from
+//! `Theme`, which is parsed from design/theme.toml at startup and on demand.
+
+use crate::capture;
+use crate::fonts::{self, Type};
+use crate::prefs::{DockPosition, DockSize, DockStyle, Wallpaper};
+use crate::tokens::{self, Mode, Theme};
+use crate::widgets::{self, Focus, Icon};
+use crate::Args;
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum WindowId {
+    Files,
+    FilesTab,
+    Settings,
+    Monitor,
+    Assistant,
+    Store,
+    Recovery,
+    Hardware,
+    Power,
+    Connect,
+    Network,
+    DisplayAudio,
+    Dev,
+    Gaming,
+    Browser,
+    Spaces,
+    Skills,
+    Organization,
+    Builder,
+}
+
+impl WindowId {
+    pub fn title(self) -> &'static str {
+        match self {
+            WindowId::Files => "Files - design",
+            WindowId::FilesTab => "Files - design (tabs)",
+            WindowId::Settings => "Settings",
+            WindowId::Monitor => "System Monitor",
+            WindowId::Assistant => "Aether",
+            WindowId::Store => "Aether Store",
+            WindowId::Recovery => "Aether Recovery",
+            WindowId::Hardware => "Aether Hardware",
+            WindowId::Power => "Aether Power",
+            WindowId::Connect => "Aether Connect",
+            WindowId::Network => "Aether Network Center",
+            WindowId::DisplayAudio => "Aether Display & Audio",
+            WindowId::Dev => "Aether Dev",
+            WindowId::Gaming => "Aether Gaming",
+            WindowId::Browser => "Zen-Lite",
+            WindowId::Spaces => "Aether Spaces",
+            WindowId::Skills => "Aether Flow - Skills",
+            WindowId::Organization => "Aether Organization",
+            WindowId::Builder => "Aether Image Builder",
+        }
+    }
+    pub fn app_name(self) -> &'static str {
+        match self {
+            WindowId::Files => "Files",
+            WindowId::FilesTab => "Files",
+            WindowId::Settings => "Settings",
+            WindowId::Monitor => "System Monitor",
+            WindowId::Assistant => "Aether",
+            WindowId::Store => "Aether Store",
+            WindowId::Recovery => "Aether Recovery",
+            WindowId::Hardware => "Aether Hardware",
+            WindowId::Power => "Aether Power",
+            WindowId::Connect => "Aether Connect",
+            WindowId::Network => "Aether Network Center",
+            WindowId::DisplayAudio => "Displays & Audio",
+            WindowId::Dev => "Aether Dev",
+            WindowId::Gaming => "Aether Gaming",
+            WindowId::Browser => "Zen-Lite",
+            WindowId::Spaces => "Aether Spaces",
+            WindowId::Skills => "Aether Flow",
+            WindowId::Organization => "Aether Organization",
+            WindowId::Builder => "Aether Image Builder",
+        }
+    }
+    pub fn all() -> [WindowId; 19] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder]
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct FloatingWindow {
+    pub id: WindowId,
+    pub rect: Rect,
+    pub open: bool,
+    pub z: u8,
+    pub maximized: bool,
+    pub restore: Option<Rect>,
+    pub workspace: usize,
+    pub anim: f32,
+}
+
+impl FloatingWindow {
+    fn new(id: WindowId, rect: Rect) -> Self {
+        Self { id, rect, open: false, z: 1, maximized: false, restore: None, workspace: 0, anim: 0.0 }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Notice {
+    pub title: String,
+    pub body: String,
+    pub at: chrono::DateTime<chrono::Local>,
+    pub unread: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OsdKind {
+    Volume,
+    Brightness,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cmd {
+    Open(WindowId),
+    Close(WindowId),
+    Toggle(WindowId),
+    Focus(WindowId),
+    SetMode(Mode),
+    ToggleMotion,
+    ToggleNightLight,
+    ReloadTokens,
+    OpenLauncher(bool),
+    OpenControl(bool),
+    TextScale(f32),
+    PixelsPerPoint(f32),
+    ResetAppearance,
+    ShowMenu(Pos2, MenuKind),
+    SetGlassMode(crate::materials::GlassMode),
+    SetDockPosition(DockPosition),
+    SetDockStyle(DockStyle),
+    SetDockSize(DockSize),
+    SetWallpaper(Wallpaper),
+    ToggleShortcuts,
+    ToggleWidget,
+    LockScreen,
+    UnlockScreen,
+    CycleDockPosition,
+    ToggleDockStyle,
+    ToggleDockSize,
+    CycleWallpaper,
+    Workspace(usize),
+    ToggleTiling,
+    SnapWindow(WindowId, u8),
+    ToggleNotifications(bool),
+    ToggleCalendar(bool),
+    DismissNotice(usize),
+    ClearNotices,
+    NudgeVolume(f32),
+    NudgeBrightness(f32),
+    Switcher(bool),
+    SwitcherCommit,
+    MonthStep(i32),
+    SelectDay(u32),
+    ToggleTransparency,
+    ToggleContrast,
+    CloseMenu,
+    Toast(String),
+    Quit,
+    Welcome,
+    Undo,
+    OpenPath(PathBuf),
+    CopyPath(PathBuf),
+    AskReset,
+    AskReload,
+    WindowDrag(WindowId, Vec2),
+    WindowMaximize(WindowId),
+    AssistantSend,
+    AssistantAllow,
+    AssistantDecline,
+    AssistantStop,
+    SkillNotify(String, String),
+    ProcKill(u32),
+    SettingsSection(usize),
+    LauncherLaunch(usize),
+    StoreInstall(String),
+    StoreRemove(String),
+    StoreUpdate(String),
+    StoreUpdateAll,
+    StoreRemoteAdd,
+    StoreRemoteRemove(String),
+    StoreOpen(String),
+    RecoverySnapshotCreate,
+    RecoverySnapshotRestore(String),
+    RecoverySnapshotDelete(String),
+    RecoveryRetention,
+    RecoveryBackup(String),
+    RecoveryVerify(String),
+    RecoveryRestoreFiles(String),
+    RecoveryPrepare(String),
+    RecoveryTargetAdd,
+    RecoveryRefresh,
+    RecoveryUpdate(String),
+    RecoveryUpdateAll,
+    RecoveryRollback,
+    RecoveryEnterEnvironment,
+    RecoveryCheckFilesystem,
+    RecoveryRebuildBootloader,
+    RecoveryLoadLog,
+    RecoveryCancel,
+    HardwareRefresh,
+    HardwareDiagnose(String),
+    HardwareDiagnoseAll,
+    HardwareInstall(String),
+    HardwareCancel,
+    PowerRefresh,
+    PowerProfile(crate::power::Profile),
+    PowerSuspend,
+    PowerBackground(u8),
+    PowerAppPolicy(usize),
+    PowerPlan,
+    PowerPlanTrip,
+    PowerPlanApply,
+    PowerPlanDismiss,
+    PowerThreshold(u8),
+    PowerToggleDim(bool),
+    PowerBrightness(u8),
+    PowerAutoSwitch(bool),
+    PowerAcProfile,
+    PowerBatteryProfile,
+    ConnectRefresh,
+    ConnectBeginPair(String),
+    ConnectConfirmPair(String),
+    ConnectCancelPair,
+    ConnectQr(String),
+    ConnectRevoke(String),
+    ConnectToggle(String),
+    ConnectCapability(String, crate::connect::Capability, bool),
+    ConnectSend(String, String),
+    ConnectPause(u64),
+    ConnectResume(u64),
+    ConnectCancelTransfer(u64),
+    ConnectPlan(String),
+    ConnectPlanRun,
+    ConnectPlanDismiss,
+    SpacesSwitch(String),
+    SpacesNext,
+    SpacesPrevious,
+    SpacesCreate,
+    SpacesDelete(String),
+    SpacesPin(WindowId),
+    SpacesMove(WindowId, usize),
+    SpacesReapply,
+    SpacesPlan(String),
+    SpacesPlanRun,
+    SpacesPlanDismiss,
+    QuitDialog,
+    Confirm,
+    CancelDialog,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuKind {
+    Desktop,
+    Dock,
+    File,
+}
+
+#[derive(Clone, Debug)]
+pub struct MenuState {
+    pub anchor: Pos2,
+    pub kind: MenuKind,
+    pub target: Option<PathBuf>,
+    pub focus: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Dialog {
+    pub title: String,
+    pub body: String,
+    pub confirm: String,
+    pub action: &'static str,
+    /// Where the dialog was requested. It is placed at the pointer and flips
+    /// away from the screen edges; None centres it (keyboard, startup).
+    pub anchor: Option<Pos2>,
+    /// PID for a confirmed process termination; None for other actions.
+    pub target: Option<u32>,
+    /// Application id for store mutations; None for other actions.
+    pub target_id: Option<String>,
+}
+
+pub struct ShellCore {
+    pub theme: Theme,
+    pub ty: Type,
+    pub args: Args,
+    pub windows: Vec<FloatingWindow>,
+    pub active: Option<WindowId>,
+    pub launcher_open: bool,
+    pub control_open: bool,
+    pub menu: Option<MenuState>,
+    pub dialog: Option<Dialog>,
+    pub toast: Option<(String, Instant)>,
+    pub focus: Focus,
+    pub reduced_motion: bool,
+    pub night_light: bool,
+    pub text_scale: f32,
+    pub pixels_per_point: f32,
+    pub workspace: usize,
+    pub files: crate::screens::files::FilesState,
+    pub settings: crate::screens::settings::SettingsState,
+    pub monitor: crate::screens::monitor::MonitorState,
+    pub assistant: crate::screens::assistant::AssistantState,
+    pub skills_flow: crate::screens::skills::SkillsFlowState,
+    pub launcher: crate::screens::launcher::LauncherState,
+    pub store: crate::store::Store,
+    pub recovery: crate::recovery::Recovery,
+    pub hardware: crate::hardware::Hardware,
+    pub power: crate::power::Power,
+    pub connect: crate::connect::Connect,
+    pub network: crate::network::Network,
+    pub display_audio: crate::display_audio::DisplayAudio,
+    pub dev: crate::dev::Dev,
+    pub gaming: crate::gaming::Gaming,
+    pub browser: crate::browser::Browser,
+    pub organization: crate::organization::Organization,
+    pub builder: crate::builder::Builder,
+    pub spaces: crate::spaces::Spaces,
+    pub welcome_state: crate::screens::welcome::WelcomeState,
+    pub night_light_fade: f32,
+    pub frames: u64,
+    pub last_theme_error: Option<String>,
+    pub pointer: Pos2,
+    pub materials: crate::materials::Materials,
+    pub glass_mode: crate::materials::GlassMode,
+    pub reduce_transparency: bool,
+    pub high_contrast: bool,
+    pub welcome_open: bool,
+    pub backdrops: [Option<egui::TextureHandle>; 6],
+    pub state_path: Option<std::path::PathBuf>,
+    pub dock_position: DockPosition,
+    pub dock_style: DockStyle,
+    pub dock_size: DockSize,
+    pub wallpaper: Wallpaper,
+    pub show_shortcuts: bool,
+    pub clock_widget: bool,
+    pub dock_hover: [f32; 5],
+    pub locked: bool,
+    pub screen: Rect,
+    pub tiling: bool,
+    pub workspace_anim: f32,
+    pub closing: Vec<(Rect, Instant)>,
+    pub notifications: Vec<Notice>,
+    pub notif_open: bool,
+    pub calendar_open: bool,
+    pub month_offset: i32,
+    pub selected_day: Option<u32>,
+    pub switcher: Option<usize>,
+    pub switcher_alt: bool,
+    pub volume: f32,
+    pub brightness: f32,
+    pub osd: Option<(OsdKind, Instant)>,
+    pub enter_pressed: bool,
+    pub shift_pressed: bool,
+}
+
+impl ShellCore {
+    pub fn new(args: Args, theme: Theme) -> Self {
+        let reduced = args.reduce_motion
+            || std::env::var("AETHER_REDUCE_MOTION").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false)
+            || system_reduced_motion();
+        let ty = Type::new(theme.typ());
+        let materials = crate::materials::Materials::locate(&theme.path)
+            .unwrap_or_else(|e| panic!("Aether Flow materials: {e}"));
+        // CLI beats environment, environment beats the saved file, and the
+        // saved file beats the hardware recommendation. Accessibility toggles
+        // in the file stay on unless a person turns them off in the UI.
+        let saved = args.state_path.as_deref().map(crate::prefs::load);
+        let glass_mode = args
+            .glass
+            .or_else(|| std::env::var("AETHER_GLASS_MODE").ok().and_then(|v| crate::materials::GlassMode::parse(&v)))
+            .or(saved.as_ref().map(|p| p.glass))
+            .unwrap_or_else(crate::materials::host_recommendation);
+        let reduce_transparency = args.reduce_transparency || saved.as_ref().is_some_and(|p| p.reduce_transparency);
+        let high_contrast = args.high_contrast || saved.as_ref().is_some_and(|p| p.high_contrast);
+        let saved = saved.unwrap_or_default();
+        let mut windows = vec![
+            FloatingWindow::new(WindowId::Files, Rect::from_min_size(Pos2::new(200.0, 112.0), Vec2::new(880.0, 560.0))),
+            FloatingWindow::new(WindowId::Monitor, Rect::from_min_size(Pos2::new(240.0, 128.0), Vec2::new(880.0, 560.0))),
+            FloatingWindow::new(WindowId::Settings, Rect::from_min_size(Pos2::new(220.0, 100.0), Vec2::new(900.0, 600.0))),
+            FloatingWindow::new(WindowId::Assistant, Rect::from_min_size(Pos2::new(400.0, 140.0), Vec2::new(408.0, 560.0))),
+            FloatingWindow::new(WindowId::Store, Rect::from_min_size(Pos2::new(64.0, 104.0), Vec2::new(860.0, 600.0))),
+            FloatingWindow::new(WindowId::Recovery, Rect::from_min_size(Pos2::new(72.0, 112.0), Vec2::new(940.0, 620.0))),
+            FloatingWindow::new(WindowId::Hardware, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(960.0, 640.0))),
+            FloatingWindow::new(WindowId::Power, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(960.0, 640.0))),
+            FloatingWindow::new(WindowId::Connect, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(960.0, 640.0))),
+            FloatingWindow::new(WindowId::Network, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(960.0, 600.0))),
+            FloatingWindow::new(WindowId::DisplayAudio, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(960.0, 660.0))),
+            FloatingWindow::new(WindowId::Dev, Rect::from_min_size(Pos2::new(64.0, 88.0), Vec2::new(1040.0, 680.0))),
+            FloatingWindow::new(WindowId::Gaming, Rect::from_min_size(Pos2::new(64.0, 88.0), Vec2::new(1040.0, 680.0))),
+            FloatingWindow::new(WindowId::Browser, Rect::from_min_size(Pos2::new(60.0, 64.0), Vec2::new(1160.0, 700.0))),
+            FloatingWindow::new(WindowId::Spaces, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(960.0, 640.0))),
+            FloatingWindow::new(WindowId::Skills, Rect::from_min_size(Pos2::new(72.0, 96.0), Vec2::new(1000.0, 600.0))),
+            FloatingWindow::new(WindowId::Organization, Rect::from_min_size(Pos2::new(56.0, 56.0), Vec2::new(1180.0, 700.0))),
+            FloatingWindow::new(WindowId::Builder, Rect::from_min_size(Pos2::new(56.0, 56.0), Vec2::new(1180.0, 700.0))),
+        ];
+        let mut core = Self {
+            theme,
+            ty,
+            args: args.clone(),
+            windows: Vec::new(),
+            active: None,
+            launcher_open: false,
+            control_open: false,
+            menu: None,
+            dialog: None,
+            toast: None,
+            focus: Focus::default(),
+            reduced_motion: reduced,
+            night_light: false,
+            text_scale: 1.0,
+            pixels_per_point: 1.0,
+            workspace: 0,
+            files: crate::screens::files::FilesState::new(),
+            settings: crate::screens::settings::SettingsState::default(),
+            monitor: crate::screens::monitor::MonitorState::new(),
+            assistant: crate::screens::assistant::AssistantState::default(),
+            skills_flow: crate::screens::skills::SkillsFlowState::new(),
+            launcher: crate::screens::launcher::LauncherState::default(),
+            store: crate::store::Store::new(Arc::new(crate::store::RealRunner)),
+            recovery: crate::recovery::Recovery::new(Arc::new(crate::store::RealRunner)),
+            hardware: crate::hardware::Hardware::new(Arc::new(crate::store::RealRunner)),
+            power: crate::power::Power::new(Arc::new(crate::store::RealRunner)),
+            connect: crate::connect::Connect::new(Arc::new(crate::store::RealRunner)),
+            network: crate::network::Network::new(Arc::new(crate::store::RealRunner)),
+            display_audio: crate::display_audio::DisplayAudio::new(Arc::new(crate::store::RealRunner)),
+            dev: crate::dev::Dev::new(Arc::new(crate::store::RealRunner)),
+            gaming: crate::gaming::Gaming::new(Arc::new(crate::store::RealRunner)),
+            browser: crate::browser::Browser::new(Arc::new(crate::store::RealRunner)),
+            organization: crate::organization::Organization::new(),
+            builder: crate::builder::Builder::new(),
+            spaces: crate::spaces::Spaces::load(Some(&crate::prefs::default_path().with_file_name("spaces.conf"))),
+            welcome_state: crate::screens::welcome::WelcomeState::default(),
+            night_light_fade: 0.0,
+            frames: 0,
+            last_theme_error: None,
+            pointer: egui::Pos2::new(args.size.0 / 2.0, args.size.1 / 2.0),
+            materials,
+            glass_mode,
+            reduce_transparency,
+            high_contrast,
+            welcome_open: args.state_path.is_none() || !std::path::Path::new(&crate::prefs::default_path()).exists(),
+            backdrops: [None, None, None, None, None, None],
+            state_path: args.state_path.clone(),
+            dock_position: args.dock_position.unwrap_or(saved.dock_position),
+            dock_style: args.dock_style.unwrap_or(saved.dock_style),
+            dock_size: args.dock_size.unwrap_or(saved.dock_size),
+            wallpaper: args.wallpaper.unwrap_or(saved.wallpaper),
+            show_shortcuts: saved.show_shortcuts && !args.hide_icons,
+            clock_widget: saved.clock_widget || args.widgets,
+            dock_hover: [0.0; 5],
+            locked: false,
+            screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0)),
+            tiling: false,
+            workspace_anim: 0.0,
+            closing: Vec::new(),
+            notifications: vec![
+                Notice {
+                    title: "Aether Flow is active".into(),
+                    body: "Translucent surfaces use the cached compositor material.".into(),
+                    at: chrono::Local::now() - chrono::Duration::minutes(4),
+                    unread: true,
+                },
+                Notice {
+                    title: "All systems nominal".into(),
+                    body: "Network, storage and session services report ready.".into(),
+                    at: chrono::Local::now() - chrono::Duration::hours(1),
+                    unread: false,
+                },
+            ],
+            notif_open: false,
+            calendar_open: false,
+            month_offset: 0,
+            selected_day: None,
+            switcher: None,
+            switcher_alt: false,
+            volume: 0.62,
+            brightness: 0.78,
+            osd: None,
+            enter_pressed: false,
+            shift_pressed: false,
+        };
+        // Window positions depend on the viewport size; set them once it is known.
+        let size = core.args.size;
+        let h = core.panel_height();
+        let centered = |w: f32, ht: f32| {
+            Rect::from_min_size(
+                Pos2::new(((size.0 - w) / 2.0).max(16.0), ((size.1 - h - ht) / 2.0 + h).max(h + 8.0)),
+                Vec2::new(w.min(size.0 - 32.0), ht.min(size.1 - h - 24.0)),
+            )
+        };
+        windows[0].rect = centered(880.0, 560.0);
+        windows[1].rect = centered(880.0, 560.0);
+        windows[2].rect = centered(900.0, 600.0);
+        windows[3].rect = Rect::from_min_size(
+            Pos2::new(size.0 - 408.0 - 24.0, size.1 - 560.0 - 72.0),
+            Vec2::new(408.0, 560.0),
+        );
+        windows[4].rect = centered(860.0, 600.0);
+        windows[5].rect = centered(940.0, 620.0);
+        windows[6].rect = centered(960.0, 640.0);
+        core.windows = windows;
+        core.files = crate::screens::files::FilesState::at(core.design_dir());
+        core.files.sidebar = 1;
+
+        match args.screen {
+            crate::Screen::Desktop => {}
+            crate::Screen::Files => core.open(WindowId::Files),
+            crate::Screen::Settings => core.open(WindowId::Settings),
+            crate::Screen::Monitor => core.open(WindowId::Monitor),
+            crate::Screen::Assistant => {
+                if let Some(files) = core.windows.iter_mut().find(|w| w.id == WindowId::Files) {
+                    files.rect = Rect::from_min_size(Pos2::new(64.0, 104.0), Vec2::new(700.0, core.args.size.1 - 184.0));
+                }
+                core.open(WindowId::Files);
+                core.open(WindowId::Assistant);
+            }
+            crate::Screen::Store => core.open(WindowId::Store),
+            crate::Screen::Recovery => core.open(WindowId::Recovery),
+            crate::Screen::Hardware => core.open(WindowId::Hardware),
+            crate::Screen::Power => core.open(WindowId::Power),
+            crate::Screen::Connect => core.open(WindowId::Connect),
+            crate::Screen::Network => core.open(WindowId::Network),
+            crate::Screen::DisplayAudio => core.open(WindowId::DisplayAudio),
+            crate::Screen::Dev => core.open(WindowId::Dev),
+            crate::Screen::Gaming => core.open(WindowId::Gaming),
+            crate::Screen::Browser => core.open(WindowId::Browser),
+            crate::Screen::Spaces => core.open(WindowId::Spaces),
+            crate::Screen::Skills => core.open(WindowId::Skills),
+            crate::Screen::Organization => core.open(WindowId::Organization),
+            crate::Screen::Builder => core.open(WindowId::Builder),
+            crate::Screen::Launcher => {
+                core.open(WindowId::Files);
+                core.launcher_open = true;
+            }
+            crate::Screen::ControlCenter => core.control_open = true,
+            crate::Screen::Menus => {
+                core.menu = Some(MenuState {
+                    anchor: Pos2::new(size.0 - 24.0, size.1 - 96.0),
+                    kind: MenuKind::Desktop,
+                    target: None,
+                    focus: 0,
+                });
+                core.dialog = Some(Dialog {
+                    title: "Move 3 files to Trash?".into(),
+                    body: "They stay in Trash until you empty it, or until the 30-day cleanup runs. Escape cancels, Enter confirms.".into(),
+                    confirm: "Move to Trash".into(),
+                    action: "trash",
+                    anchor: None,
+                    target: None,
+                    target_id: None,
+                });
+            }
+        }
+        core.pixels_per_point = core.args.pixels_per_point;
+        core.monitor.refresh(true);
+        core
+    }
+
+    pub fn dock_thickness(&self) -> f32 {
+        match self.dock_size {
+            DockSize::Compact => 50.0,
+            DockSize::Expanded => 62.0,
+        }
+    }
+
+    pub fn dock_clearance(&self) -> f32 {
+        match self.dock_position {
+            DockPosition::Left | DockPosition::Right => self.dock_thickness() + 16.0,
+            _ => 0.0,
+        }
+    }
+
+    pub fn top_inset(&self) -> f32 {
+        self.panel_height()
+            + if self.dock_position == DockPosition::Top {
+                self.dock_thickness() + 18.0
+            } else {
+                0.0
+            }
+    }
+
+    pub fn panel_height(&self) -> f32 {
+        self.theme.space().scale[6]
+    }
+
+    pub fn fonts(&self) -> Type {
+        Type {
+            body: self.theme.typ().body * self.text_scale,
+            body_line: self.theme.typ().body_line * self.text_scale,
+            caption: self.theme.typ().caption * self.text_scale,
+            meta: self.theme.typ().meta * self.text_scale,
+            window_title: self.theme.typ().window_title * self.text_scale,
+            heading: self.theme.typ().heading * self.text_scale,
+            section: self.theme.typ().section * self.text_scale,
+            display: self.theme.typ().display * self.text_scale,
+        }
+    }
+
+    /// Write the appearance state to the user's config file. Called on every
+    /// change so a crash or a logout cannot lose the choice.
+    pub fn save_state(&self) {
+        let Some(path) = self.state_path.as_deref() else { return };
+        let prefs = crate::prefs::Prefs {
+            glass: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            dock_position: self.dock_position,
+            dock_style: self.dock_style,
+            dock_size: self.dock_size,
+            wallpaper: self.wallpaper,
+            show_shortcuts: self.show_shortcuts,
+            clock_widget: self.clock_widget,
+        };
+        if let Err(error) = crate::prefs::save(path, &prefs) {
+            eprintln!("state: {error}");
+        }
+    }
+
+    pub fn set_mode(&mut self, mode: Mode) {
+        if self.theme.mode != mode {
+            self.theme = self.theme.with_mode(mode);
+        }
+    }
+
+    pub fn open(&mut self, id: WindowId) {
+        let workspace = self.workspace;
+        if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+            w.open = true;
+            w.anim = 0.0;
+            w.workspace = workspace;
+            if !w.maximized {
+                w.maximized = false;
+            }
+        }
+        self.active = Some(id);
+        self.bring_to_front(id);
+        if self.tiling {
+            self.arrange_tiles();
+        }
+    }
+
+    /// A picture of the live desktop for Spaces: absolute window geometry is
+    /// converted to screen fractions so a monitor change can rescale it.
+    pub fn spaces_live(&self) -> crate::spaces::Live {
+        use crate::spaces::{Frame, Live, LiveWindow};
+        let screen = (self.screen.width().max(1.0), self.screen.height().max(1.0));
+        let space = self.spaces.active_space();
+        let group = |id: WindowId| space.windows.iter().find(|window| window.id == id).and_then(|window| window.group.clone());
+        let windows = WindowId::all()
+            .into_iter()
+            .filter_map(|id| {
+                self.windows.iter().find(|window| window.id == id).map(|window| LiveWindow {
+                    id,
+                    open: window.open,
+                    workspace: window.workspace,
+                    frame: Frame::from_abs(window.rect.min.x, window.rect.min.y, window.rect.width(), window.rect.height(), screen),
+                    group: group(id),
+                })
+            })
+            .collect();
+        Live { screen, workspace: self.workspace, tiling: self.tiling, wallpaper: self.wallpaper, mode: self.theme.mode, windows }
+    }
+
+    /// Apply one Space switch to the real windows. Hidden windows keep their
+    /// process and state; nothing is closed or restarted.
+    pub fn apply_space(&mut self, switch: crate::spaces::Switch) {
+        self.set_mode(switch.mode);
+        self.wallpaper = switch.wallpaper;
+        self.tiling = switch.tiling;
+        let screen = (self.screen.width().max(1.0), self.screen.height().max(1.0));
+        for plan in &switch.windows {
+            if let Some(window) = self.windows.iter_mut().find(|window| window.id == plan.id) {
+                window.open = plan.open;
+                window.workspace = plan.workspace.min(switch.desktops.saturating_sub(1)).min(3);
+                if plan.open {
+                    let (x, y, w, h) = plan.frame.absolute(screen);
+                    window.rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, h));
+                    window.maximized = false;
+                    window.restore = None;
+                    window.anim = 0.0;
+                }
+            }
+        }
+        self.workspace = switch.workspace.min(switch.desktops.saturating_sub(1)).min(3);
+        self.workspace_anim = 1.0;
+        self.active = self.windows.iter().filter(|window| window.open && window.workspace == self.workspace).max_by_key(|window| window.z).map(|window| window.id);
+        let power_ok = if self.power.profile == switch.power { true } else { self.power.set_profile(switch.power, false) };
+        if !power_ok {
+            self.toast = Some((format!("{} power could not be applied here; the Space is still open", switch.power.label()), Instant::now()));
+        }
+        let dnd = switch.dnd || switch.notify == crate::spaces::Notify::None;
+        let live = self.spaces_live();
+        self.spaces.observe(&live);
+        self.spaces.verify(&live, dnd, power_ok);
+        self.save_state();
+        self.spaces.save();
+    }
+
+    fn push_notice(&mut self, notice: Notice) {
+        if self.spaces.silenced() {
+            self.spaces.suppress();
+            return;
+        }
+        self.notifications.insert(0, notice);
+    }
+
+    pub fn handle(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Open(id) => {
+                self.open(id);
+                self.launcher_open = false;
+                self.control_open = false;
+            }
+            Cmd::Toggle(id) => {
+                if self.windows.iter().any(|w| w.id == id && w.open) {
+                    self.handle(Cmd::Close(id));
+                } else {
+                    self.handle(Cmd::Open(id));
+                }
+            }
+            Cmd::Close(id) => {
+                if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+                    if w.open && !self.reduced_motion {
+                        self.closing.push((w.rect, Instant::now()));
+                    }
+                    w.open = false;
+                    w.anim = 0.0;
+                }
+                self.active = self.windows.iter().filter(|w| w.open && w.workspace == self.workspace).max_by_key(|w| w.z).map(|w| w.id);
+            }
+            Cmd::Focus(id) => {
+                self.active = Some(id);
+                self.bring_to_front(id);
+            }
+            Cmd::SetMode(mode) => self.set_mode(mode),
+            Cmd::SetGlassMode(mode) => {
+                self.glass_mode = mode;
+                self.save_state();
+            }
+            Cmd::ToggleTransparency => {
+                self.reduce_transparency = !self.reduce_transparency;
+                self.save_state();
+            }
+            Cmd::ToggleContrast => {
+                self.high_contrast = !self.high_contrast;
+                self.save_state();
+            }
+            Cmd::SetDockPosition(position) => {
+                self.dock_position = position;
+                self.save_state();
+            }
+            Cmd::SetDockStyle(style) => {
+                self.dock_style = style;
+                self.save_state();
+            }
+            Cmd::SetDockSize(size) => {
+                self.dock_size = size;
+                self.save_state();
+            }
+            Cmd::SetWallpaper(wallpaper) => {
+                self.wallpaper = wallpaper;
+                self.save_state();
+            }
+            Cmd::ToggleShortcuts => {
+                self.show_shortcuts = !self.show_shortcuts;
+                self.save_state();
+            }
+            Cmd::ToggleWidget => {
+                self.clock_widget = !self.clock_widget;
+                self.save_state();
+            }
+            Cmd::LockScreen => self.locked = true,
+            Cmd::UnlockScreen => self.locked = false,
+            Cmd::CycleDockPosition => {
+                self.dock_position = self.dock_position.next();
+                self.save_state();
+            }
+            Cmd::ToggleDockStyle => {
+                self.dock_style = match self.dock_style {
+                    DockStyle::Floating => DockStyle::Taskbar,
+                    DockStyle::Taskbar => DockStyle::Floating,
+                };
+                self.save_state();
+            }
+            Cmd::ToggleDockSize => {
+                self.dock_size = match self.dock_size {
+                    DockSize::Compact => DockSize::Expanded,
+                    DockSize::Expanded => DockSize::Compact,
+                };
+                self.save_state();
+            }
+            Cmd::CycleWallpaper => {
+                self.wallpaper = self.wallpaper.next();
+                self.save_state();
+            }
+            Cmd::Workspace(index) => {
+                if index < 4 && index != self.workspace {
+                    self.workspace = index;
+                    self.workspace_anim = 1.0;
+                    self.active = self.windows.iter().filter(|w| w.open && w.workspace == index).max_by_key(|w| w.z).map(|w| w.id);
+                }
+            }
+            Cmd::ToggleTiling => {
+                self.tiling = !self.tiling;
+                if self.tiling {
+                    self.arrange_tiles();
+                }
+            }
+            Cmd::SnapWindow(id, zone) => self.snap_window(id, zone),
+            Cmd::ToggleNotifications(open) => {
+                self.notif_open = open;
+                if open {
+                    self.calendar_open = false;
+                    self.launcher_open = false;
+                    self.control_open = false;
+                    for notice in self.notifications.iter_mut() {
+                        notice.unread = false;
+                    }
+                }
+            }
+            Cmd::ToggleCalendar(open) => {
+                self.calendar_open = open;
+                if open {
+                    self.notif_open = false;
+                    self.launcher_open = false;
+                    self.control_open = false;
+                }
+            }
+            Cmd::DismissNotice(index) => {
+                if index < self.notifications.len() {
+                    self.notifications.remove(index);
+                }
+            }
+            Cmd::ClearNotices => self.notifications.clear(),
+            Cmd::NudgeVolume(delta) => {
+                self.volume = (self.volume + delta).clamp(0.0, 1.0);
+                self.osd = Some((OsdKind::Volume, Instant::now()));
+            }
+            Cmd::NudgeBrightness(delta) => {
+                self.brightness = (self.brightness + delta).clamp(0.15, 1.0);
+                self.osd = Some((OsdKind::Brightness, Instant::now()));
+            }
+            Cmd::Switcher(advance) => {
+                let open: Vec<WindowId> = self.windows.iter().filter(|w| w.open && w.workspace == self.workspace).map(|w| w.id).collect();
+                if open.is_empty() {
+                    self.switcher = None;
+                } else {
+                    self.switcher = Some(match (self.switcher, advance) {
+                        (Some(index), true) => (index + 1) % open.len(),
+                        (Some(index), false) => index,
+                        (None, _) => 0,
+                    });
+                }
+            }
+            Cmd::SwitcherCommit => {
+                if let Some(index) = self.switcher.take() {
+                    let open: Vec<WindowId> = self.windows.iter().filter(|w| w.open && w.workspace == self.workspace).map(|w| w.id).collect();
+                    if let Some(id) = open.get(index).copied() {
+                        self.handle(Cmd::Focus(id));
+                    }
+                }
+            }
+            Cmd::MonthStep(delta) => {
+                self.month_offset = (self.month_offset + delta).clamp(-24, 24);
+                self.selected_day = None;
+            }
+            Cmd::SelectDay(day) => self.selected_day = Some(day),
+            Cmd::ToggleMotion => self.reduced_motion = !self.reduced_motion,
+            Cmd::ToggleNightLight => {
+                self.night_light = !self.night_light;
+                let msg = if self.night_light {"Night light enabled"} else {"Night light disabled"};
+                self.toast = Some((msg.into(), Instant::now()));
+            },
+            Cmd::ReloadTokens => match self.theme.reload() {
+                Ok(fresh) => {
+                    self.theme = fresh;
+                    self.ty = Type::new(self.theme.typ());
+                    self.toast = Some(("Tokens reloaded from design/theme.toml".into(), Instant::now()));
+                    self.last_theme_error = None;
+                }
+                Err(error) => {
+                    // The parser's message names the host path and the bad line.
+                    // Keep it for the log, show the user a short, path-free line.
+                    eprintln!("tokens: reload failed: {error}");
+                    self.last_theme_error = Some(error);
+                    self.toast = Some(("Theme reload failed. The open theme is still in use.".into(), Instant::now()));
+                }
+            },
+            Cmd::OpenLauncher(open) => {
+                self.launcher_open = open;
+                self.control_open = false;
+                self.launcher.focus_search();
+            }
+            Cmd::OpenControl(open) => {
+                self.control_open = open;
+                self.launcher_open = false;
+            }
+            Cmd::TextScale(value) => self.text_scale = value.clamp(0.9, 1.3),
+            Cmd::PixelsPerPoint(value) => self.pixels_per_point = value,
+            Cmd::ResetAppearance => {
+                let mode = self.theme.mode;
+                self.text_scale = 1.0;
+                self.reduced_motion = false;
+                self.night_light = false;
+                self.pixels_per_point = 1.0;
+                if let Ok(fresh) = self.theme.reload() {
+                    self.theme = fresh.with_mode(mode);
+                }
+                self.dialog = None;
+                self.toast = Some(("Appearance reset to default tokens".into(), Instant::now()));
+            }
+            Cmd::ShowMenu(pos, kind) => {
+                let target = if kind == MenuKind::File { self.files.selected_path() } else { None };
+                self.menu = Some(MenuState { anchor: pos, kind, target, focus: 0 });
+                self.control_open = false;
+                self.launcher_open = false;
+            }
+            Cmd::CloseMenu => self.menu = None,
+            Cmd::Welcome => self.welcome_open = false,
+            Cmd::Toast(message) => self.toast = Some((message, Instant::now())),
+            Cmd::Quit => std::process::exit(0),
+            Cmd::OpenPath(path) => {
+                self.files.open_path(path);
+                self.handle(Cmd::Open(WindowId::Files));
+            }
+            Cmd::CopyPath(path) => {
+                self.toast = Some((format!("Copied {}", path.display()), Instant::now()));
+            }
+            Cmd::Undo => {
+                // TODO: Implement undo stack for file operations
+                self.toast = Some((String::from("Undo"), Instant::now()));
+            }
+            Cmd::AskReset => {
+                self.dialog = Some(Dialog {
+                    title: "Reset appearance?".into(),
+                    body: "Theme, text size, motion, scale and night light return to the values in design/theme.toml.".into(),
+                    confirm: "Reset".into(),
+                    action: "reset",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::AskReload => {
+                self.dialog = Some(Dialog {
+                    title: "Reload the theme file?".into(),
+                    body: "The shell re-reads design/theme.toml and repaints every open window. No restart.".into(),
+                    confirm: "Reload".into(),
+                    action: "reload",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::QuitDialog => {
+                self.dialog = Some(Dialog {
+                    title: "Close the AetherOS shell?".into(),
+                    body: "Open windows close with it. Nothing on disk changes.".into(),
+                    confirm: "Close".into(),
+                    action: "quit",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::ProcKill(pid) => {
+                let name = self.monitor.proc_name(pid);
+                self.dialog = Some(Dialog {
+                    title: "End this task?".into(),
+                    body: format!("{name} (PID {pid}) receives a termination request. Unsaved work in that process is lost."),
+                    confirm: "End task".into(),
+                    action: "kill",
+                    anchor: Some(self.pointer),
+                    target: Some(pid),
+                    target_id: None,
+                });
+            }
+            Cmd::Confirm => {
+                let action = self.dialog.as_ref().map(|d| d.action);
+                let target = self.dialog.as_ref().and_then(|d| d.target);
+                let target_id = self.dialog.as_ref().and_then(|d| d.target_id.clone());
+                self.dialog = None;
+                match action {
+                    Some("reset") => self.handle(Cmd::ResetAppearance),
+                    Some("reload") => self.handle(Cmd::ReloadTokens),
+                    Some("quit") => self.handle(Cmd::Quit),
+                    Some("trash") => {
+                        self.toast = Some(("Trash is read-only in this build".into(), Instant::now()));
+                    }
+                    Some("kill") => {
+                        if let Some(pid) = target {
+                            let name = self.monitor.proc_name(pid);
+                            if self.monitor.kill(pid) {
+                                self.toast = Some((format!("Ended {name}"), Instant::now()));
+                            } else {
+                                self.toast = Some((format!("Could not end {name}"), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("store-install") => {
+                        if let Some(id) = target_id {
+                            if self.store.install(&id) {
+                                self.toast = Some((format!("Installing {id}"), Instant::now()));
+                            } else {
+                                self.toast = Some((format!("Install failed for {id}"), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("store-remove") => {
+                        if let Some(id) = target_id {
+                            if self.store.remove(&id) {
+                                self.toast = Some((format!("Removing {id}"), Instant::now()));
+                            } else {
+                                self.toast = Some((format!("Remove failed for {id}"), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("store-update") => {
+                        if let Some(id) = target_id {
+                            if self.store.update(&id) {
+                                self.toast = Some((format!("Updating {id}"), Instant::now()));
+                            } else {
+                                self.toast = Some((format!("Update failed for {id}"), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("store-update-all") => {
+                        if self.store.update_all() {
+                            self.toast = Some(("Updating all installed packages".into(), Instant::now()));
+                        } else {
+                            self.toast = Some(("Update failed".into(), Instant::now()));
+                        }
+                    }
+                    Some("store-remote-add") => {
+                        if self.store.add_flathub() {
+                            self.toast = Some(("Flathub remote added".into(), Instant::now()));
+                        } else {
+                            self.toast = Some(("Could not add the Flathub remote".into(), Instant::now()));
+                        }
+                    }
+                    Some("store-remote-remove") => {
+                        if let Some(id) = target_id {
+                            if self.store.remove_remote(&id) {
+                                self.toast = Some((format!("Removed remote {id}"), Instant::now()));
+                            } else {
+                                self.toast = Some((format!("Could not remove remote {id}"), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("recovery-restore") => {
+                        if let Some(id) = target_id {
+                            if !self.recovery.restore_snapshot(&id, true) {
+                                self.toast = Some(("This snapshot cannot be restored on this system".into(), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("recovery-delete") => {
+                        if let Some(id) = target_id {
+                            self.recovery.delete_snapshot(&id, true);
+                        }
+                    }
+                    Some("recovery-retention") => {
+                        self.recovery.apply_retention(true);
+                    }
+                    Some("recovery-backup") => {
+                        if let Some(id) = target_id {
+                            self.recovery.backup(&id);
+                        }
+                    }
+                    Some("recovery-restore-files") => {
+                        if let Some(id) = target_id {
+                            self.recovery.restore_backup(&id, true);
+                        }
+                    }
+                    Some("recovery-prepare") => {
+                        if let Some(id) = target_id {
+                            self.recovery.prepare_target(&id, true);
+                        }
+                    }
+                    Some("recovery-update") => {
+                        if let Some(id) = target_id {
+                            self.recovery.install_updates(&[id]);
+                        }
+                    }
+                    Some("recovery-update-all") => {
+                        let ids: Vec<String> = self.recovery.updates.iter().map(|u| u.id.clone()).collect();
+                        self.recovery.install_updates(&ids);
+                    }
+                    Some("recovery-rollback") => {
+                        if !self.recovery.rollback(true) {
+                            self.toast = Some(("No recovery point is available to roll back to".into(), Instant::now()));
+                        }
+                    }
+                    Some("recovery-reboot") => {
+                        if !self.recovery.enter_recovery(true) {
+                            self.toast = Some(("The recovery entry is not installed on this system".into(), Instant::now()));
+                        }
+                    }
+                    Some("recovery-bootloader") => {
+                        self.recovery.rebuild_bootloader(true);
+                    }
+                    Some("hardware-install") => {
+                        if let Some(id) = target_id {
+                            if !self.hardware.install_driver(&id, true) {
+                                self.toast = Some((self.hardware.notice.clone().unwrap_or_else(|| "That driver cannot be installed here".into()), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("power-max") => {
+                        if !self.power.set_profile(crate::power::Profile::Max, true) {
+                            self.toast = Some((self.power.notice.clone().unwrap_or_else(|| "That profile cannot be applied here".into()), Instant::now()));
+                        }
+                    }
+                    Some("power-suspend") => {
+                        if !self.power.suspend(true) {
+                            self.toast = Some((self.power.notice.clone().unwrap_or_else(|| "Suspend is not available here".into()), Instant::now()));
+                        }
+                    }
+                    Some("power-background") => {
+                        if let Some(id) = target_id {
+                            if let Ok(percent) = id.parse::<u8>() {
+                                if !self.power.set_background_limit(percent, true) {
+                                    self.toast = Some((self.power.notice.clone().unwrap_or_else(|| "That limit cannot be applied here".into()), Instant::now()));
+                                }
+                            }
+                        }
+                    }
+                    Some("power-plan") => {
+                        if !self.power.execute_plan(true) {
+                            self.toast = Some((self.power.notice.clone().unwrap_or_else(|| "That plan cannot be applied here".into()), Instant::now()));
+                        }
+                    }
+                    Some("connect-pair") => {
+                        let code = target_id.unwrap_or_default();
+                        if !self.connect.confirm_pair(&code, true) {
+                            self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "The pairing code did not match".into()), Instant::now()));
+                        }
+                    }
+                    Some("connect-qr") => {
+                        let code = target_id.unwrap_or_default();
+                        if !self.connect.pair_from_qr(&code, true) {
+                            self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That pairing code cannot be used".into()), Instant::now()));
+                        } else {
+                            self.connect.section = crate::connect::Section::Devices;
+                        }
+                    }
+                    Some("connect-revoke") => {
+                        if let Some(id) = target_id {
+                            if !self.connect.revoke(&id, true) {
+                                self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That device could not be revoked".into()), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("connect-send") => {
+                        if let Some(spec) = target_id {
+                            if let Some((device, path)) = spec.split_once('|') {
+                                if !self.connect.send(device, &[path.to_string()], true) {
+                                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That file cannot be sent".into()), Instant::now()));
+                                } else {
+                                    self.connect.section = crate::connect::Section::Transfers;
+                                }
+                            }
+                        }
+                    }
+                    Some("connect-plan") => {
+                        if !self.connect.execute_plan(true) {
+                            self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That plan cannot be started".into()), Instant::now()));
+                        } else {
+                            self.connect.section = crate::connect::Section::Transfers;
+                        }
+                    }
+                    Some("spaces-delete") => {
+                        if let Some(id) = target_id {
+                            if !self.spaces.delete_space(&id) {
+                                self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "That Space cannot be removed".into()), Instant::now()));
+                            }
+                        }
+                    }
+                    Some("spaces-plan") => {
+                        if !self.spaces.execute_plan(true) {
+                            self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "That plan cannot be prepared".into()), Instant::now()));
+                        } else if let Some(switch) = self.spaces.take_switch() {
+                            self.apply_space(switch);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Cmd::CancelDialog => self.dialog = None,
+            Cmd::WindowDrag(id, delta) => {
+                if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+                    if !w.maximized {
+                        w.rect = w.rect.translate(delta);
+                    }
+                }
+            }
+            Cmd::WindowMaximize(id) => {
+                let panel = self.panel_height();
+                let top = self.top_inset();
+                let size = self.args.size;
+                if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+                    if w.maximized {
+                        if let Some(rect) = w.restore.take() {
+                            w.rect = rect;
+                        }
+                        w.maximized = false;
+                    } else {
+                        w.restore = Some(w.rect);
+                        w.rect = Rect::from_min_size(
+                            Pos2::new(8.0, top + 8.0),
+                            Vec2::new(size.0 - 16.0, size.1 - panel - 24.0),
+                        );
+                        w.maximized = true;
+                    }
+                }
+            }
+            Cmd::AssistantSend => self.assistant.send(),
+            Cmd::AssistantAllow => self.assistant.allow(),
+            Cmd::AssistantDecline => self.assistant.decline(),
+            Cmd::AssistantStop => self.assistant.stop(),
+            Cmd::SkillNotify(title, body) => self.push_notice(Notice {
+                title,
+                body,
+                at: chrono::Local::now(),
+                unread: true,
+            }),
+            Cmd::SettingsSection(index) => self.settings.section = index,
+            Cmd::LauncherLaunch(index) => {
+                if let Some(app) = self.launcher.filtered().get(index).copied() {
+                    self.launcher_open = false;
+                    self.handle(Cmd::Open(app));
+                }
+            }
+            Cmd::StoreInstall(id) => {
+                self.dialog = Some(Dialog {
+                    title: format!("Install {id}?"),
+                    body: "The package manager will resolve the package and install it. Confirm to run the install.".into(),
+                    confirm: "Install".into(),
+                    action: "store-install",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::StoreRemove(id) => {
+                self.dialog = Some(Dialog {
+                    title: format!("Remove {id}?"),
+                    body: "This removes the installed package. Its files and history stay in the store for a while.".into(),
+                    confirm: "Remove".into(),
+                    action: "store-remove",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::StoreUpdate(id) => {
+                self.dialog = Some(Dialog {
+                    title: format!("Update {id}?"),
+                    body: "The package manager will install the newer version. Confirm to run the update.".into(),
+                    confirm: "Update".into(),
+                    action: "store-update",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::StoreUpdateAll => {
+                self.dialog = Some(Dialog {
+                    title: "Update all installed packages?".into(),
+                    body: "Every installed package with an available update will be updated.".into(),
+                    confirm: "Update all".into(),
+                    action: "store-update-all",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::StoreRemoteAdd => {
+                self.dialog = Some(Dialog {
+                    title: "Add the Flathub remote?".into(),
+                    body: "Flathub is the default remote for Flatpak packages.".into(),
+                    confirm: "Add remote".into(),
+                    action: "store-remote-add",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::StoreRemoteRemove(id) => {
+                self.dialog = Some(Dialog {
+                    title: format!("Remove remote {id}?"),
+                    body: "Packages from this remote will no longer be listed.".into(),
+                    confirm: "Remove remote".into(),
+                    action: "store-remote-remove",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::StoreOpen(id) => {
+                self.store.open(&id);
+                self.handle(Cmd::Open(WindowId::Store));
+            }
+            Cmd::RecoverySnapshotCreate => {
+                if self.recovery.create_snapshot("Manual snapshot") {
+                    self.toast = Some(("Creating a system snapshot".into(), Instant::now()));
+                }
+            }
+            Cmd::RecoverySnapshotRestore(id) => {
+                self.dialog = Some(Dialog {
+                    title: "Restore this snapshot?".into(),
+                    body: "System files return to the state in this snapshot. Personal files created after it are kept, and a restart finishes the restore.".into(),
+                    confirm: "Restore snapshot".into(),
+                    action: "recovery-restore",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::RecoverySnapshotDelete(id) => {
+                self.dialog = Some(Dialog {
+                    title: "Delete this snapshot?".into(),
+                    body: "The snapshot and everything only it holds are removed. This cannot be undone.".into(),
+                    confirm: "Delete snapshot".into(),
+                    action: "recovery-delete",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::RecoveryRetention => {
+                let count = self.recovery.retention_candidates().len();
+                self.dialog = Some(Dialog {
+                    title: "Apply the retention rule?".into(),
+                    body: format!("{count} older automatic snapshots beyond the keep count are removed. The newest snapshots and every pre-update point are kept. This cannot be undone."),
+                    confirm: "Remove older snapshots".into(),
+                    action: "recovery-retention",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::RecoveryBackup(id) => {
+                self.dialog = Some(Dialog {
+                    title: "Back up now?".into(),
+                    body: "Only the selected folders are copied, encrypted, to this location. Temporary and cache files are skipped; your personal documents are not.".into(),
+                    confirm: "Start backup".into(),
+                    action: "recovery-backup",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::RecoveryVerify(id) => {
+                self.recovery.verify(&id);
+            }
+            Cmd::RecoveryRestoreFiles(id) => {
+                self.dialog = Some(Dialog {
+                    title: "Restore files from this backup?".into(),
+                    body: "The selected files are written back to their original folders. Existing files with the same name are replaced, and nothing else on the system changes.".into(),
+                    confirm: "Restore files".into(),
+                    action: "recovery-restore-files",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::RecoveryPrepare(id) => {
+                self.dialog = Some(Dialog {
+                    title: "Prepare this backup location?".into(),
+                    body: "An encrypted repository is created in the chosen folder. Nothing already in the folder is deleted.".into(),
+                    confirm: "Prepare location".into(),
+                    action: "recovery-prepare",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::RecoveryTargetAdd => {
+                let path = self.recovery.draft_path.clone();
+                let kind = self.recovery.draft_kind;
+                if self.recovery.add_target("", &path, kind) {
+                    self.recovery.draft_path.clear();
+                }
+            }
+            Cmd::RecoveryRefresh => self.recovery.refresh(),
+            Cmd::RecoveryUpdate(id) => {
+                self.dialog = Some(Dialog {
+                    title: "Install this update?".into(),
+                    body: "A recovery point is created first when the system supports it, then the verified package is installed. You are not restarted without saying so.".into(),
+                    confirm: "Install update".into(),
+                    action: "recovery-update",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::RecoveryUpdateAll => {
+                self.dialog = Some(Dialog {
+                    title: "Install all available updates?".into(),
+                    body: "A recovery point is created first when the system supports it, then every verified update is installed. A restart is offered afterwards, never forced.".into(),
+                    confirm: "Install all".into(),
+                    action: "recovery-update-all",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::RecoveryRollback => {
+                self.dialog = Some(Dialog {
+                    title: "Roll back the last change?".into(),
+                    body: "The system returns to the recovery point made before the last update. Files in your home folder are not touched.".into(),
+                    confirm: "Roll back".into(),
+                    action: "recovery-rollback",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::RecoveryEnterEnvironment => {
+                self.dialog = Some(Dialog {
+                    title: "Restart into the recovery environment?".into(),
+                    body: "The machine restarts now and starts the separate recovery environment. Save your work first; this desktop closes.".into(),
+                    confirm: "Restart now".into(),
+                    action: "recovery-reboot",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::RecoveryCheckFilesystem => {
+                self.recovery.check_filesystem();
+            }
+            Cmd::RecoveryRebuildBootloader => {
+                self.dialog = Some(Dialog {
+                    title: "Rebuild the boot entries?".into(),
+                    body: "The bootloader configuration is regenerated from the installed kernels. Existing entries are replaced, not deleted one by one.".into(),
+                    confirm: "Rebuild entries".into(),
+                    action: "recovery-bootloader",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::RecoveryLoadLog => {
+                self.recovery.load_recovery_log();
+            }
+            Cmd::RecoveryCancel => self.recovery.cancel_job(),
+            Cmd::HardwareRefresh => self.hardware.refresh(),
+            Cmd::HardwareDiagnose(id) => {
+                self.hardware.diagnose(&id);
+            }
+            Cmd::HardwareDiagnoseAll => {
+                self.hardware.diagnose_all();
+            }
+            Cmd::HardwareInstall(id) => {
+                let package = self.hardware.device(&id).and_then(|device| device.package).unwrap_or("the driver package");
+                self.dialog = Some(Dialog {
+                    title: "Install this driver?".into(),
+                    body: format!("{package} is installed from the distribution's signed repositories, and nothing outside them is used. A driver that already works is never replaced. The new driver loads after a restart."),
+                    confirm: "Install driver".into(),
+                    action: "hardware-install",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::HardwareCancel => self.hardware.cancel_job(),
+            Cmd::PowerRefresh => self.power.refresh(),
+            Cmd::PowerProfile(profile) => {
+                if profile.needs_confirmation() {
+                    self.dialog = Some(Dialog {
+                        title: "Apply Maximum Performance?".into(),
+                        body: "This removes the power cap the firmware allows: the machine runs at its highest sustained clocks, the fans are loudest and the battery drains fastest. It is refused if the firmware or thermal limits demand it.".into(),
+                        confirm: "Apply".into(),
+                        action: "power-max",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: None,
+                    });
+                } else if !self.power.set_profile(profile, false) {
+                    self.toast = Some((self.power.notice.clone().unwrap_or_else(|| "That profile cannot be applied here".into()), Instant::now()));
+                }
+            }
+            Cmd::PowerSuspend => {
+                self.dialog = Some(Dialog {
+                    title: "Suspend this machine?".into(),
+                    body: "Everything stops until you wake it. Applications that do not autosave can lose unsaved work. Aether asks the system's own suspend path, nothing else.".into(),
+                    confirm: "Suspend".into(),
+                    action: "power-suspend",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::PowerBackground(percent) => {
+                self.dialog = Some(Dialog {
+                    title: format!("Cap background CPU at {percent}%?"),
+                    body: "Every application in this session shares the cap, so heavy builds and calls can slow down until it is removed. The cap ends when the session does.".into(),
+                    confirm: "Apply cap".into(),
+                    action: "power-background",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(percent.to_string()),
+                });
+            }
+            Cmd::PowerAppPolicy(index) => self.power.cycle_app_policy(index),
+            Cmd::PowerPlan => {
+                let request = if self.power.request.trim().is_empty() { "Prepare my laptop for a long trip".to_string() } else { self.power.request.clone() };
+                self.power.plan_for(&request);
+            }
+            Cmd::PowerPlanTrip => {
+                self.power.request = "Prepare my laptop for a long trip".into();
+                let request = self.power.request.clone();
+                self.power.plan_for(&request);
+                self.power.section = crate::power::Section::Optimize;
+            }
+            Cmd::PowerPlanApply => {
+                self.dialog = Some(Dialog {
+                    title: "Apply this power plan?".into(),
+                    body: "Aether will switch the profile, dim the display below the low-battery threshold and cap background CPU. Each step can be changed back in Aether Power.".into(),
+                    confirm: "Apply plan".into(),
+                    action: "power-plan",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::PowerPlanDismiss => self.power.plan = None,
+            Cmd::PowerThreshold(percent) => self.power.set_threshold(percent),
+            Cmd::PowerToggleDim(on) => self.power.set_auto_dim(on),
+            Cmd::PowerBrightness(percent) => {
+                self.power.set_brightness(percent);
+            }
+            Cmd::PowerAutoSwitch(on) => self.power.set_auto_switch(on),
+            Cmd::PowerAcProfile => {
+                self.power.set_ac_profile(self.power.ac_profile.next());
+                self.power.maybe_auto_switch();
+            }
+            Cmd::PowerBatteryProfile => {
+                self.power.set_battery_profile(self.power.battery_profile.next());
+                self.power.maybe_auto_switch();
+            }
+            Cmd::ConnectRefresh => self.connect.refresh(),
+            Cmd::ConnectBeginPair(id) => {
+                if !self.connect.begin_pair(&id) {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That device cannot be paired".into()), Instant::now()));
+                } else {
+                    self.connect.section = crate::connect::Section::Devices;
+                }
+            }
+            Cmd::ConnectConfirmPair(code) => {
+                if !self.connect.confirm_pair(&code, true) {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "The pairing code did not match".into()), Instant::now()));
+                }
+            }
+            Cmd::ConnectCancelPair => self.connect.cancel_pair(),
+            Cmd::ConnectQr(text) => {
+                if text.trim().is_empty() {
+                    self.toast = Some(("Paste the pairing code from the other device first".into(), Instant::now()));
+                } else {
+                    self.dialog = Some(Dialog {
+                        title: "Pair with this code?".into(),
+                        body: "Aether checks that the code points at a device on this local network, then asks you to compare the six-digit code on both screens. Nothing is paired until the codes match.".into(),
+                        confirm: "Start pairing".into(),
+                        action: "connect-qr",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: Some(text),
+                    });
+                }
+            }
+            Cmd::ConnectRevoke(id) => {
+                let name = self.connect.device(&id).map(|device| device.name.clone()).unwrap_or_else(|| "This device".into());
+                self.dialog = Some(Dialog {
+                    title: format!("Revoke {name}?"),
+                    body: format!("{name} loses its key and every capability immediately: clipboard, notifications, files, links and messages. Pairing it again needs a new code on both screens."),
+                    confirm: "Revoke access".into(),
+                    action: "connect-revoke",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::ConnectToggle(id) => {
+                let connected = self.connect.device(&id).is_some_and(|device| device.is_connected());
+                if connected {
+                    self.connect.disconnect_device(&id);
+                }
+                let ok = self.connect.device(&id).is_some_and(|device| device.is_connected() != connected);
+                if !ok {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That device cannot connect".into()), Instant::now()));
+                }
+            }
+            Cmd::ConnectCapability(id, capability, on) => {
+                if !self.connect.set_capability(&id, capability, on) {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That capability cannot change".into()), Instant::now()));
+                }
+            }
+            Cmd::ConnectSend(device, path) => {
+                if crate::connect::sensitive_path(&path) {
+                    let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+                    self.dialog = Some(Dialog {
+                        title: format!("Send {name}?"),
+                        body: "This file looks like a key, a password store or a wallet. It is sent encrypted to the paired device, but it leaves this machine and the receiver can read it. Approve only if you meant to move it.".into(),
+                        confirm: "Send once".into(),
+                        action: "connect-send",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: Some(format!("{device}|{path}")),
+                    });
+                } else if !self.connect.send(&device, &[path], true) {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That file cannot be sent".into()), Instant::now()));
+                } else {
+                    self.connect.section = crate::connect::Section::Transfers;
+                }
+            }
+            Cmd::ConnectPause(id) => self.connect.pause_transfer(id),
+            Cmd::ConnectResume(id) => {
+                if !self.connect.resume_transfer(id) {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "That transfer cannot resume".into()), Instant::now()));
+                }
+            }
+            Cmd::ConnectCancelTransfer(id) => self.connect.cancel_transfer(id),
+            Cmd::ConnectPlan(text) => {
+                if !self.connect.plan_for(&text) {
+                    self.toast = Some((self.connect.notice.clone().unwrap_or_else(|| "No paired device matches that request".into()), Instant::now()));
+                }
+            }
+            Cmd::ConnectPlanRun => {
+                if let Some(plan) = &self.connect.plan {
+                    self.dialog = Some(Dialog {
+                        title: format!("Send to {}?", plan.device_name),
+                        body: format!("{}{}", plan.body, if plan.sensitive { " This file is sensitive, so it leaves the machine when you approve." } else { "" }),
+                        confirm: "Send now".into(),
+                        action: "connect-plan",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: None,
+                    });
+                }
+            }
+            Cmd::ConnectPlanDismiss => self.connect.plan = None,
+            Cmd::SpacesSwitch(id) => {
+                self.spaces.observe(&self.spaces_live());
+                if !self.spaces.switch_by_id(&id) {
+                    self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "That Space cannot be opened".into()), Instant::now()));
+                } else if let Some(switch) = self.spaces.take_switch() {
+                    self.apply_space(switch);
+                }
+            }
+            Cmd::SpacesNext => {
+                self.spaces.observe(&self.spaces_live());
+                if self.spaces.next() {
+                    if let Some(switch) = self.spaces.take_switch() {
+                        self.apply_space(switch);
+                    }
+                } else if let Some(notice) = self.spaces.notice.clone() {
+                    self.toast = Some((notice, Instant::now()));
+                }
+            }
+            Cmd::SpacesPrevious => {
+                self.spaces.observe(&self.spaces_live());
+                if self.spaces.previous() {
+                    if let Some(switch) = self.spaces.take_switch() {
+                        self.apply_space(switch);
+                    }
+                } else if let Some(notice) = self.spaces.notice.clone() {
+                    self.toast = Some((notice, Instant::now()));
+                }
+            }
+            Cmd::SpacesCreate => {
+                let name = self.spaces.name_input.clone();
+                if self.spaces.create_space(&name) {
+                    self.spaces.name_input.clear();
+                    self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "Space created".into()), Instant::now()));
+                    self.spaces.save();
+                } else {
+                    self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "That Space cannot be created".into()), Instant::now()));
+                }
+            }
+            Cmd::SpacesDelete(id) => {
+                let name = self.spaces.space(&id).map(|space| space.name.clone()).unwrap_or_else(|| "This Space".into());
+                self.dialog = Some(Dialog {
+                    title: format!("Remove {name}?"),
+                    body: format!("{name} is removed from the list. Windows it opened stay in this session on their desktops, and no unsaved work is discarded. Built-in profiles cannot be removed."),
+                    confirm: "Remove Space".into(),
+                    action: "spaces-delete",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(id),
+                });
+            }
+            Cmd::SpacesPin(id) => {
+                self.spaces.toggle_pin(id);
+                self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| format!("{} pin updated", id.title())), Instant::now()));
+                self.spaces.save();
+            }
+            Cmd::SpacesMove(id, workspace) => {
+                self.spaces.drag_window(id);
+                if self.spaces.drop_window(workspace) {
+                    self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "Window moved".into()), Instant::now()));
+                }
+            }
+            Cmd::SpacesReapply => {
+                self.spaces.observe(&self.spaces_live());
+                if self.spaces.reapply() {
+                    if let Some(switch) = self.spaces.take_switch() {
+                        self.apply_space(switch);
+                    }
+                }
+            }
+            Cmd::SpacesPlan(text) => {
+                self.spaces.observe(&self.spaces_live());
+                if !self.spaces.plan_for(&text) {
+                    self.toast = Some((self.spaces.notice.clone().unwrap_or_else(|| "No Space matches that request".into()), Instant::now()));
+                } else if let Some(plan) = self.spaces.plan.clone() {
+                    self.dialog = Some(Dialog {
+                        title: format!("Prepare {}?", plan.name),
+                        body: format!("{}\n\nAether will switch Space and apply the layout below. Existing windows are kept on their desktops, never closed.\n\n{}", plan.body, plan.steps.iter().map(|step| format!("• {step}")).collect::<Vec<_>>().join("\n")),
+                        confirm: "Prepare Space".into(),
+                        action: "spaces-plan",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: None,
+                    });
+                }
+            }
+            Cmd::SpacesPlanRun => {
+                self.dialog = Some(Dialog {
+                    title: "Prepare this Space?".into(),
+                    body: "Aether switches Space and applies the saved layout. It does not close applications or discard unsaved work; windows that do not belong are hidden on their desktops.".into(),
+                    confirm: "Prepare".into(),
+                    action: "spaces-plan",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: None,
+                });
+            }
+            Cmd::SpacesPlanDismiss => self.spaces.plan = None,
+        }
+    }
+
+    fn bring_to_front(&mut self, id: WindowId) {
+        let max = self.windows.iter().map(|w| w.z).max().unwrap_or(0);
+        if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+            w.z = max.saturating_add(1);
+        }
+    }
+
+    pub fn draw(&mut self, ctx: &egui::Context) {
+        self.frames += 1;
+        let ty = self.fonts();
+        // Store jobs stream through the engine; poll it every frame and
+        // announce finished installs, removals and updates.
+        self.store.poll();
+        if let Some((id, ok, msg)) = self.store.take_completion() {
+            let title = if ok {
+                format!("{id} installed")
+            } else {
+                format!("{id} could not be installed")
+            };
+            self.push_notice(Notice {
+                title,
+                body: msg,
+                at: chrono::Local::now(),
+                unread: true,
+            });
+        }
+        // Recovery runs long jobs (snapshots, backups, updates) on a worker and
+        // reports one completion notice per finished job.
+        self.recovery.poll();
+        if let Some((what, ok, msg)) = self.recovery.take_completion() {
+            self.push_notice(Notice {
+                title: if ok { what } else { format!("{what} did not finish") },
+                body: msg,
+                at: chrono::Local::now(),
+                unread: true,
+            });
+        }
+        // Hardware is read on a slow timer, and only while its window is open.
+        self.hardware.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Hardware && w.open) {
+            self.hardware.tick();
+        }
+        if let Some((what, ok, msg)) = self.hardware.take_completion() {
+            self.push_notice(Notice {
+                title: if ok { what } else { format!("{what} did not finish") },
+                body: msg,
+                at: chrono::Local::now(),
+                unread: true,
+            });
+        }
+        // Power is read on its own slow timer, and only while its window is
+        // open, so a closed window costs nothing.
+        self.power.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Power && w.open) {
+            self.power.tick();
+        }
+        self.connect.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Connect && w.open) {
+            self.connect.tick();
+        }
+        // Network Center reads on a slow timer and only while its window is
+        // open. Diagnostics and speed tests run only when a person starts them.
+        self.network.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Network && w.open) {
+            self.network.tick();
+        }
+        // Displays and audio are read on the same slow cadence. The tick keeps
+        // running while a display layout awaits confirmation, even if the
+        // window was closed, so an unreadable mode still reverts on time.
+        self.display_audio.poll();
+        self.dev.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Dev && w.open) {
+            self.dev.begin();
+            self.dev.tick();
+        }
+        // Gaming is lazy too. Its tick keeps running while a gaming session is
+        // active even if the window is closed, so the previous power profile is
+        // restored without needing the window on screen.
+        self.gaming.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Gaming && w.open) || self.gaming.session_active() {
+            self.gaming.begin();
+            self.gaming.tick();
+        }
+        // Zen-Lite probes only while its window is open. Its sleeping policy
+        // runs on the same tick, and nothing is ever closed by it.
+        self.browser.poll();
+        if self.windows.iter().any(|w| w.id == WindowId::Browser && w.open) {
+            self.browser.begin();
+            self.browser.tick();
+        }
+        if self.display_audio.confirm.is_some()
+            || self.windows.iter().any(|w| w.id == WindowId::DisplayAudio && w.open)
+        {
+            self.display_audio.tick();
+        }
+        if let Some((what, ok, msg)) = self.connect.take_completion() {
+            self.push_notice(Notice {
+                title: if ok { what } else { format!("{what} did not finish") },
+                body: msg,
+                at: chrono::Local::now(),
+                unread: true,
+            });
+        }
+        if self.windows.iter().any(|w| w.id == WindowId::Spaces && w.open) {
+            let hour = chrono::Timelike::hour(&chrono::Local::now()) as u8;
+            let battery = self.power.battery.percent.unwrap_or(100.0) as u8;
+            self.spaces.observe(&self.spaces_live());
+            if self.spaces.tick(hour, battery) {
+                if let Some(switch) = self.spaces.take_switch() {
+                    self.apply_space(switch);
+                }
+            }
+        }
+        if let Some((what, ok, msg)) = self.power.take_completion() {
+            self.push_notice(Notice {
+                title: if ok { what } else { format!("{what} did not finish") },
+                body: msg,
+                at: chrono::Local::now(),
+                unread: true,
+            });
+        }
+        if let Some(pos) = ctx.pointer_latest_pos() {
+            self.pointer = pos;
+        }
+        apply_style(ctx, &self.theme, &ty, self.reduced_motion);
+        if (ctx.pixels_per_point() - self.pixels_per_point).abs() > 0.01 {
+            ctx.set_pixels_per_point(self.pixels_per_point);
+        }
+
+        self.focus.handle_navigation(ctx);
+        if ctx.input(|i| i.pointer.any_pressed()) {
+            self.focus.visible = false;
+        }
+        if let Some(index) = self.args.focus_index {
+            self.focus.index = index;
+            self.focus.visible = true;
+        }
+        self.focus.clear_order();
+        self.enter_pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space))
+            && ctx.memory(|m| m.focused().is_none());
+        self.shift_pressed = ctx.input(|i| i.modifiers.shift);
+
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if self.dialog.is_some() {
+                self.dialog = None;
+            } else if self.menu.is_some() {
+                self.menu = None;
+            } else if self.launcher_open {
+                self.launcher_open = false;
+            } else if self.control_open {
+                self.control_open = false;
+            } else if self.notif_open || self.calendar_open {
+                self.notif_open = false;
+                self.calendar_open = false;
+            } else if self.switcher.is_some() {
+                self.switcher = None;
+            }
+        }
+
+        let mut cmds: Vec<Cmd> = Vec::new();
+        let screen = ctx.screen_rect();
+        self.screen = screen;
+        self.workspace_anim = (self.workspace_anim - 0.08).max(0.0);
+        self.closing.retain(|(_, at)| at.elapsed().as_secs_f32() < 0.16);
+        let backdrop = self.backdrop(ctx);
+        if self.locked {
+            self.lock_screen(ctx, screen, &ty, &backdrop, &mut cmds);
+            for cmd in cmds {
+                self.handle(cmd);
+            }
+            ctx.request_repaint_after(Duration::from_millis(250));
+            return;
+        }
+        let alt = ctx.input(|i| i.modifiers.alt);
+        if ctx.input(|i| i.key_pressed(egui::Key::Tab)) && alt {
+            cmds.push(Cmd::Switcher(true));
+        } else if self.switcher.is_some() && !alt && self.switcher_alt {
+            self.switcher_alt = false;
+            cmds.push(Cmd::SwitcherCommit);
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Tab)) && alt {
+            self.switcher_alt = true;
+        }
+        if ctx.input(|i| i.modifiers.command && i.modifiers.alt) {
+            if ctx.input(|i| i.key_pressed(egui::Key::L)) {
+                cmds.push(Cmd::LockScreen);
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::T)) {
+                cmds.push(Cmd::ToggleTiling);
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                cmds.push(Cmd::NudgeVolume(0.06));
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                cmds.push(Cmd::NudgeVolume(-0.06));
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
+                cmds.push(Cmd::NudgeBrightness(0.06));
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
+                cmds.push(Cmd::NudgeBrightness(-0.06));
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::S)) {
+                if ctx.input(|i| i.modifiers.shift) {
+                    cmds.push(Cmd::SpacesPrevious);
+                } else {
+                    cmds.push(Cmd::SpacesNext);
+                }
+            }
+            for (index, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5].into_iter().enumerate() {
+                if ctx.input(|i| i.key_pressed(key)) {
+                    if let Some(space) = self.spaces.spaces.get(index) {
+                        cmds.push(Cmd::SpacesSwitch(space.id.clone()));
+                    }
+                }
+            }
+        } else if ctx.input(|i| i.modifiers.command) {
+            for (index, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4].into_iter().enumerate() {
+                if ctx.input(|i| i.key_pressed(key)) {
+                    cmds.push(Cmd::Workspace(index));
+                }
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::T)) && false {
+                cmds.push(Cmd::ToggleTiling);
+            }
+        }
+        // Global shortcut: Ctrl+Space opens Aether AI panel
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Space)) {
+            cmds.push(Cmd::Open(WindowId::Assistant));
+        }
+        // A Control Center or keyboard change to night light is mirrored into
+        // the window's engine before it is drawn.
+        self.display_audio.night_light = self.night_light;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(self.theme.colors.surface(0)))
+            .show(ctx, |ui| {
+                ui.set_clip_rect(screen);
+                self.desktop(ui, screen, &backdrop, &ty, &mut cmds);
+                self.panel(ui, screen, &ty, &mut cmds);
+                self.windows_layer(ui, screen, &ty, &mut cmds);
+                self.dock(ui, screen, &ty, &mut cmds);
+                // The Display & Audio window owns night light so both surfaces
+                // (window and Control Center) read the same switch.
+                self.night_light = self.display_audio.night_light;
+                if self.notif_open {
+                    self.notification_center(ui, screen, &ty, &mut cmds);
+                }
+                if self.calendar_open {
+                    self.calendar_panel(ui, screen, &ty, &mut cmds);
+                }
+                self.volume_overlay(ui, screen, &ty);
+                self.switcher_overlay(ui, screen, &ty, &mut cmds);
+                let glass_opts = self.glass_options();
+                if self.launcher_open {
+                    crate::screens::launcher::draw(&mut self.launcher, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
+                }
+                if self.control_open {
+                    let mode = self.theme.mode;
+                    let tokens_path = self.relative_tokens_path();
+                    crate::screens::control::draw(
+                        &self.theme,
+                        &ty,
+                        ui,
+                        screen,
+                        &mut self.focus,
+                        &mut cmds,
+                        mode,
+                        self.reduced_motion,
+                        self.night_light,
+                        self.monitor.network_up(),
+                        &self.monitor.network_label(),
+                        &tokens_path,
+                        self.pixels_per_point,
+                        self.text_scale,
+                        self.glass_mode,
+                        self.reduce_transparency,
+                        self.high_contrast,
+                        &mut self.display_audio,
+                        &self.materials,
+                        glass_opts,
+                    );
+                }
+                if self.welcome_open {
+                    crate::screens::welcome::draw(
+                        &mut self.welcome_state,
+                        &self.theme,
+                        &ty,
+                        ui,
+                        &mut self.focus,
+                        &mut cmds,
+                    );
+                }
+                if let Some(menu) = &mut self.menu {
+                    crate::screens::menus::draw_menu(menu, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
+                }
+                if let Some(dialog) = &mut self.dialog {
+                    crate::screens::menus::draw_dialog(dialog, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
+                }
+                if let Some((message, when)) = &self.toast {
+                    let elapsed = when.elapsed().as_secs_f32();
+                    let alpha = if self.reduced_motion {
+                        if elapsed > 2.6 { 0.0 } else { 1.0 }
+                    } else {
+                        ((3.0 - elapsed) / 0.4).clamp(0.0, 1.0) * (elapsed / 0.12).clamp(0.0, 1.0)
+                    };
+                    if alpha > 0.0 {
+                        let painter = ui.painter();
+                        let galley = painter.layout_no_wrap(message.clone(), ty.regular(self.theme.typ().meta), self.theme.colors.text_primary());
+                        let size = Vec2::new(galley.size().x + 32.0, 36.0);
+                        let rect = Rect::from_min_size(
+                            Pos2::new(screen.center().x - size.x / 2.0, screen.bottom() - 120.0),
+                            size,
+                        );
+                        painter.rect_filled(rect, self.theme.radii().component("card"), self.theme.colors.surface(4).gamma_multiply(alpha));
+                        painter.galley(Pos2::new(rect.left() + 16.0, rect.center().y - galley.size().y / 2.0), galley, self.theme.colors.text_primary().gamma_multiply(alpha));
+                    }
+                }
+                self.night_light(ui, screen);
+            });
+
+        for cmd in cmds {
+            self.handle(cmd);
+        }
+
+        let toast_live = self
+            .toast
+            .as_ref()
+            .map(|(_, when)| when.elapsed() < Duration::from_secs(3))
+            .unwrap_or(false);
+        if toast_live || self.night_light_fade != target_fade(self.night_light) || self.launcher_open {
+            ctx.request_repaint_after(Duration::from_millis(80));
+        }
+        if self.monitor.wants_refresh(Instant::now()) {
+            self.monitor.tick();
+            ctx.request_repaint_after(Duration::from_millis(400));
+        }
+    }
+
+    fn mode(&self) -> Mode {
+        self.theme.mode
+    }
+
+    fn desktop(&mut self, ui: &mut Ui, screen: Rect, backdrop: &egui::TextureHandle, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let painter = ui.painter().clone();
+        painter.image(
+            backdrop.id(),
+            screen,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        painter.text(
+            Pos2::new(screen.left() + 64.0, screen.bottom() - 120.0),
+            Align2::LEFT_BOTTOM,
+            "AETHEROS",
+            ty.semibold(ty.section),
+            self.theme.colors.text_tertiary(),
+        );
+        painter.text(
+            Pos2::new(screen.left() + 66.0, screen.bottom() - 92.0),
+            Align2::LEFT_BOTTOM,
+            "Quiet precision",
+            ty.regular(ty.meta),
+            self.theme.colors.text_tertiary(),
+        );
+
+        // Optional clock widget: one small glass card, no animation, no polling
+        // beyond the minute the clock already changes on.
+        if self.clock_widget {
+            let widget = Rect::from_min_size(Pos2::new(screen.left() + 24.0 + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 }, screen.top() + self.top_inset() + 18.0), Vec2::new(212.0, 88.0));
+            crate::materials::panel(&painter, &glass, widget, self.theme.radii().component("card"), "glass-clear", false);
+            let now = chrono::Local::now();
+            painter.text(Pos2::new(widget.left() + 18.0, widget.top() + 16.0), Align2::LEFT_TOP, now.format("%H:%M").to_string(), ty.regular(32.0), self.theme.colors.text_primary());
+            painter.text(
+                Pos2::new(widget.left() + 18.0, widget.bottom() - 16.0),
+                Align2::LEFT_BOTTOM,
+                now.format("%A, %-d %B").to_string(),
+                ty.regular(ty.caption),
+                self.theme.colors.text_tertiary(),
+            );
+        }
+
+        if self.show_shortcuts {
+            let shortcuts = [
+                ("design", self.design_dir(), "Tokens and renders"),
+                ("docs", self.docs_dir(), "Decisions"),
+                ("renders", self.design_dir().join("renders"), "Proofs"),
+            ];
+            for (index, (name, path, subtitle)) in shortcuts.iter().enumerate() {
+                let x = screen.right() - 248.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
+                let y = screen.top() + self.top_inset() + 28.0 + index as f32 * 84.0;
+                let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(228.0, 68.0));
+                let response = ui.interact(rect, egui::Id::new(("shortcut", name)), Sense::click());
+                let focused = self.focus.register(response.id, rect);
+                if response.hovered() {
+                    crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-clear", true);
+                }
+                if focused {
+                    widgets::focus_ring(&painter, &self.theme, rect);
+                }
+                widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 26.0, rect.top() + 26.0), Vec2::splat(20.0)), Icon::Folder, self.theme.colors.text_secondary());
+                painter.text(Pos2::new(rect.left() + 48.0, rect.top() + 12.0), Align2::LEFT_TOP, *name, ty.medium(ty.body), self.theme.colors.text_primary());
+                let items = std::fs::read_dir(path).map(|d| d.count()).unwrap_or(0);
+                painter.text(
+                    Pos2::new(rect.left() + 48.0, rect.top() + 32.0),
+                    Align2::LEFT_TOP,
+                    format!("{items} items  ·  {subtitle}"),
+                    ty.regular(ty.caption),
+                    self.theme.colors.text_tertiary(),
+                );
+                if response.clicked() {
+                    cmds.push(Cmd::OpenPath(path.clone()));
+                }
+                if response.secondary_clicked() {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
+                    }
+                }
+            }
+        }
+
+        let bg = ui.interact(
+            Rect::from_min_max(Pos2::new(0.0, self.panel_height()), Pos2::new(screen.right(), screen.bottom() - 96.0)),
+            egui::Id::new("desktop-bg"),
+            Sense::click(),
+        );
+        if bg.secondary_clicked() {
+            if let Some(pos) = bg.interact_pointer_pos() {
+                cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
+            }
+        }
+        if bg.clicked() {
+            cmds.push(Cmd::CloseMenu);
+        }
+    }
+
+    fn arrange_tiles(&mut self) {
+        let open: Vec<usize> = (0..self.windows.len()).filter(|i| self.windows[*i].open && self.windows[*i].workspace == self.workspace).collect();
+        if open.is_empty() {
+            return;
+        }
+        let screen = self.screen;
+        let top = self.top_inset() + 10.0;
+        let bottom = screen.bottom() - 74.0;
+        let count = open.len();
+        let gap = 8.0;
+        // Keep each tile wide enough for the densest screen. Below ~720 px the
+        // Settings and Monitor layouts start clipping, so use a grid instead of
+        // squeezing every window into one row.
+        let per_row = if count <= 1 {
+            1
+        } else if (screen.width() - 16.0) / count as f32 >= 720.0 {
+            count
+        } else {
+            2
+        };
+        let rows = (count + per_row - 1) / per_row;
+        let width = (screen.width() - 8.0 * 2.0 - gap * (per_row - 1) as f32) / per_row as f32;
+        let height = (bottom - top - gap * (rows - 1) as f32) / rows as f32;
+        for (slot, index) in open.iter().enumerate() {
+            let w = &mut self.windows[*index];
+            if w.maximized {
+                continue;
+            }
+            if w.restore.is_none() {
+                w.restore = Some(w.rect);
+            }
+            let col = slot % per_row;
+            let row = slot / per_row;
+            w.rect = Rect::from_min_size(
+                Pos2::new(8.0 + col as f32 * (width + gap), top + row as f32 * (height + gap)),
+                Vec2::new(width, height),
+            );
+        }
+    }
+
+    fn snap_window(&mut self, id: WindowId, zone: u8) {
+        let screen = self.screen;
+        let top = self.top_inset() + 8.0;
+        let bottom = screen.bottom() - 72.0;
+        let half = (screen.width() - 24.0) / 2.0;
+        if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+            if w.restore.is_none() {
+                w.restore = Some(w.rect);
+            }
+            w.maximized = false;
+            w.rect = match zone {
+                0 => Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(half, bottom - top)),
+                1 => Rect::from_min_size(Pos2::new(screen.right() - half - 8.0, top), Vec2::new(half, bottom - top)),
+                _ => Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(screen.width() - 16.0, bottom - top)),
+            };
+            if zone == 2 {
+                w.maximized = true;
+            }
+        }
+        self.active = Some(id);
+        self.bring_to_front(id);
+    }
+
+    fn notification_center(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let painter = ui.painter().clone();
+        let width = 344.0;
+        let rect = Rect::from_min_size(
+            Pos2::new(screen.right() - width - 12.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, self.panel_height() + 10.0),
+            Vec2::new(width, (screen.height() * 0.46).max(280.0)),
+        );
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        painter.rect_filled(rect, self.theme.radii().component("card"), self.theme.colors.surface(1).gamma_multiply(0.94));
+        crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-thick", false);
+        painter.text(Pos2::new(rect.left() + 18.0, rect.top() + 16.0), Align2::LEFT_TOP, "Notifications", ty.medium(ty.body), self.theme.colors.text_primary());
+        let clear = Rect::from_min_size(Pos2::new(rect.right() - 82.0, rect.top() + 12.0), Vec2::new(66.0, 24.0));
+        let cresp = ui.interact(clear, egui::Id::new("notif-clear"), Sense::click());
+        let cfocused = self.focus.register(cresp.id, clear);
+        if cresp.hovered() || cfocused {
+            painter.rect_filled(clear, self.theme.radii().component("control"), self.theme.colors.surface(3));
+        }
+        painter.text(clear.center(), Align2::CENTER_CENTER, "Clear all", ty.regular(ty.caption), self.theme.colors.text_secondary());
+        if widgets::activated(ui.ctx(), &cresp, cfocused) {
+            cmds.push(Cmd::ClearNotices);
+        }
+        let mut y = rect.top() + 48.0;
+        if self.notifications.is_empty() {
+            painter.text(Pos2::new(rect.left() + 18.0, y), Align2::LEFT_TOP, "Nothing new.", ty.regular(ty.body), self.theme.colors.text_tertiary());
+        }
+        for (index, notice) in self.notifications.iter().enumerate() {
+            let row = Rect::from_min_size(Pos2::new(rect.left() + 10.0, y), Vec2::new(rect.width() - 20.0, 68.0));
+            let hover = ui.interact(row, egui::Id::new(("notice", index)), Sense::click());
+            if hover.hovered() {
+                painter.rect_filled(row, self.theme.radii().component("control"), self.theme.colors.surface(3));
+            }
+            if notice.unread {
+                painter.circle_filled(Pos2::new(row.left() + 10.0, row.top() + 18.0), 3.0, self.theme.colors.accent());
+            }
+            painter.text(Pos2::new(row.left() + 20.0, row.top() + 10.0), Align2::LEFT_TOP, &notice.title, ty.medium(ty.caption), self.theme.colors.text_primary());
+            let mut body: String = notice.body.chars().take(46).collect();
+            if notice.body.chars().count() > 46 {
+                body.push_str("...");
+            }
+            painter.text(
+                Pos2::new(row.left() + 20.0, row.top() + 28.0),
+                Align2::LEFT_TOP,
+                body,
+                ty.regular(ty.caption),
+                self.theme.colors.text_secondary(),
+            );
+            painter.text(
+                Pos2::new(row.left() + 20.0, row.bottom() - 8.0),
+                Align2::LEFT_BOTTOM,
+                notice.at.format("%H:%M").to_string(),
+                ty.regular(ty.caption),
+                self.theme.colors.text_tertiary(),
+            );
+            let close = Rect::from_center_size(Pos2::new(row.right() - 12.0, row.top() + 16.0), Vec2::splat(20.0));
+            let dresp = ui.interact(close, egui::Id::new(("notice-close", index)), Sense::click());
+            if dresp.clicked() {
+                cmds.push(Cmd::DismissNotice(index));
+            }
+            widgets::icon(&painter, Rect::from_center_size(close.center(), Vec2::splat(9.0)), Icon::Close, self.theme.colors.text_tertiary());
+            y += 76.0;
+        }
+        // Quick settings at the foot of the panel: real values, fixed steps.
+        let footer = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - 96.0), Vec2::new(rect.width() - 20.0, 86.0));
+        painter.line_segment([footer.left_top(), footer.right_top()], Stroke::new(1.0, self.theme.colors.border_subtle()));
+        for (row_index, (label, value, kind)) in [
+            ("Volume", self.volume, OsdKind::Volume),
+            ("Brightness", self.brightness, OsdKind::Brightness),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = footer.top() + 16.0 + row_index as f32 * 34.0;
+            painter.text(Pos2::new(footer.left() + 8.0, y), Align2::LEFT_CENTER, label, ty.regular(ty.caption), self.theme.colors.text_secondary());
+            let track = Rect::from_min_size(Pos2::new(footer.left() + 92.0, y - 2.0), Vec2::new(footer.width() - 176.0, 4.0));
+            painter.rect_filled(track, 2.0, self.theme.colors.surface(3));
+            let fill = Rect::from_min_size(track.min, Vec2::new(track.width() * value, track.height()));
+            painter.rect_filled(fill, 2.0, self.theme.colors.accent());
+            for (slot, delta) in [(0, -0.08), (1, 0.08)] {
+                let button = Rect::from_center_size(Pos2::new(track.right() + 24.0 + slot as f32 * 24.0, y), Vec2::splat(20.0));
+                let resp = ui.interact(button, egui::Id::new(("quick", row_index, slot)), Sense::click());
+                if resp.hovered() {
+                    painter.rect_filled(button, self.theme.radii().component("control"), self.theme.colors.surface(3));
+                }
+                painter.text(button.center(), Align2::CENTER_CENTER, if delta < 0.0 { "-" } else { "+" }, ty.regular(ty.caption), self.theme.colors.text_secondary());
+                if resp.clicked() {
+                    cmds.push(match kind {
+                        OsdKind::Volume => Cmd::NudgeVolume(delta),
+                        OsdKind::Brightness => Cmd::NudgeBrightness(delta),
+                    });
+                }
+            }
+        }
+    }
+
+    fn calendar_panel(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        use chrono::{Datelike, Local, NaiveDate};
+        let painter = ui.painter().clone();
+        let rect = Rect::from_min_size(
+            Pos2::new(screen.right() - 332.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, self.panel_height() + 10.0),
+            Vec2::new(320.0, 336.0),
+        );
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        painter.rect_filled(rect, self.theme.radii().component("card"), self.theme.colors.surface(1).gamma_multiply(0.94));
+        crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-thick", false);
+        let today = Local::now().date_naive();
+        let base = NaiveDate::from_ymd_opt(today.year(), today.month(), 1).expect("first of month");
+        let first = if self.month_offset >= 0 {
+            let mut date = base;
+            for _ in 0..self.month_offset {
+                date = date.with_month(date.month() + 1).or_else(|| NaiveDate::from_ymd_opt(date.year() + 1, 1, 1)).expect("next month");
+            }
+            date
+        } else {
+            let mut date = base;
+            for _ in 0..(-self.month_offset) {
+                date = date.with_month(date.month() - 1).or_else(|| NaiveDate::from_ymd_opt(date.year() - 1, 12, 1)).expect("previous month");
+            }
+            date
+        };
+        painter.text(
+            Pos2::new(rect.left() + 18.0, rect.top() + 14.0),
+            Align2::LEFT_TOP,
+            first.format("%B %Y").to_string(),
+            ty.medium(ty.body),
+            self.theme.colors.text_primary(),
+        );
+        for (slot, delta) in [(0usize, -1), (1usize, 1)] {
+            let button = Rect::from_center_size(Pos2::new(rect.right() - 58.0 + slot as f32 * 30.0, rect.top() + 26.0), Vec2::splat(24.0));
+            let resp = ui.interact(button, egui::Id::new(("month", slot)), Sense::click());
+            if resp.hovered() {
+                painter.rect_filled(button, self.theme.radii().component("control"), self.theme.colors.surface(3));
+            }
+            let label = if delta < 0 { "<" } else { ">" };
+            painter.text(button.center(), Align2::CENTER_CENTER, label, ty.regular(ty.caption), self.theme.colors.text_secondary());
+            if widgets::activated(ui.ctx(), &resp, false) {
+                cmds.push(Cmd::MonthStep(delta));
+            }
+        }
+        let weekdays = ["M", "T", "W", "T", "F", "S", "S"];
+        let x0 = rect.left() + 20.0;
+        let y0 = rect.top() + 58.0;
+        let cell_w = (rect.width() - 40.0) / 7.0;
+        for (slot, day) in weekdays.iter().enumerate() {
+            painter.text(
+                Pos2::new(x0 + slot as f32 * cell_w + cell_w / 2.0, y0),
+                Align2::CENTER_TOP,
+                *day,
+                ty.regular(ty.caption),
+                self.theme.colors.text_tertiary(),
+            );
+        }
+        let offset = first.weekday().num_days_from_monday() as i32;
+        let days = if first.month() == 12 { 31 } else { (NaiveDate::from_ymd_opt(first.year(), first.month() + 1, 1).expect("next") - first).num_days() as u32 };
+        for day in 1..=days {
+            let slot = offset + day as i32 - 1;
+            let col = (slot % 7) as f32;
+            let row = (slot / 7) as f32;
+            let center = Pos2::new(x0 + col * cell_w + cell_w / 2.0, y0 + 26.0 + row * 30.0 + 10.0);
+            let cell = Rect::from_center_size(center, Vec2::splat(26.0));
+            let resp = ui.interact(cell, egui::Id::new(("day", day)), Sense::click());
+            let is_today = today.year() == first.year() && today.month() == first.month() && today.day() == day;
+            let selected = self.selected_day == Some(day);
+            if selected || (resp.hovered() && !is_today) {
+                painter.circle_filled(center, 12.0, self.theme.colors.surface(3));
+            }
+            if is_today {
+                painter.circle_filled(center, 12.0, self.theme.colors.accent());
+            }
+            painter.text(
+                center,
+                Align2::CENTER_CENTER,
+                day.to_string(),
+                ty.regular(ty.caption),
+                if is_today { self.theme.colors.surface(0) } else { self.theme.colors.text_secondary() },
+            );
+            if resp.clicked() {
+                cmds.push(Cmd::SelectDay(day));
+            }
+        }
+        let detail = match self.selected_day {
+            Some(day) => format!("Selected {} {}", first.format("%B"), day),
+            None => "No events today".to_string(),
+        };
+        painter.text(
+            Pos2::new(rect.left() + 18.0, rect.bottom() - 18.0),
+            Align2::LEFT_BOTTOM,
+            detail,
+            ty.regular(ty.caption),
+            self.theme.colors.text_tertiary(),
+        );
+    }
+
+    fn switcher_overlay(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let Some(selected) = self.switcher else { return };
+        let open: Vec<WindowId> = self.windows.iter().filter(|w| w.open && w.workspace == self.workspace).map(|w| w.id).collect();
+        if open.is_empty() {
+            return;
+        }
+        let painter = ui.painter().clone();
+        let tile_w = 116.0;
+        let width = open.len() as f32 * tile_w + 32.0;
+        let rect = Rect::from_center_size(screen.center(), Vec2::new(width.min(screen.width() - 80.0), 148.0));
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        painter.rect_filled(screen, 0.0, Color32::from_black_alpha(104));
+        painter.rect_filled(rect, self.theme.radii().component("card"), self.theme.colors.surface(0).gamma_multiply(0.98));
+        crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-thick", true);
+        for (index, id) in open.iter().enumerate() {
+            let tile = Rect::from_center_size(
+                Pos2::new(rect.left() + 16.0 + tile_w * (index as f32 + 0.5), rect.center().y),
+                Vec2::new(tile_w - 10.0, 104.0),
+            );
+            if index == selected {
+                painter.rect_filled(tile, self.theme.radii().component("control"), self.theme.colors.surface(3));
+                painter.rect_stroke(tile, self.theme.radii().component("control"), Stroke::new(1.0, self.theme.colors.accent()));
+            }
+            widgets::icon(&painter, Rect::from_center_size(Pos2::new(tile.center().x, tile.top() + 38.0), Vec2::splat(24.0)), match id {
+                WindowId::Files => Icon::Files,
+                WindowId::FilesTab => Icon::Files,
+                WindowId::Monitor => Icon::Monitor,
+                WindowId::Settings => Icon::Settings,
+                WindowId::Assistant => Icon::Aether,
+                WindowId::Store => Icon::Store,
+                WindowId::Recovery => Icon::Shield,
+                WindowId::Hardware => Icon::Chip,
+                WindowId::Power => Icon::Bolt,
+                WindowId::Connect => Icon::Network,
+                WindowId::Network => Icon::Network,
+                WindowId::DisplayAudio => Icon::Monitor,
+                WindowId::Dev => Icon::Code,
+                WindowId::Gaming => Icon::Gamepad,
+                WindowId::Browser => Icon::Window,
+                WindowId::Spaces => Icon::Grid,
+                WindowId::Skills => Icon::Aether,
+                WindowId::Organization => Icon::Network,
+                WindowId::Builder => Icon::Chip,
+            }, self.theme.colors.text_primary());
+            painter.text(
+                Pos2::new(tile.center().x, tile.bottom() - 16.0),
+                Align2::CENTER_BOTTOM,
+                id.title(),
+                ty.regular(ty.caption),
+                self.theme.colors.text_secondary(),
+            );
+            let resp = ui.interact(tile, egui::Id::new(("switch", index)), Sense::click());
+            if resp.clicked() {
+                self.switcher = Some(index);
+                cmds.push(Cmd::SwitcherCommit);
+            }
+        }
+    }
+
+    fn volume_overlay(&mut self, ui: &mut Ui, screen: Rect, ty: &Type) {
+        let Some((kind, at)) = self.osd else { return };
+        let elapsed = at.elapsed().as_secs_f32();
+        if elapsed > 1.1 {
+            return;
+        }
+        let alpha = if self.reduced_motion {
+            1.0
+        } else {
+            ((1.1 - elapsed) / 0.3).clamp(0.0, 1.0) * (elapsed / 0.08).clamp(0.0, 1.0)
+        };
+        let painter = ui.painter().clone();
+        let rect = Rect::from_center_size(
+            Pos2::new(screen.center().x, screen.bottom() - 118.0),
+            Vec2::new(260.0, 52.0),
+        );
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: alpha,
+        };
+        crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-regular", false);
+        let (label, value, icon) = match kind {
+            OsdKind::Volume => ("Volume", self.volume, Icon::ControlCenter),
+            OsdKind::Brightness => ("Brightness", self.brightness, Icon::Sun),
+        };
+        widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 26.0, rect.center().y), Vec2::splat(16.0)), icon, self.theme.colors.text_primary());
+        let track = Rect::from_min_size(Pos2::new(rect.left() + 48.0, rect.center().y - 2.0), Vec2::new(rect.width() - 96.0, 4.0));
+        painter.rect_filled(track, 2.0, self.theme.colors.surface(3));
+        painter.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * value, 4.0)), 2.0, self.theme.colors.accent());
+        painter.text(
+            Pos2::new(rect.right() - 16.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            format!("{}%", (value * 100.0).round() as i32),
+            ty.regular(ty.caption),
+            self.theme.colors.text_secondary(),
+        );
+        let _ = label;
+    }
+
+    fn lock_screen(&mut self, ctx: &egui::Context, screen: Rect, ty: &Type, backdrop: &egui::TextureHandle, cmds: &mut Vec<Cmd>) {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(self.theme.colors.surface(0)))
+            .show(ctx, |ui| {
+                ui.set_clip_rect(screen);
+                let painter = ui.painter().clone();
+                painter.image(backdrop.id(), screen, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                painter.rect_filled(screen, 0.0, Color32::from_black_alpha(64));
+                let now = chrono::Local::now();
+                painter.text(
+                    Pos2::new(screen.left() + 40.0, screen.top() + 28.0),
+                    Align2::LEFT_TOP,
+                    "AETHEROS",
+                    ty.semibold(ty.section),
+                    self.theme.colors.text_secondary(),
+                );
+                painter.text(
+                    Pos2::new(screen.center().x, screen.center().y - 60.0),
+                    Align2::CENTER_CENTER,
+                    now.format("%H:%M").to_string(),
+                    ty.regular(72.0),
+                    self.theme.colors.text_primary(),
+                );
+                painter.text(
+                    Pos2::new(screen.center().x, screen.center().y + 14.0),
+                    Align2::CENTER_CENTER,
+                    now.format("%A, %-d %B").to_string(),
+                    ty.regular(ty.body),
+                    self.theme.colors.text_secondary(),
+                );
+                widgets::icon(
+                    &painter,
+                    Rect::from_center_size(Pos2::new(screen.center().x, screen.center().y + 82.0), Vec2::splat(18.0)),
+                    Icon::Lock,
+                    self.theme.colors.text_tertiary(),
+                );
+                painter.text(
+                    Pos2::new(screen.center().x, screen.center().y + 118.0),
+                    Align2::CENTER_CENTER,
+                    "Press Enter to unlock",
+                    ty.regular(ty.caption),
+                    self.theme.colors.text_tertiary(),
+                );
+                if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape)) {
+                    cmds.push(Cmd::UnlockScreen);
+                }
+            });
+    }
+
+    fn panel(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let painter = ui.painter().clone();
+        let rect = Rect::from_min_size(screen.min, Vec2::new(screen.width(), self.panel_height()));
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        crate::materials::panel(&painter, &glass, rect, 0.0, "glass-regular", false);
+
+        for i in 0..4 {
+            let x = rect.left() + 82.0 + i as f32 * 28.0;
+            let r = Rect::from_center_size(Pos2::new(x, rect.center().y), Vec2::splat(22.0));
+            let response = ui.interact(r, egui::Id::new(("workspace", i)), Sense::click());
+            let focused = self.focus.register(response.id, r);
+            let active = i == self.workspace;
+            painter.circle_filled(
+                Pos2::new(x, rect.center().y),
+                if active { 3.5 } else { 2.5 },
+                if active { self.theme.colors.accent() } else { self.theme.colors.text_tertiary() },
+            );
+            if active {
+                painter.line_segment(
+                    [Pos2::new(x - 6.0, rect.bottom() - 4.0), Pos2::new(x + 6.0, rect.bottom() - 4.0)],
+                    Stroke::new(2.0, self.theme.colors.accent()),
+                );
+            }
+            if focused {
+                widgets::focus_ring(&painter, &self.theme, r);
+            }
+            if widgets::activated(ui.ctx(), &response, focused) {
+                self.workspace = i;
+                cmds.push(Cmd::Toast(format!("Workspace {}", i + 1)));
+            }
+            response.on_hover_text_at_pointer(format!("Workspace {}", i + 1));
+        }
+
+        let title = match self.active {
+            Some(WindowId::Files) => format!("Files - {}", self.files.crumb()),
+            Some(id) => id.title().to_string(),
+            None => "AetherOS".to_string(),
+        };
+        painter.text(Pos2::new(rect.center().x, rect.center().y), Align2::CENTER_CENTER, title, ty.medium(ty.meta), self.theme.colors.text_primary());
+
+        let mut right = rect.right() - 16.0;
+        let clock = chrono::Local::now().format("%a %-d %b  %H:%M").to_string();
+        let clock_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_secondary());
+        let clock_hit = Rect::from_center_size(clock_rect.center(), clock_rect.size() + Vec2::new(12.0, 12.0));
+        let clock_resp = ui.interact(clock_hit, egui::Id::new("panel-clock"), Sense::click());
+        if clock_resp.hovered() {
+            painter.rect_filled(clock_hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
+            painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_primary());
+        }
+        if clock_resp.clicked() {
+            cmds.push(Cmd::ToggleCalendar(!self.calendar_open));
+        }
+        widgets::tooltip(ui, &clock_resp, "Calendar", &self.theme, &ty, &self.materials, self.glass_options());
+        right = clock_rect.left() - 34.0;
+        let bell = Rect::from_center_size(Pos2::new(right, rect.center().y), Vec2::splat(24.0));
+        let bresp = ui.interact(bell, egui::Id::new("panel-notifications"), Sense::click());
+        let bfocused = self.focus.register(bresp.id, bell);
+        if bresp.hovered() || self.notif_open {
+            painter.rect_filled(bell, self.theme.radii().component("control"), self.theme.colors.surface(3));
+        }
+        widgets::icon(&painter, Rect::from_center_size(bell.center(), Vec2::splat(14.0)), Icon::Bell, if self.notif_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
+        if bfocused {
+            widgets::focus_ring(&painter, &self.theme, bell);
+        }
+        if self.notifications.iter().any(|n| n.unread) {
+            painter.circle_filled(Pos2::new(bell.right() - 4.0, bell.top() + 4.0), 2.6, self.theme.colors.accent());
+        }
+        if widgets::activated(ui.ctx(), &bresp, bfocused) {
+            cmds.push(Cmd::ToggleNotifications(!self.notif_open));
+        }
+        widgets::tooltip(ui, &bresp, "Notifications", &self.theme, &ty, &self.materials, self.glass_options());
+        right = bell.left() - 12.0;
+        let network = self.monitor.network_label();
+        if !network.is_empty() {
+            let net_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, network, ty.regular(ty.caption), self.theme.colors.text_tertiary());
+            right = net_rect.left() - 12.0;
+        }
+        widgets::icon(
+            &painter,
+            Rect::from_center_size(Pos2::new(right - 8.0, rect.center().y), Vec2::splat(16.0)),
+            Icon::Wifi,
+            if self.monitor.network_up() { self.theme.colors.text_secondary() } else { self.theme.colors.text_tertiary() },
+        );
+
+        let launch = Rect::from_min_size(Pos2::new(rect.left() + 12.0, rect.top() + 4.0), Vec2::splat(24.0));
+        let lresp = ui.interact(launch, egui::Id::new("panel-launcher"), Sense::click());
+        let lfocused = self.focus.register(lresp.id, launch);
+        widgets::icon(&painter, Rect::from_center_size(launch.center(), Vec2::splat(14.0)), Icon::Grid, if self.launcher_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
+        if lfocused {
+            widgets::focus_ring(&painter, &self.theme, launch);
+        }
+        if widgets::activated(ui.ctx(), &lresp, lfocused) {
+            cmds.push(Cmd::OpenLauncher(!self.launcher_open));
+        }
+        widgets::tooltip(ui, &lresp, "Applications (Super)", &self.theme, &ty, &self.materials, self.glass_options());
+
+        let control = Rect::from_min_size(Pos2::new(rect.left() + 40.0, rect.top() + 4.0), Vec2::splat(24.0));
+        let cresp = ui.interact(control, egui::Id::new("panel-control"), Sense::click());
+        let cfocused = self.focus.register(cresp.id, control);
+        widgets::icon(&painter, Rect::from_center_size(control.center(), Vec2::splat(14.0)), Icon::ControlCenter, if self.control_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
+        if cfocused {
+            widgets::focus_ring(&painter, &self.theme, control);
+        }
+        if widgets::activated(ui.ctx(), &cresp, cfocused) {
+            cmds.push(Cmd::OpenControl(!self.control_open));
+        }
+        widgets::tooltip(ui, &cresp, "Control Center", &self.theme, &ty, &self.materials, self.glass_options());
+
+        let power = Rect::from_min_size(Pos2::new(rect.right() - 34.0, rect.top() + 4.0), Vec2::splat(24.0));
+        let presp = ui.interact(power, egui::Id::new("panel-power"), Sense::click());
+        let pfocused = self.focus.register(presp.id, power);
+        widgets::icon(&painter, Rect::from_center_size(power.center(), Vec2::splat(13.0)), Icon::Lock, self.theme.colors.text_secondary());
+        if pfocused {
+            widgets::focus_ring(&painter, &self.theme, power);
+        }
+        if widgets::activated(ui.ctx(), &presp, pfocused) {
+            cmds.push(Cmd::LockScreen);
+        }
+        widgets::tooltip(ui, &presp, "Lock screen", &self.theme, &ty, &self.materials, self.glass_options());
+    }
+
+    fn windows_layer(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let glass_opts = self.glass_options();
+        let panel = self.panel_height();
+        if self.tiling {
+            self.arrange_tiles();
+        }
+        let ws_alpha = if self.reduced_motion { 1.0 } else { (1.0 - self.workspace_anim).clamp(0.0, 1.0) };
+        let dx = if self.reduced_motion { 0.0 } else { screen.width() * 0.03 * self.workspace_anim };
+        let ghost_painter = ui.painter().clone();
+        for (ghost, at) in &self.closing {
+            let fade = 1.0 - (at.elapsed().as_secs_f32() / 0.16).clamp(0.0, 1.0);
+            let shrink = 0.02 * (1.0 - fade);
+            let rect = ghost.shrink(ghost.width() * shrink * 0.5);
+            ghost_painter.rect_filled(rect, self.theme.radii().component("window"), self.theme.colors.surface(0).gamma_multiply(fade * 0.5));
+            ghost_painter.rect_stroke(rect, self.theme.radii().component("window"), Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(fade)));
+        }
+        let mut ordered: Vec<usize> = (0..self.windows.len()).filter(|i| self.windows[*i].open && self.windows[*i].workspace == self.workspace).collect();
+        ordered.sort_by_key(|i| self.windows[*i].z);
+        for index in ordered {
+            if self.windows[index].anim < 1.0 {
+                self.windows[index].anim = (self.windows[index].anim + if self.reduced_motion { 1.0 } else { 0.20 }).min(1.0);
+                ui.ctx().request_repaint();
+            }
+            let anim = self.windows[index].anim;
+            let alpha = anim * ws_alpha;
+            let id = self.windows[index].id;
+            if self.windows[index].maximized {
+                self.windows[index].rect = Rect::from_min_size(
+                    Pos2::new(8.0, self.top_inset() + 8.0),
+                    Vec2::new(screen.width() - 16.0, screen.height() - self.top_inset() - 24.0),
+                );
+            }
+            let rect = self.windows[index].rect.translate(Vec2::new(dx, 0.0));
+            let hit = ui.interact(rect, egui::Id::new(("window-hit", id)), Sense::click());
+            if hit.clicked() {
+                cmds.push(Cmd::Focus(id));
+            }
+            let mut painter = ui.painter().clone();
+            painter.multiply_opacity(alpha);
+            let radius = self.theme.radii().component("window");
+            painter.rect_filled(rect, radius, self.theme.colors.surface(0));
+            painter.rect_stroke(rect, radius, Stroke::new(1.0, self.theme.colors.border_subtle()));
+            let glass = crate::materials::GlassContext {
+                theme: &self.theme,
+                materials: &self.materials,
+                mode: self.glass_mode,
+                reduce_transparency: self.reduce_transparency,
+                high_contrast: self.high_contrast,
+                appear: 1.0,
+            };
+
+            let title_h = 40.0;
+            let window_title = match id {
+                WindowId::Files => format!("Files - {}", self.files.crumb()),
+                other => other.title().to_string(),
+            };
+            let title = Rect::from_min_size(rect.min, Vec2::new(rect.width(), title_h));
+            let style = glass.style("glass-clear");
+            crate::materials::paint(&painter, title, radius, &style);
+            let body_edge = Rect::from_min_size(Pos2::new(title.left(), title.bottom() - radius), Vec2::new(title.width(), radius));
+            painter.rect_filled(body_edge, 0.0, self.theme.colors.surface(0));
+            painter.line_segment([title.left_bottom(), title.right_bottom()], Stroke::new(1.0, self.theme.colors.border_subtle()));
+            painter.text(
+                Pos2::new(rect.left() + 16.0, title.center().y),
+                Align2::LEFT_CENTER,
+                window_title,
+                ty.medium(self.theme.typ().window_title * self.text_scale),
+                self.theme.colors.text_primary(),
+            );
+            if self.active == Some(id) {
+                painter.line_segment(
+                    [Pos2::new(rect.left() + 14.0, title.top() + 1.0), Pos2::new(rect.left() + 14.0 + 24.0, title.top() + 1.0)],
+                    Stroke::new(2.0, self.theme.colors.accent()),
+                );
+            }
+
+            // Window actions.
+            let size = 26.0;
+            let gap = 4.0;
+            let close = Rect::from_center_size(Pos2::new(title.right() - 22.0, title.center().y), Vec2::splat(size));
+            let maximize = Rect::from_center_size(Pos2::new(close.left() - gap - size / 2.0, title.center().y), Vec2::splat(size));
+            for (slot, (r, glyph, cmd, label)) in [
+                (0usize, (maximize, Icon::Window, Cmd::WindowMaximize(id), "Maximize")),
+                (1usize, (close, Icon::Close, Cmd::Close(id), "Close")),
+            ] {
+                let response = ui.interact(r, egui::Id::new(("action", id, slot)), Sense::click());
+                let focused = self.focus.register(response.id, r);
+                if response.hovered() {
+                    painter.rect_filled(r, self.theme.radii().component("control"), self.theme.colors.surface(3));
+                }
+                if focused {
+                    widgets::focus_ring(&painter, &self.theme, r);
+                }
+                widgets::icon(&painter, Rect::from_center_size(r.center(), Vec2::splat(13.0)), glyph, self.theme.colors.text_secondary());
+                if widgets::activated(ui.ctx(), &response, focused) {
+                    cmds.push(cmd);
+                }
+                response.on_hover_text_at_pointer(label);
+            }
+
+            let drag_area = Rect::from_min_max(title.min, Pos2::new(maximize.left() - 8.0, title.bottom()));
+            let drag = ui.interact(drag_area, egui::Id::new(("title-drag", id)), Sense::drag());
+            if drag.dragged() {
+                cmds.push(Cmd::WindowDrag(id, drag.drag_delta()));
+            }
+            if drag.double_clicked() {
+                cmds.push(Cmd::WindowMaximize(id));
+            }
+            if drag.drag_stopped() {
+                if let Some(pos) = ui.ctx().pointer_latest_pos() {
+                    let zone = if pos.y <= self.panel_height() + 12.0 {
+                        Some(2)
+                    } else if pos.x <= 18.0 {
+                        Some(0)
+                    } else if pos.x >= screen.right() - 18.0 {
+                        Some(1)
+                    } else {
+                        None
+                    };
+                    if let Some(zone) = zone {
+                        cmds.push(Cmd::SnapWindow(id, zone));
+                    }
+                }
+            }
+
+            let body = Rect::from_min_max(Pos2::new(rect.left(), rect.top() + title_h), rect.max);
+            let tokens_path = self.relative_tokens_path();
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |body_ui| {
+                body_ui.set_clip_rect(body);
+                body_ui.set_opacity(alpha);
+                body_ui.set_width(body.width());
+                match id {
+                    WindowId::Files => crate::screens::files::draw(&mut self.files, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::FilesTab => crate::screens::files::draw(&mut self.files, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Settings => crate::screens::settings::draw(
+                        &mut self.settings,
+                        &self.theme,
+                        ty,
+                        body_ui,
+                        body,
+                        &mut self.focus,
+                        cmds,
+                        self.theme.mode,
+                        self.text_scale,
+                        self.reduced_motion,
+                        self.pixels_per_point,
+                        &tokens_path,
+                        &self.materials,
+                        glass_opts,
+                    ),
+                    WindowId::Monitor => {
+                        let store_status = self.store.status_label();
+                        crate::screens::monitor::draw(&mut self.monitor, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &store_status)
+                    }
+                    WindowId::Assistant => crate::screens::assistant::draw(&mut self.assistant, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
+                    WindowId::Store => crate::screens::store::draw(&mut self.store, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Recovery => crate::screens::recovery::draw(&mut self.recovery, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Hardware => crate::screens::hardware::draw(&mut self.hardware, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Power => crate::screens::power::draw(&mut self.power, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Connect => crate::screens::connect::draw(&mut self.connect, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Network => crate::screens::network::draw(&mut self.network, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Browser => crate::screens::browser::draw(&mut self.browser, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Spaces => crate::screens::spaces::draw(&mut self.spaces, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
+                    WindowId::Skills => crate::screens::skills::draw(&mut self.skills_flow, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
+                    WindowId::Organization => crate::screens::organization::draw(&mut self.organization, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Builder => crate::screens::builder::draw(&mut self.builder, &self.theme, ty, body_ui, body, &mut self.focus),
+                }
+            });
+
+            let grip = Rect::from_min_size(Pos2::new(rect.right() - 18.0, rect.bottom() - 18.0), Vec2::splat(18.0));
+            let grow = ui.interact(grip, egui::Id::new(("resize", id)), Sense::drag());
+            if grow.dragged() {
+                if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+                    let d = grow.drag_delta();
+                    w.rect = Rect::from_min_size(
+                        w.rect.min,
+                        Vec2::new((w.rect.width() + d.x).max(560.0), (w.rect.height() + d.y).max(400.0)),
+                    );
+                    w.maximized = false;
+                }
+            }
+        }
+    }
+
+    /// The dock geometry is shared by the paint path and the interaction
+    /// harness, so a test asserting an edge is asserting the rectangle a person
+    /// actually sees.
+    pub fn dock_layout(&self, screen: Rect) -> (Rect, bool) {
+        let (slot, pad, gap, thickness) = match self.dock_size {
+            DockSize::Compact => (38.0, 8.0, 8.0, 50.0),
+            DockSize::Expanded => (48.0, 12.0, 10.0, 62.0),
+        };
+        let count = 4.0;
+        let vertical = matches!(self.dock_position, DockPosition::Left | DockPosition::Right);
+        let length = count * slot + (count - 1.0) * gap + pad * 2.0;
+        let panel_h = self.panel_height();
+        let margin = 14.0;
+        match self.dock_style {
+            DockStyle::Taskbar => match self.dock_position {
+                DockPosition::Bottom => (
+                    Rect::from_min_size(Pos2::new(screen.left(), screen.bottom() - thickness), Vec2::new(screen.width(), thickness)),
+                    false,
+                ),
+                DockPosition::Top => (
+                    Rect::from_min_size(Pos2::new(screen.left(), panel_h), Vec2::new(screen.width(), thickness)),
+                    false,
+                ),
+                DockPosition::Left => (
+                    Rect::from_min_max(Pos2::new(screen.left(), panel_h), Pos2::new(screen.left() + thickness, screen.bottom())),
+                    true,
+                ),
+                DockPosition::Right => (
+                    Rect::from_min_max(Pos2::new(screen.right() - thickness, panel_h), Pos2::new(screen.right(), screen.bottom())),
+                    true,
+                ),
+            },
+            DockStyle::Floating => {
+                let inner = if vertical {
+                    Vec2::new(thickness, length)
+                } else {
+                    Vec2::new(length, thickness)
+                };
+                let rect = match self.dock_position {
+                    DockPosition::Bottom => Rect::from_min_size(Pos2::new(screen.center().x - inner.x / 2.0, screen.bottom() - inner.y - margin), inner),
+                    DockPosition::Top => Rect::from_min_size(Pos2::new(screen.center().x - inner.x / 2.0, panel_h + margin), inner),
+                    DockPosition::Left => Rect::from_min_size(Pos2::new(margin, screen.center().y - inner.y / 2.0), inner),
+                    DockPosition::Right => Rect::from_min_size(Pos2::new(screen.right() - inner.x - margin, screen.center().y - inner.y / 2.0), inner),
+                };
+                (rect, vertical)
+            }
+        }
+    }
+
+    fn dock(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let ctx = ui.ctx().clone();
+        let painter = ui.painter().clone();
+        let (slot, glyph, pad, gap, _thickness) = match self.dock_size {
+            DockSize::Compact => (38.0, 17.0, 8.0, 8.0, 50.0),
+            DockSize::Expanded => (48.0, 21.0, 12.0, 10.0, 62.0),
+        };
+        // Five dock slots. FilesTab is a capture-only variant and never gets a slot.
+        let apps = [WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store];
+        let glyphs = [Icon::Files, Icon::Monitor, Icon::Settings, Icon::Aether, Icon::Store];
+        let count = apps.len() as f32;
+        let (rect, vertical) = self.dock_layout(screen);
+        let radius = if self.dock_style == DockStyle::Taskbar {
+            0.0
+        } else {
+            self.theme.radii().component("card")
+        };
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        crate::materials::panel(&painter, &glass, rect, radius, "glass-regular", false);
+        let dock_bg = ui.interact(rect, egui::Id::new("dock-bg"), Sense::click());
+        if dock_bg.secondary_clicked() {
+            if let Some(pos) = dock_bg.interact_pointer_pos() {
+                cmds.push(Cmd::ShowMenu(pos, MenuKind::Dock));
+            }
+        }
+
+        let mut hover_moving = false;
+        for (index, id) in apps.iter().enumerate() {
+            let along = if vertical {
+                rect.top() + pad + slot / 2.0 + index as f32 * (slot + gap)
+            } else if self.dock_style == DockStyle::Taskbar {
+                let span = count * slot + (count - 1.0) * gap;
+                rect.center().x - span / 2.0 + slot / 2.0 + index as f32 * (slot + gap)
+            } else {
+                rect.left() + pad + slot / 2.0 + index as f32 * (slot + gap)
+            };
+            let center = if vertical {
+                Pos2::new(rect.center().x, along)
+            } else {
+                Pos2::new(along, rect.center().y)
+            };
+            let base = Rect::from_center_size(center, Vec2::splat(slot));
+            let response = ui.interact(base, egui::Id::new(("dock", index)), Sense::click());
+            let focused = self.focus.register(response.id, base);
+            let target = if response.hovered() { 1.0 } else { 0.0 };
+            let step = if self.reduced_motion { 1.0 } else { 0.28 };
+            self.dock_hover[index] += (target - self.dock_hover[index]).clamp(-step, step);
+            if (target - self.dock_hover[index]).abs() > 0.01 {
+                hover_moving = true;
+            }
+            let lift = self.dock_hover[index];
+            let grow = 1.0 + 0.10 * lift;
+            let lift_px = 3.0 * lift
+                * match self.dock_position {
+                    DockPosition::Bottom => -1.0,
+                    DockPosition::Top => 1.0,
+                    DockPosition::Left => 1.0,
+                    DockPosition::Right => -1.0,
+                };
+            let drift = if vertical {
+                Vec2::new(lift_px, 0.0)
+            } else {
+                Vec2::new(0.0, lift_px)
+            };
+            let hit = Rect::from_center_size(center + drift, Vec2::splat(slot * grow));
+            let open = self.windows.iter().any(|w| w.id == *id && w.open);
+            if lift > 0.01 {
+                crate::materials::panel(&painter, &glass, hit, self.theme.radii().component("control"), "glass-clear", true);
+            }
+            if focused {
+                widgets::focus_ring(&painter, &self.theme, hit);
+            }
+            widgets::icon(
+                &painter,
+                Rect::from_center_size(hit.center(), Vec2::splat(glyph * grow)),
+                glyphs[index],
+                if open { self.theme.colors.text_primary() } else { self.theme.colors.text_secondary() },
+            );
+            // Pinned dot for every application; a longer accent pill when running.
+            let dot = if vertical {
+                Pos2::new(hit.right() - 3.0, hit.center().y)
+            } else {
+                Pos2::new(hit.center().x, hit.bottom() - 4.0)
+            };
+            painter.circle_filled(dot, 1.6, self.theme.colors.text_tertiary());
+            if open {
+                if vertical {
+                    painter.line_segment([Pos2::new(hit.right() - 2.0, hit.center().y - 7.0), Pos2::new(hit.right() - 2.0, hit.center().y + 7.0)], Stroke::new(2.0, self.theme.colors.accent()));
+                } else {
+                    painter.line_segment([Pos2::new(hit.center().x - 7.0, hit.bottom() - 2.0), Pos2::new(hit.center().x + 7.0, hit.bottom() - 2.0)], Stroke::new(2.0, self.theme.colors.accent()));
+                }
+            }
+            widgets::tooltip(ui, &response, id.app_name(), &self.theme, ty, &self.materials, self.glass_options());
+            if widgets::activated(&ctx, &response, focused) {
+                cmds.push(Cmd::Toggle(*id));
+            }
+            if response.secondary_clicked() {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    cmds.push(Cmd::ShowMenu(pos, MenuKind::Dock));
+                }
+            }
+        }
+        if hover_moving {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+    }
+
+    /// Material settings, copied so screens can paint glass without borrowing
+    /// the whole shell.
+    pub fn glass_options(&self) -> crate::materials::GlassOptions {
+        crate::materials::GlassOptions {
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+        }
+    }
+
+    fn backdrop(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
+        // Both appearances of the selected wallpaper are cached. A theme or
+        // wallpaper switch swaps a texture instead of regenerating one during
+        // an interaction. Variant*2 + mode indexes the six slots.
+        let variant = self.wallpaper.index() as u8;
+        let dark = variant as usize * 2;
+        let light = dark + 1;
+        if self.backdrops[dark].is_none() || self.backdrops[light].is_none() {
+            self.backdrops[dark] = Some(crate::materials::backdrop_variant(ctx, &self.theme.with_mode(Mode::Dark), variant));
+            self.backdrops[light] = Some(crate::materials::backdrop_variant(ctx, &self.theme.with_mode(Mode::Light), variant));
+        }
+        let index = dark + if self.theme.mode == Mode::Light { 1 } else { 0 };
+        self.backdrops[index].as_ref().expect("backdrop built").clone()
+    }
+
+    fn night_light(&mut self, ui: &Ui, screen: Rect) {
+        let target = target_fade(self.night_light);
+        let step = if self.reduced_motion { 1.0 } else { 0.08 };
+        self.night_light_fade += (target - self.night_light_fade).clamp(-step, step);
+        if self.night_light_fade <= 0.001 {
+            return;
+        }
+        ui.painter().rect_filled(
+            screen,
+            0.0,
+            self.theme.colors.warning().gamma_multiply(0.10 * self.night_light_fade),
+        );
+    }
+
+    /// Show the token path the way a person would type it, not the host path.
+    pub fn relative_tokens_path(&self) -> String {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        self.theme
+            .path
+            .strip_prefix(&cwd)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| "design/theme.toml".to_string())
+    }
+
+    pub fn design_dir(&self) -> PathBuf {
+        self.theme.path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("design"))
+    }
+
+    pub fn docs_dir(&self) -> PathBuf {
+        self.design_dir().parent().map(|p| p.join("docs")).unwrap_or_else(|| PathBuf::from("docs"))
+    }
+}
+
+fn target_fade(on: bool) -> f32 {
+    if on { 1.0 } else { 0.0 }
+}
+
+fn apply_style(ctx: &egui::Context, theme: &Theme, ty: &Type, reduced: bool) {
+    let mut style = (*ctx.style()).clone();
+    style.animation_time = if reduced { 0.0 } else { theme.motion().base_ms / 1000.0 };
+    style.interaction.tooltip_delay = theme.interaction().tooltip_delay_ms / 1000.0;
+    style.interaction.tooltip_grace_time = 0.0;
+    style.interaction.show_tooltips_only_when_still = false;
+    style.spacing.item_spacing = Vec2::new(theme.space().scale[1], theme.space().scale[2]);
+    style.spacing.button_padding = Vec2::new(theme.space().scale[2], theme.space().scale[1]);
+    style.spacing.scroll.bar_width = theme.interaction().scrollbar_width;
+    style.spacing.scroll.bar_inner_margin = 3.0;
+    style.spacing.scroll.floating = false;
+    style.spacing.scroll.bar_outer_margin = 2.0;
+    style.spacing.interact_size.y = theme.space().scale[6];
+    style.text_styles = [
+        (egui::TextStyle::Body, ty.regular(ty.body)),
+        (egui::TextStyle::Button, ty.medium(ty.meta)),
+        (egui::TextStyle::Small, ty.regular(ty.caption)),
+        (egui::TextStyle::Heading, ty.semibold(ty.heading)),
+        (egui::TextStyle::Monospace, ty.mono(ty.meta)),
+    ]
+    .into();
+    style.visuals.override_text_color = Some(theme.colors.text_primary());
+    style.visuals.selection.bg_fill = theme.colors.selection();
+    style.visuals.selection.stroke = Stroke::new(1.0, theme.colors.focus_ring());
+    style.visuals.extreme_bg_color = theme.colors.surface(1);
+    style.visuals.faint_bg_color = theme.colors.surface(1);
+    style.visuals.panel_fill = theme.colors.surface(0);
+    style.visuals.window_fill = theme.colors.surface(4);
+    style.visuals.window_stroke = Stroke::new(1.0, theme.colors.border_strong());
+    style.visuals.window_rounding = theme.radii().component("menu").into();
+    style.visuals.window_shadow = egui::epaint::Shadow::NONE;
+    style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
+    style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, theme.colors.border_subtle());
+    style.visuals.widgets.inactive.bg_fill = theme.colors.surface(1);
+    style.visuals.widgets.inactive.weak_bg_fill = theme.colors.surface(1);
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, theme.colors.border_subtle());
+    style.visuals.widgets.hovered.bg_fill = theme.colors.surface(2);
+    style.visuals.widgets.hovered.weak_bg_fill = theme.colors.surface(2);
+    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, theme.colors.border_strong());
+    style.visuals.widgets.active.bg_fill = theme.colors.surface(3);
+    style.visuals.widgets.active.weak_bg_fill = theme.colors.surface(3);
+    style.visuals.widgets.active.bg_stroke = Stroke::new(1.0, theme.colors.border_strong());
+    ctx.set_style(style);
+}
+
+pub fn audit(theme: &Theme) {
+    println!("theme {} v{} ({} mode)", theme.doc.name, theme.doc.version, theme.mode.key());
+    println!("tokens: {}", theme.path.display());
+    for level in 0..=4u8 {
+        println!("text-primary on surface-{level}: {:.2}:1", tokens::contrast(theme.colors.text_primary(), theme.colors.surface(level)));
+    }
+    println!("text-secondary on surface-0: {:.2}:1", tokens::contrast(theme.colors.text_secondary(), theme.colors.surface(0)));
+    for level in 0..=4u8 {
+        println!("focus-ring on surface-{level}: {:.2}:1", tokens::contrast(theme.colors.focus_ring(), theme.colors.surface(level)));
+    }
+    println!("border-strong on surface-2: {:.2}:1", tokens::contrast(theme.colors.border_strong(), theme.colors.surface(2)));
+    println!("on-accent on accent: {:.2}:1", tokens::contrast(theme.colors.on_accent(), theme.colors.accent()));
+    println!(
+        "radii: window {} card {} control {}",
+        theme.radii().component("window"),
+        theme.radii().component("card"),
+        theme.radii().component("control")
+    );
+    println!(
+        "type: body {} window-title {} heading {} section {} display {}",
+        theme.typ().body, theme.typ().window_title, theme.typ().heading, theme.typ().section, theme.typ().display
+    );
+}
+
+fn system_reduced_motion() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::c_void;
+        #[link(name = "user32")]
+        extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, data: *mut c_void, win_ini: u32) -> i32;
+        }
+        let mut enabled: i32 = 1;
+        let ok = unsafe { SystemParametersInfoW(0x1042, 0, &mut enabled as *mut i32 as *mut c_void, 0) };
+        if ok != 0 {
+            return enabled == 0;
+        }
+    }
+    false
+}
+
+pub struct Shell {
+    pub core: ShellCore,
+    start: Instant,
+    capture_done: bool,
+}
+
+impl Shell {
+    pub fn new(cc: &eframe::CreationContext<'_>, args: Args, theme: Theme) -> Self {
+        fonts::install(&cc.egui_ctx, &theme.doc.fonts);
+        let core = ShellCore::new(args, theme);
+        Self { core, start: Instant::now(), capture_done: false }
+    }
+}
+
+impl eframe::App for Shell {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.core.draw(ctx);
+        if let Some(path) = self.core.args.capture.clone() {
+            if self.core.frames >= 4 && !self.capture_done {
+                self.capture_done = true;
+                if let Some(gl) = frame.gl() {
+                    let size = self.core.args.size;
+                    let ppp = self.core.args.pixels_per_point;
+                    match capture::render_offscreen(gl, &mut self.core, size, ppp, &path, &capture::RenderOpts::default()) {
+                        Ok(()) => println!("capture: {}", path.display()),
+                        Err(error) => eprintln!("capture failed: {error}"),
+                    }
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+        if let Some(ms) = self.core.args.exit_after_ms {
+            if self.start.elapsed() > Duration::from_millis(ms) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+}

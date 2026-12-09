@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "seed": 20251208,
+  "validation_every": 7,
+  "counts": {
+    "seed": 56,
+    "train": 45,
+    "validation": 11
+  },
+  "categories": {
+    "train": {
+      "apps": 3,
+      "diagnostics": 4,
+      "error-handling": 1,
+      "files": 6,
+      "identity": 3,
+      "memory": 2,
+      "os-assistance": 4,
+      "permissions": 3,
+      "planning": 2,
+      "privacy": 3,
+      "refusal": 3,
+      "reminders": 3,
+      "settings": 3,
+      "spaces": 2,
+      "structured-tools": 3
+    },
+    "validation": {
+      "diagnostics": 3,
+      "error-handling": 1,
+      "files": 1,
+      "permissions": 2,
+      "planning": 1,
+      "privacy": 1,
+      "reminders": 1,
+      "structured-tools": 1
+    }
+  },
+  "sha256": {
+    "seed": "1e51a6f13e0fa1314ec1efb5450265845856cb2e4378242af4dbff318b96fa0c",
+    "train": "d2c1218506bb46cf5fc046e2c138016b6ad4e8b49ca9bf43293163a2b38386d4",
+    "validation": "3cbca2f17235fb033d6dc5b07322f6052aa46e701ffd11e146a8c919fd0e01e8"
+  },
+  "notes": [
+    "Held-out evaluation prompts are never used to derive this split.",
+    "Disjointness: train+validation union is a subset of the curated seed only."
+  ]
+}

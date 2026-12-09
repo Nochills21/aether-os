@@ -1,0 +1,104 @@
+#!/bin/sh
+# Runs inside the live-build chroot as root (0100 = early, before defaults).
+# Sets identity, session entry points and the licence inventory.
+set -eu
+
+echo "I: AetherOS branding"
+
+# --- identity -------------------------------------------------------------
+cat > /etc/os-release <<'EOF'
+PRETTY_NAME="AetherOS 1.0"
+NAME="AetherOS"
+VERSION_ID="1.0"
+VERSION="1.0 (Core)"
+VERSION_CODENAME=trixie
+ID=aetheros
+ID_LIKE=debian
+HOME_URL="https://aetheros.invalid/"
+SUPPORT_URL="https://aetheros.invalid/support"
+BUG_REPORT_URL="https://aetheros.invalid/issues"
+EOF
+ln -sf /etc/os-release /usr/lib/os-release
+
+cat > /etc/lsb-release <<'EOF'
+DISTRIB_ID=AetherOS
+DISTRIB_RELEASE=1.0
+DISTRIB_CODENAME=trixie
+DISTRIB_DESCRIPTION="AetherOS 1.0"
+EOF
+
+# --- greetd + COSMIC session ---------------------------------------------
+install -d -m 0755 /etc/greetd /usr/share/wayland-sessions
+
+cat > /usr/share/wayland-sessions/cosmic.desktop <<'EOF'
+[Desktop Entry]
+Name=COSMIC
+Comment=AetherOS desktop
+Exec=cosmic-session
+Type=Application
+DesktopNames=COSMIC
+EOF
+
+# cosmic-greeter ships with the COSMIC build. If the staged build did not
+# include it, fall back to greetd's own text greeter rather than leaving the
+# system unable to log in at all.
+if [ -x /usr/bin/cosmic-greeter ] || [ -x /usr/bin/cosmic-greeter ]; then
+    GREETER_CMD="cosmic-greeter"
+else
+    echo "W: cosmic-greeter missing; falling back to agreety"
+    GREETER_CMD="agreety --cmd cosmic-session"
+fi
+
+cat > /etc/greetd/config.toml <<EOF
+[terminal]
+vt = 1
+
+[default_session]
+command = "$GREETER_CMD"
+user = "greeter"
+EOF
+
+# greetd needs a greeter user that owns no data.
+if ! id greeter >/dev/null 2>&1; then
+    useradd --system --home /var/lib/greetd --shell /usr/sbin/nologin greeter
+fi
+install -d -m 0700 -o greeter -g greeter /var/lib/greetd
+
+# Portals: route the file chooser to the GTK backend. The COSMIC backend
+# implements Access/FileChooser/ScreenCast/Screenshot/Settings but not
+# Clipboard or RemoteDesktop (ADR-0008); the GTK backend is the documented
+# workaround for its file chooser crashes.
+install -d -m 0755 /etc/xdg-desktop-portal
+cat > /etc/xdg-desktop-portal/cosmic-portals.conf <<'EOF'
+[preferred]
+default = cosmic; gtk;
+org.freedesktop.impl.portal.FileChooser = gtk
+org.freedesktop.impl.portal.ScreenCast = cosmic
+org.freedesktop.impl.portal.Screenshot = cosmic
+org.freedesktop.impl.portal.Settings = cosmic
+EOF
+
+# --- licences ------------------------------------------------------------
+# Every shipped component's licence goes into one inventory so the ISO can
+# answer "what is in here and under what terms" without a scavenger hunt.
+install -d -m 0755 /usr/share/doc/aetheros
+cat > /usr/share/doc/aetheros/COMPONENTS.md <<'EOF'
+# AetherOS 1.0 component licences
+
+| Component | Licence |
+|---|---|
+| Debian 13 base | mixed, see /usr/share/doc/*/copyright |
+| Linux kernel 6.12 | GPL-2.0-only |
+| COSMIC (cosmic-epoch 1.12.0) | GPL-3.0-or-later |
+| iced / libcosmic | MIT |
+| PipeWire | MIT |
+| NetworkManager | GPL-2.0-or-later |
+| Inter | OFL-1.1 |
+| JetBrains Mono | OFL-1.1 |
+| llama.cpp | MIT |
+| Qwen2.5-1.5B-Instruct | Apache-2.0 |
+| Flatpak | LGPL-2.1-or-later |
+| AppArmor | GPL-2.0-only |
+EOF
+
+echo "I: branding done"

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "configurations": [
+    {
+      "name": "A-qwen3-base",
+      "path": "../models/qwen3-0.6b-q8_0.gguf",
+      "description": "Unmodified Qwen3-0.6B, Q8_0"
+    },
+    {
+      "name": "B-aether-core",
+      "path": "artifacts/aether-core-0.6b-q4_k_m.gguf",
+      "description": "Aether Core 0.6B, merged adapter, Q4_K_M"
+    },
+    {
+      "name": "C-qwen2.5-1.5b",
+      "path": "../.runtime/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "description": "Existing production baseline, Qwen2.5-1.5B Q4_K_M"
+    }
+  ]
+}

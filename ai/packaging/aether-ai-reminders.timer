@@ -1,0 +1,14 @@
+[Unit]
+Description=Check Aether AI reminders every minute
+
+[Timer]
+# A reminder must fire whether or not the panel is open, and must still be
+# there after a reboot. A one-minute timer is the coarsest granularity the UI
+# promises; it is also cheap (one query on an idle machine).
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=10s
+Unit=aether-ai-reminders.service
+
+[Install]
+WantedBy=timers.target

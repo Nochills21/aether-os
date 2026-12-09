@@ -1,0 +1,46 @@
+# AetherOS desktop layer.
+#
+# COSMIC is NOT listed here: it is not packaged in Debian trixie or sid
+# (verified against the archive, see ADR-0005). scripts/build-iso.sh builds it
+# from the pinned tag and copies the result into
+# build/live/config/includes.chroot/usr/, which live-build then installs.
+#
+# Anything added here must exist in Debian trixie. A missing package fails
+# `lb build` loudly, which is the behaviour we want.
+
+# --- desktop-adjacent utilities COSMIC relies on -------------------------
+# xdg-desktop-portal-cosmic comes from the COSMIC source stage, not from the
+# archive (not packaged in trixie; scripts/check-packages.sh verifies).
+libgl1-mesa-dri
+mesa-vulkan-drivers
+libegl1
+libgles2
+libwayland-client0
+libxkbcommon0
+xwayland
+x11-xserver-utils
+at-spi2-core
+libinput10
+upower
+power-profiles-daemon
+accountsservice
+gnome-keyring
+libsecret-1-0
+
+# --- theming bridge for GTK/Qt apps inside the session -------------------
+qt6-wayland
+qt6ct
+gtk2-engines-pixbuf
+
+# --- accessibility -------------------------------------------------------
+orca
+speech-dispatcher
+
+# --- media playback (optional, small) ------------------------------------
+mpv
+imv
+
+# --- image and document previews -----------------------------------------
+poppler-utils
+libreoffice-draw-nogui
+tumbler
