@@ -1294,6 +1294,7 @@ impl ShellCore {
         self.text_scale = self.a11y.settings.text_scale;
         self.high_contrast = self.a11y.settings.high_contrast;
         self.reduced_motion = self.a11y.settings.reduced_motion;
+        self.focus.always_visible = self.a11y.settings.always_show_focus;
         if !text("themes.txt").trim().is_empty() {
             let applied = self.theme_studio.apply(&mut self.theme);
             self.text_scale = self.a11y.settings.text_scale * applied.text_scale;

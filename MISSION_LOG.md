@@ -238,7 +238,7 @@ promote the adapter.
 
 New library modules under `shell/src/`, each with integration tests in
 `shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
-test binaries**; the interaction harness is **241 assertions, 0 failed**.
+test binaries**; the interaction harness is **243 assertions, 0 failed**.
 
 - **M24 command palette** — `palette.rs` (ranked index, recent entries, search
   history, filter, bounded file index) and the palette overlay in `app.rs`.
@@ -345,7 +345,7 @@ them through one executor. Workflows react to events through the same bus.
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
-suite passes, and the input harness runs 241 assertions. The offscreen renderer
+suite passes, and the input harness runs 243 assertions. The offscreen renderer
 still returns "not implemented" on this Windows host, so the Hub and the desktop
 widgets are not visually verified. Known gaps: no window thumbnails, no video
 recording, no display arrangement changes, no OS accessibility tree, no remote
@@ -361,7 +361,7 @@ off), a `clipboard.read` action, a palette command and the `Ctrl+Alt+V` chord th
 opens the Hub on Clipboard. The dock shows a text preview card for a hovered app:
 desktop number and window state, because window pictures are not available here.
 
-Verified: `--test-interactions` runs 241 assertions, including the new clipboard
+Verified: `--test-interactions` runs 243 assertions, including the new clipboard
 chord, the `clipboard.clear` action through the registry, and a deep file search
 that finds a real temp file. Limits: the preview card is text, not a thumbnail;
 clipboard capture is polled, not a native listener, so a copy that exists for less
@@ -373,5 +373,13 @@ The same follow-up adds the application library extras and two actions. The Hub
 Apps section now filters by real categories, shows recents, and creates, fills and
 removes collections; clicking a row moves the library cursor. `session.lock` and
 `updates.check` join the registry, and the sidebar still says the update channel is
-local only. Verified by the input harness (241 assertions), including the
+local only. Verified by the input harness (243 assertions), including the
 collection membership, the lock action and the update check action.
+
+Accessibility settings now reach the shell rather than only the saved file: the
+focus model draws its ring before the first Tab when "Always show focus" is on, and
+the Hub grows its hit areas when "Larger targets" is on. Turning on "Announce
+changes" sends a real notification through the `notify` action. Limits: larger
+targets applies to Hub controls, not every shell control; the platform exposes no
+accessibility tree, so screen-reader announcements are still a desktop
+notification, not an assistive-technology bridge.

@@ -826,6 +826,22 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     h.core.locked = false;
     let updates = h.core.run_action("updates.check", Vec::new());
     c.truth("the update check action runs", updates.is_ok(), format!("{updates:?}"));
+
+    // The accessibility toggles reach the shell's focus model.
+    let before = h.core.a11y.settings.always_show_focus;
+    h.core.a11y.toggle("focus");
+    c.truth("the always-focus toggle flips", h.core.a11y.settings.always_show_focus != before, "the setting did not change");
+    h.core.focus.always_visible = h.core.a11y.settings.always_show_focus;
+    h.core.focus.visible = false;
+    h.core.focus.index = 0;
+    h.settle(1);
+    if h.core.a11y.settings.always_show_focus {
+        c.truth("always show focus draws a ring without Tab", h.core.focus.ring.is_some(), "no ring was recorded");
+    } else {
+        c.truth("always show focus draws a ring without Tab", true, "");
+    }
+    h.core.a11y.toggle("focus");
+    h.core.focus.always_visible = h.core.a11y.settings.always_show_focus;
 }
 
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {

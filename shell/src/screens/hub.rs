@@ -118,11 +118,14 @@ struct Ui2<'a> {
     theme: Theme,
     ty: Type,
     focus: &'a mut Focus,
+    /// Accessibility setting: grow hit areas without moving the paint.
+    targets: bool,
 }
 
 impl<'a> Ui2<'a> {
     fn button(&mut self, rect: Rect, id: &str, label: &str, accent: bool, enabled: bool) -> bool {
-        let resp = self.ui.interact(rect, egui::Id::new(("hub", id)), Sense::click());
+        let hit = if self.targets { rect.expand(3.0) } else { rect };
+        let resp = self.ui.interact(hit, egui::Id::new(("hub", id)), Sense::click());
         let focused = self.focus.register(resp.id, rect);
         let hot = (resp.hovered() || focused) && enabled;
         if hot {
@@ -142,7 +145,8 @@ impl<'a> Ui2<'a> {
     }
 
     fn chip(&mut self, rect: Rect, id: &str, label: &str, selected: bool) -> bool {
-        let resp = self.ui.interact(rect, egui::Id::new(("hub", id)), Sense::click());
+        let hit = if self.targets { rect.expand(3.0) } else { rect };
+        let resp = self.ui.interact(hit, egui::Id::new(("hub", id)), Sense::click());
         let focused = self.focus.register(resp.id, rect);
         if selected || resp.hovered() || focused {
             self.painter.rect_filled(rect, self.theme.radii().component("control"), if selected { self.theme.colors.accent_muted() } else { self.theme.colors.surface(2) });
@@ -179,7 +183,9 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
     let mut hub = std::mem::take(&mut core.hub);
     let sdk_path = core.config_path("sdk.md");
     let report_path = core.config_path("developer-report.md");
-    let mut u = Ui2 { ui, painter, theme: theme.clone(), ty: Type::new(&theme.doc.typ), focus: &mut core.focus };
+    let targets = core.a11y.settings.larger_targets;
+    let mut want_always_focus = core.focus.always_visible;
+    let mut u = Ui2 { ui, painter, theme: theme.clone(), ty: Type::new(&theme.doc.typ), focus: &mut core.focus, targets };
     let mut changed = false;
     let mut note = String::new();
 
@@ -1026,7 +1032,11 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                         core.a11y.toggle(key);
                     }
                     core.high_contrast = core.a11y.settings.high_contrast;
-                    core.reduced_motion = core.a11y.settings.reduced_motion || core.a11y.settings.reduced_motion;
+                    core.reduced_motion = core.a11y.settings.reduced_motion;
+                    want_always_focus = core.a11y.settings.always_show_focus;
+                    if core.a11y.settings.announce_changes {
+                        cmds.push(Cmd::IntelExec("notify".into(), vec![("title".into(), "Accessibility changed".into()), ("body".into(), format!("{label}: {value}"))]));
+                    }
                     changed = true;
                 }
                 cy += 30.0;
@@ -1198,6 +1208,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
     }
 
     hub.region_note = note;
+    core.focus.always_visible = want_always_focus;
     core.hub = hub;
     changed
 }

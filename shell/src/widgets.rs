@@ -263,6 +263,8 @@ pub struct Focus {
     /// The ring appears after the first Tab, not on a fresh screen: a ring
     /// around a control nobody focused is noise, not a state.
     pub visible: bool,
+    /// Accessibility setting: draw the ring even before the first Tab.
+    pub always_visible: bool,
 }
 
 impl Focus {
@@ -289,7 +291,7 @@ impl Focus {
         if self.order.len() < 120 {
             self.order.push(id);
         }
-        let focused = self.visible && !self.order.is_empty() && self.order.get(self.index) == Some(&id);
+        let focused = (self.visible || self.always_visible) && !self.order.is_empty() && self.order.get(self.index) == Some(&id);
         if focused {
             self.ring = Some(rect);
             if std::env::var("AETHER_FOCUS_LOG").is_ok() {
