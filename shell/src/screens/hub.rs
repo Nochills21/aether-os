@@ -1,0 +1,1056 @@
+//! Aether Hub (missions 35–56 surfaces).
+//!
+//! One window, ten sections, every control wired to a real engine or a
+//! registered action. The Hub draws in Aether's own language: a quiet rail, one
+//! accent, hairline borders and IBM Plex, no dashboards or copied layouts.
+
+use eframe::egui::{self, Align2, Pos2, Rect, Sense, Ui, Vec2};
+
+use crate::app::{Cmd, ShellCore};
+use crate::fonts::Type;
+use crate::tokens::Theme;
+use crate::widgets::{self, Focus};
+
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    Home,
+    Files,
+    Clipboard,
+    Apps,
+    Focus,
+    Automate,
+    System,
+    Look,
+    Access,
+    Studio,
+    Developer,
+}
+
+impl Section {
+    pub const ALL: [Section; 11] = [
+        Section::Home,
+        Section::Files,
+        Section::Clipboard,
+        Section::Apps,
+        Section::Focus,
+        Section::Automate,
+        Section::System,
+        Section::Look,
+        Section::Access,
+        Section::Studio,
+        Section::Developer,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Section::Home => "Home",
+            Section::Files => "Files",
+            Section::Clipboard => "Clipboard",
+            Section::Apps => "Apps",
+            Section::Focus => "Focus",
+            Section::Automate => "Automate",
+            Section::System => "System",
+            Section::Look => "Look",
+            Section::Access => "Access",
+            Section::Studio => "Studio",
+            Section::Developer => "Developer",
+        }
+    }
+    pub fn detail(self) -> &'static str {
+        match self {
+            Section::Home => "What is on, what changed, what needs you.",
+            Section::Files => "Tabs, two panes, previews and real file operations.",
+            Section::Clipboard => "Recent copies, pins and privacy.",
+            Section::Apps => "Every application this machine offers.",
+            Section::Focus => "Profiles that change the whole desk at once.",
+            Section::Automate => "Workflows that run registered actions.",
+            Section::System => "Health, displays and sound from the platform.",
+            Section::Look => "Themes, widgets and visual profiles.",
+            Section::Access => "Type, contrast, motion and permissions.",
+            Section::Studio => "Captures, backups and updates.",
+            Section::Developer => "Actions, events, extensions and the SDK.",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct HubState {
+    pub section: Section,
+    pub query: String,
+    pub new_name: String,
+    pub accent: String,
+    pub region_note: String,
+    pub picked_workflow: u64,
+    pub picked_shot: u64,
+    pub file_query: String,
+    pub folder_name: String,
+    pub rename_to: String,
+    pub rename_target: Option<std::path::PathBuf>,
+    pub found: Vec<(String, String)>,
+}
+
+impl Default for HubState {
+    fn default() -> Self {
+        Self {
+            section: Section::Home,
+            query: String::new(),
+            new_name: String::new(),
+            accent: "#b87333".into(),
+            region_note: "400×300 from the top-left corner".into(),
+            picked_workflow: 0,
+            picked_shot: 0,
+            file_query: String::new(),
+            folder_name: String::new(),
+            rename_to: String::new(),
+            rename_target: None,
+            found: Vec::new(),
+        }
+    }
+}
+
+struct Ui2<'a> {
+    ui: &'a mut Ui,
+    painter: egui::Painter,
+    theme: Theme,
+    ty: Type,
+    focus: &'a mut Focus,
+}
+
+impl<'a> Ui2<'a> {
+    fn button(&mut self, rect: Rect, id: &str, label: &str, accent: bool, enabled: bool) -> bool {
+        let resp = self.ui.interact(rect, egui::Id::new(("hub", id)), Sense::click());
+        let focused = self.focus.register(resp.id, rect);
+        let hot = (resp.hovered() || focused) && enabled;
+        if hot {
+            self.painter.rect_filled(rect, self.theme.radii().component("control"), self.theme.colors.surface(3));
+        } else if accent {
+            self.painter.rect_filled(rect, self.theme.radii().component("control"), self.theme.colors.accent_muted());
+        }
+        let color = if !enabled {
+            self.theme.colors.text_disabled()
+        } else if accent {
+            self.theme.colors.accent()
+        } else {
+            self.theme.colors.text_secondary()
+        };
+        self.painter.text(rect.center(), Align2::CENTER_CENTER, label, self.ty.regular(self.ty.caption), color);
+        enabled && widgets::activated(self.ui.ctx(), &resp, focused)
+    }
+
+    fn chip(&mut self, rect: Rect, id: &str, label: &str, selected: bool) -> bool {
+        let resp = self.ui.interact(rect, egui::Id::new(("hub", id)), Sense::click());
+        let focused = self.focus.register(resp.id, rect);
+        if selected || resp.hovered() || focused {
+            self.painter.rect_filled(rect, self.theme.radii().component("control"), if selected { self.theme.colors.accent_muted() } else { self.theme.colors.surface(2) });
+        }
+        self.painter.text(rect.center(), Align2::CENTER_CENTER, label, self.ty.regular(self.ty.caption), if selected { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
+        widgets::activated(self.ui.ctx(), &resp, focused)
+    }
+
+    fn text(&mut self, pos: Pos2, text: &str, size: f32, strong: bool) {
+        let font = if strong { self.ty.medium(size) } else { self.ty.regular(size) };
+        let color = if strong { self.theme.colors.text_primary() } else { self.theme.colors.text_secondary() };
+        self.painter.text(pos, Align2::LEFT_TOP, text, font, color);
+    }
+
+    fn faint(&mut self, pos: Pos2, text: &str) {
+        self.painter.text(pos, Align2::LEFT_TOP, text, self.ty.regular(self.ty.caption), self.theme.colors.text_tertiary());
+    }
+
+    fn field(&mut self, rect: Rect, id: &str, hint: &str, value: &mut String) {
+        self.painter.rect_filled(rect, self.theme.radii().component("control"), self.theme.colors.surface(0));
+        self.painter.rect_stroke(rect, self.theme.radii().component("control"), egui::Stroke::new(1.0, self.theme.colors.border_subtle()));
+        let inner = rect.shrink2(Vec2::new(8.0, 4.0));
+        widgets::put(self.ui, inner, |ui| {
+            ui.add(egui::TextEdit::singleline(value).id(egui::Id::new(id)).frame(false).hint_text(hint).desired_width(inner.width()));
+        });
+    }
+}
+
+/// Draw the whole window content. Returns true when a preference changed and the
+/// caller should write the engine files.
+pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) -> bool {
+    let theme = core.theme.clone();
+    let painter = ui.painter().clone();
+    let mut hub = std::mem::take(&mut core.hub);
+    let sdk_path = core.config_path("sdk.md");
+    let report_path = core.config_path("developer-report.md");
+    let mut u = Ui2 { ui, painter, theme: theme.clone(), ty: Type::new(&theme.doc.typ), focus: &mut core.focus };
+    let mut changed = false;
+    let mut note = String::new();
+
+    let rail = Rect::from_min_size(body.min, Vec2::new(186.0, body.height()));
+    u.painter.rect_filled(rail, 0.0, theme.colors.surface(0));
+    u.painter.line_segment([rail.right_top(), rail.right_bottom()], egui::Stroke::new(1.0, theme.colors.border_subtle()));
+    u.painter.text(Pos2::new(rail.left() + 18.0, rail.top() + 22.0), Align2::LEFT_TOP, "Aether Hub", u.ty.semibold(u.ty.heading * 0.78), theme.colors.text_primary());
+    let mut y = rail.top() + 56.0;
+    for section in Section::ALL {
+        let row = Rect::from_min_size(Pos2::new(rail.left() + 10.0, y), Vec2::new(rail.width() - 20.0, 32.0));
+        if u.chip(row, section.label(), section.label(), hub.section == section) {
+            hub.section = section;
+            hub.query.clear();
+        }
+        y += 34.0;
+    }
+    u.painter.text(Pos2::new(rail.left() + 18.0, rail.bottom() - 26.0), Align2::LEFT_TOP, core.privacy.status(&core.intel), u.ty.regular(u.ty.meta), theme.colors.text_tertiary());
+    let _ = core.privacy.status(&core.intel);
+
+    let area = Rect::from_min_max(Pos2::new(rail.right() + 24.0, body.top() + 20.0), Pos2::new(body.right() - 24.0, body.bottom() - 16.0));
+    u.painter.text(area.left_top(), Align2::LEFT_TOP, hub.section.label(), u.ty.semibold(u.ty.heading * 0.9), theme.colors.text_primary());
+    u.painter.text(Pos2::new(area.left(), area.top() + 32.0), Align2::LEFT_TOP, hub.section.detail(), u.ty.regular(u.ty.caption), theme.colors.text_tertiary());
+    let top = area.top() + 58.0;
+    let mut cy = top;
+
+    match hub.section {
+        Section::Home => {
+            let rows: [(String, String); 4] = [
+                ("Focus".into(), core.focus_profiles.active().map(|profile| profile.name.clone()).unwrap_or_else(|| "No profile".into())),
+                ("Extensions".into(), core.extensions.status()),
+                ("Health".into(), core.health.status()),
+                ("Actions".into(), format!("{} registered · {} calls", core.intel.actions().len(), core.intel.calls())),
+            ];
+            for (label, value) in rows {
+                u.text(Pos2::new(area.left(), cy), &label, u.ty.body, true);
+                u.faint(Pos2::new(area.left() + 120.0, cy + 1.0), &value);
+                cy += 30.0;
+            }
+            cy += 8.0;
+            let buttons = [("Files", "open-files"), ("Store", "open-store"), ("Terminal", "open-terminal"), ("Developer", "sec-dev")];
+            let mut x = area.left();
+            for (label, id) in buttons {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(104.0, 30.0));
+                if u.button(rect, id, label, id == "sec-dev", true) {
+                    match id {
+                        "open-files" => cmds.push(Cmd::Open(crate::app::WindowId::Files)),
+                        "open-store" => cmds.push(Cmd::Open(crate::app::WindowId::Store)),
+                        "open-terminal" => cmds.push(Cmd::Open(crate::app::WindowId::Terminal)),
+                        _ => hub.section = Section::Developer,
+                    }
+                    changed = true;
+                }
+                x += 112.0;
+            }
+            cy += 46.0;
+            u.text(Pos2::new(area.left(), cy), "Quick actions", u.ty.body, true);
+            cy += 24.0;
+            let quick: Vec<(String, String)> = core.intel.actions().iter().filter(|spec| spec.args.is_empty()).take(6).map(|spec| (spec.id.clone(), spec.label.clone())).collect();
+            let mut x = area.left();
+            for (id, label) in quick {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(150.0, 28.0));
+                if u.button(rect, &id, &label, false, true) {
+                    cmds.push(Cmd::IntelExec(id, Vec::new()));
+                }
+                x += 158.0;
+                if x + 150.0 > area.right() {
+                    x = area.left();
+                    cy += 34.0;
+                }
+            }
+        }
+        Section::Files => {
+            // Tabs.
+            let tabs: Vec<(usize, String)> = core.files2.tabs.iter().enumerate().map(|(index, tab)| (index, tab.path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| tab.path.display().to_string()))).collect();
+            let mut x = area.left();
+            for (index, name) in &tabs {
+                let active = core.files2.active == *index;
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(128.0, 26.0));
+                if u.button(rect, &format!("ftab{index}"), &name, active, true) {
+                    core.files2.active = *index;
+                    changed = true;
+                }
+                if tabs.len() > 1 {
+                    let close = Rect::from_min_size(Pos2::new(rect.right() - 22.0, rect.top() + 4.0), Vec2::splat(18.0));
+                    if u.button(close, &format!("ftabx{index}"), "×", false, true) {
+                        core.files2.close_tab(*index);
+                        changed = true;
+                    }
+                }
+                x += 134.0;
+            }
+            let new_tab = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(92.0, 26.0));
+            if u.button(new_tab, "ftab-new", "New tab", false, true) {
+                core.files2.open_tab(core.files2.tab().path.clone());
+                changed = true;
+            }
+            cy += 38.0;
+
+            // Breadcrumbs.
+            let crumbs = core.files2.breadcrumb();
+            let mut x = area.left();
+            for (index, (label, path)) in crumbs.iter().enumerate() {
+                let width = (label.chars().count() as f32 * 7.0 + 18.0).clamp(44.0, 150.0);
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(width, 24.0));
+                if u.button(rect, &format!("crumb{index}"), label, false, true) {
+                    if let Err(why) = core.files2.navigate(path.clone()) {
+                        hub.region_note = why;
+                    }
+                    changed = true;
+                }
+                x += width + 4.0;
+            }
+            cy += 34.0;
+
+            // Operation bar.
+            let mut x = area.left();
+            let ops = [("Back", "f-back"), ("Up", "f-up"), ("Forward", "f-fwd"), (if core.files2.dual { "One pane" } else { "Two panes" }, "f-dual"), (if core.files2.tab().show_hidden { "Hide dotfiles" } else { "Show dotfiles" }, "f-hidden"), ("Sort", "f-sort"), ("Undo", "f-undo"), ("Redo", "f-redo"), ("Delete", "f-del")];
+            for (label, id) in ops {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(104.0, 26.0));
+                if u.button(rect, id, label, id == "f-del", true) {
+                    match id {
+                        "f-back" => { core.files2.back(); }
+                        "f-up" => { core.files2.up(); }
+                        "f-fwd" => { core.files2.forward(); }
+                        "f-dual" => { let path = core.files2.tab().path.clone(); core.files2.toggle_dual(Some(path)); }
+                        "f-hidden" => { core.files2.tab_mut().show_hidden = !core.files2.tab().show_hidden; }
+                        "f-sort" => { core.files2.set_sort(crate::fileops::SortKey::Name); }
+                        "f-undo" => { hub.region_note = core.files2.undo().unwrap_or_else(|| "Nothing to undo.".into()); }
+                        "f-redo" => { hub.region_note = core.files2.redo().unwrap_or_else(|| "Nothing to redo.".into()); }
+                        _ => {
+                            match core.files2.delete_selected() {
+                                Ok(count) => hub.region_note = format!("{count} item(s) moved to the Aether trash."),
+                                Err(why) => hub.region_note = why,
+                            }
+                        }
+                    }
+                    changed = true;
+                }
+                x += 110.0;
+            }
+            cy += 34.0;
+
+            // Filter, new folder, rename and copy/move between panes.
+            let filter = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(200.0, 26.0));
+            u.field(filter, "f-filter", "Filter this folder", &mut core.files2.tab_mut().filter);
+            let folder_field = Rect::from_min_size(Pos2::new(filter.right() + 8.0, cy), Vec2::new(160.0, 26.0));
+            u.field(folder_field, "f-newfolder", "New folder name", &mut hub.folder_name);
+            let make = Rect::from_min_size(Pos2::new(folder_field.right() + 8.0, cy), Vec2::new(72.0, 26.0));
+            if u.button(make, "f-mkdir", "Create", false, true) {
+                match core.files2.create_folder(&hub.folder_name.clone()) {
+                    Ok(_) => { hub.folder_name.clear(); hub.region_note = "Folder created.".into(); }
+                    Err(why) => hub.region_note = why,
+                }
+                changed = true;
+            }
+            let rename_field = Rect::from_min_size(Pos2::new(make.right() + 12.0, cy), Vec2::new(150.0, 26.0));
+            u.field(rename_field, "f-rename", "New name", &mut hub.rename_to);
+            let do_rename = Rect::from_min_size(Pos2::new(rename_field.right() + 8.0, cy), Vec2::new(76.0, 26.0));
+            if u.button(do_rename, "f-rename-ok", "Rename", false, hub.rename_target.is_some()) {
+                if let Some(path) = hub.rename_target.clone() {
+                    match core.files2.rename(&path, &hub.rename_to.clone()) {
+                        Ok(_) => { hub.rename_to.clear(); hub.rename_target = None; hub.region_note = "Renamed.".into(); }
+                        Err(why) => hub.region_note = why,
+                    }
+                }
+                changed = true;
+            }
+            cy += 36.0;
+
+            // Listing and preview.
+            let list_area = Rect::from_min_max(Pos2::new(area.left(), cy), Pos2::new(area.left() + (area.width() - 300.0).max(240.0), area.bottom() - 8.0));
+            let preview_area = Rect::from_min_max(Pos2::new(list_area.right() + 16.0, cy), Pos2::new(area.right(), area.bottom() - 8.0));
+            u.painter.rect_filled(list_area, theme.radii().component("card"), theme.colors.surface(1));
+            u.painter.rect_filled(preview_area, theme.radii().component("card"), theme.colors.surface(1));
+            let rows = core.files2.list();
+            let selection: Vec<std::path::PathBuf> = core.files2.tab().selection.iter().cloned().collect();
+            let mut selected_single: Option<std::path::PathBuf> = None;
+            let mut y = list_area.top() + 8.0;
+            let mut new_folder: Option<std::path::PathBuf> = None;
+            for (index, entry) in rows.iter().enumerate() {
+                if y + 22.0 > list_area.bottom() {
+                    break;
+                }
+                let row = Rect::from_min_size(Pos2::new(list_area.left() + 4.0, y), Vec2::new(list_area.width() - 8.0, 22.0));
+                let chosen = selection.contains(&entry.path);
+                if chosen {
+                    u.painter.rect_filled(row, 4.0, theme.colors.surface(2));
+                }
+                let hit = u.ui.interact(row, egui::Id::new(("frow", index, &entry.name)), egui::Sense::click());
+                if hit.clicked() {
+                    core.files2.select_only(&entry.path);
+                    hub.rename_target = Some(entry.path.clone());
+                    hub.rename_to = entry.name.clone();
+                    if entry.dir {
+                        new_folder = Some(entry.path.clone());
+                    }
+                    changed = true;
+                }
+                if hit.secondary_clicked() {
+                    core.files2.toggle_select(&entry.path);
+                    changed = true;
+                }
+                let color = if entry.dir { theme.colors.accent() } else { theme.colors.text_secondary() };
+                let label = if entry.dir { format!("{}/", entry.name) } else { entry.name.clone() };
+                u.painter.text(Pos2::new(row.left() + 8.0, row.top() + 4.0), Align2::LEFT_TOP, crate::widgets::ellipsis(&u.painter, &label, u.ty.regular(u.ty.caption), row.width() - 180.0), u.ty.regular(u.ty.caption), color);
+                u.painter.text(Pos2::new(row.right() - 150.0, row.top() + 4.0), Align2::LEFT_TOP, entry.kind_label(), u.ty.regular(u.ty.meta), theme.colors.text_tertiary());
+                u.painter.text(Pos2::new(row.right() - 12.0, row.top() + 4.0), Align2::RIGHT_TOP, crate::fileops::size_label(entry.size), u.ty.regular(u.ty.meta), theme.colors.text_tertiary());
+                if chosen && selected_single.is_none() {
+                    selected_single = Some(entry.path.clone());
+                }
+                y += 24.0;
+                if entry.hidden {
+                    u.painter.text(Pos2::new(row.left() + 2.0, row.top() + 4.0), Align2::LEFT_TOP, "·", u.ty.regular(u.ty.meta), theme.colors.text_tertiary());
+                }
+            }
+            if rows.is_empty() {
+                u.faint(Pos2::new(list_area.left() + 12.0, list_area.top() + 12.0), if core.files2.tab().path.exists() { "This folder is empty." } else { "This folder is no longer there." });
+            }
+            if let Some(path) = new_folder {
+                let _ = core.files2.navigate(path);
+            }
+            // Preview of the first selected file, read with a small cap.
+            let preview_title = selected_single.as_ref().and_then(|path| path.file_name().map(|name| name.to_string_lossy().to_string())).unwrap_or_else(|| "Preview".into());
+            u.painter.text(Pos2::new(preview_area.left() + 12.0, preview_area.top() + 10.0), Align2::LEFT_TOP, &preview_title, u.ty.regular(u.ty.caption), theme.colors.text_primary());
+            if let Some(path) = &selected_single {
+                if path.is_dir() {
+                    u.faint(Pos2::new(preview_area.left() + 12.0, preview_area.top() + 34.0), "Folder. Open it with a click.");
+                } else {
+                    use std::io::Read;
+                    let mut text = String::new();
+                    if let Ok(mut file) = std::fs::File::open(path) {
+                        let mut buffer = [0u8; 1200];
+                        if let Ok(read) = file.read(&mut buffer) {
+                            text = String::from_utf8_lossy(&buffer[..read]).to_string();
+                        }
+                    }
+                    if text.contains('\u{0}') {
+                        u.faint(Pos2::new(preview_area.left() + 12.0, preview_area.top() + 34.0), "Binary file. No text preview.");
+                    } else {
+                        let mut py = preview_area.top() + 34.0;
+                        for line in text.lines().take((preview_area.height() / 16.0) as usize) {
+                            u.painter.text(Pos2::new(preview_area.left() + 12.0, py), Align2::LEFT_TOP, crate::widgets::ellipsis(&u.painter, line, u.ty.regular(u.ty.meta), preview_area.width() - 24.0), u.ty.regular(u.ty.meta), theme.colors.text_secondary());
+                            py += 16.0;
+                        }
+                        if text.is_empty() {
+                            u.faint(Pos2::new(preview_area.left() + 12.0, preview_area.top() + 34.0), "Empty file.");
+                        }
+                    }
+                }
+            } else {
+                u.faint(Pos2::new(preview_area.left() + 12.0, preview_area.top() + 34.0), "Select a file to preview it.");
+            }
+            if let Some(notice) = core.files2.notice.clone() {
+                u.faint(Pos2::new(area.left(), area.bottom() - 4.0), &notice);
+            }
+            cy = area.bottom();
+        }
+        Section::Clipboard => {
+            let field = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(300.0, 28.0));
+            u.field(field, "hub-clip-query", "Search copies", &mut core.clipboard.query);
+            let sync = Rect::from_min_size(Pos2::new(field.right() + 8.0, cy), Vec2::new(92.0, 28.0));
+            if u.button(sync, "clip-sync", "Read now", false, true) {
+                core.clipboard.sync();
+                changed = true;
+            }
+            let clear = Rect::from_min_size(Pos2::new(sync.right() + 8.0, cy), Vec2::new(96.0, 28.0));
+            if u.button(clear, "clip-clear", "Clear", false, true) {
+                core.clipboard.clear();
+                changed = true;
+            }
+            cy += 40.0;
+            let entries: Vec<(u64, String, String, bool)> = core.clipboard.filtered().iter().take(9).map(|entry| (entry.id, entry.preview(64), entry.kind.label().to_string(), entry.pinned)).collect();
+            if entries.is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "Nothing kept yet. Copy text, then press Read now.");
+            }
+            for (id, preview, kind, pinned) in entries {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 30.0));
+                u.painter.rect_filled(row, theme.radii().component("control"), theme.colors.surface(1));
+                u.painter.text(Pos2::new(row.left() + 10.0, row.center().y), Align2::LEFT_CENTER, widgets::ellipsis(&u.painter, &preview, u.ty.regular(u.ty.caption), row.width() - 190.0), u.ty.regular(u.ty.caption), theme.colors.text_primary());
+                u.faint(Pos2::new(row.right() - 150.0, row.center().y - 7.0), &kind);
+                let pin = Rect::from_center_size(Pos2::new(row.right() - 74.0, row.center().y), Vec2::new(44.0, 22.0));
+                if u.button(pin, &format!("pin-{id}"), if pinned { "Pinned" } else { "Pin" }, pinned, true) {
+                    core.clipboard.toggle_pin(id);
+                    changed = true;
+                }
+                let copy = Rect::from_center_size(Pos2::new(row.right() - 22.0, row.center().y), Vec2::new(32.0, 22.0));
+                if u.button(copy, &format!("copy-{id}"), "Copy", false, true) {
+                    if let Some(entry) = core.clipboard.entries().iter().find(|entry| entry.id == id) {
+                        cmds.push(Cmd::ClipboardCopyText(entry.text.clone()));
+                    }
+                }
+                cy += 34.0;
+            }
+        }
+        Section::Apps => {
+            let field = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(280.0, 28.0));
+            u.field(field, "hub-app-query", "Search applications", &mut core.library.query);
+            let discover = Rect::from_min_size(Pos2::new(field.right() + 8.0, cy), Vec2::new(110.0, 28.0));
+            if u.button(discover, "lib-discover", "Find installed", false, true) {
+                let (found, errors) = crate::library::discover(&crate::library::default_roots());
+                let mut added = 0;
+                for entry in found {
+                    if core.library.add_external(entry) {
+                        added += 1;
+                    }
+                }
+                note = if errors.is_empty() { format!("{added} launcher(s) added.") } else { format!("{added} added; {} folder(s) unreadable.", errors.len()) };
+                changed = true;
+            }
+            cy += 36.0;
+            let apps: Vec<(String, String, String, bool)> = core.library.filtered().iter().take(10).map(|app| (app.id.clone(), app.name.clone(), app.category.clone(), core.library.is_favorite(&app.id))).collect();
+            if apps.is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "No application matches that word.");
+            }
+            for (id, name, category, favorite) in apps {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 30.0));
+                u.painter.rect_filled(row, theme.radii().component("control"), theme.colors.surface(1));
+                u.painter.text(Pos2::new(row.left() + 10.0, row.center().y), Align2::LEFT_CENTER, &name, u.ty.regular(u.ty.caption), theme.colors.text_primary());
+                u.faint(Pos2::new(row.right() - 202.0, row.center().y - 7.0), &category);
+                let star = Rect::from_center_size(Pos2::new(row.right() - 110.0, row.center().y), Vec2::new(54.0, 22.0));
+                if u.button(star, &format!("fav-{id}"), if favorite { "Pinned" } else { "Pin" }, favorite, true) {
+                    core.library.toggle_favorite(&id);
+                    changed = true;
+                }
+                let open = Rect::from_center_size(Pos2::new(row.right() - 40.0, row.center().y), Vec2::new(62.0, 22.0));
+                if u.button(open, &format!("open-{id}"), "Open", true, true) {
+                    cmds.push(Cmd::LibraryLaunch(id));
+                }
+                cy += 34.0;
+            }
+            u.faint(Pos2::new(area.left(), cy + 4.0), &note);
+        }
+        Section::Focus => {
+            u.text(Pos2::new(area.left(), cy), "Profiles", u.ty.body, true);
+            cy += 24.0;
+            let profiles: Vec<(String, String, String)> = core.focus_profiles.profiles().iter().map(|profile| (profile.id.clone(), profile.name.clone(), format!("{} · {}", profile.notifications.label(), profile.detail))).collect();
+            for (id, name, detail) in profiles {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 34.0));
+                u.painter.rect_filled(row, theme.radii().component("control"), theme.colors.surface(1));
+                u.painter.text(Pos2::new(row.left() + 10.0, row.center().y), Align2::LEFT_CENTER, &name, u.ty.regular(u.ty.caption), theme.colors.text_primary());
+                u.painter.text(Pos2::new(row.left() + 130.0, row.center().y), Align2::LEFT_CENTER, &detail, u.ty.regular(u.ty.meta), theme.colors.text_tertiary());
+                let activate = Rect::from_center_size(Pos2::new(row.right() - 46.0, row.center().y), Vec2::new(76.0, 24.0));
+                let active = core.focus_profiles.active_id() == Some(id.as_str());
+                if u.button(activate, &format!("focus-{id}"), if active { "Active" } else { "Start" }, active, true) {
+                    cmds.push(Cmd::IntelExec("focus.activate".into(), vec![("profile".into(), id.clone())]));
+                }
+                cy += 38.0;
+            }
+            let off = Rect::from_min_size(Pos2::new(area.left(), cy + 4.0), Vec2::new(150.0, 26.0));
+            if u.button(off, "focus-off", "Leave focus mode", false, core.focus_profiles.active_id().is_some()) {
+                cmds.push(Cmd::IntelExec("focus.off".into(), Vec::new()));
+            }
+            cy += 40.0;
+            u.text(Pos2::new(area.left(), cy), "Rules", u.ty.body, true);
+            cy += 22.0;
+            if core.focus_profiles.rules().is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "No automatic rules. Rules follow a real app or desktop change.");
+            }
+            let rules: Vec<(u64, String, bool)> = core.focus_profiles.rules().iter().map(|rule| (rule.id, format!("{} → {}", rule.trigger.text(), rule.profile), rule.enabled)).collect();
+            for (id, label, enabled) in rules {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 28.0));
+                u.painter.text(Pos2::new(row.left() + 4.0, row.center().y), Align2::LEFT_CENTER, &label, u.ty.regular(u.ty.caption), theme.colors.text_secondary());
+                let toggle = Rect::from_center_size(Pos2::new(row.right() - 90.0, row.center().y), Vec2::new(56.0, 22.0));
+                if u.button(toggle, &format!("rule-{id}"), if enabled { "On" } else { "Off" }, enabled, true) {
+                    core.focus_profiles.toggle_rule(id);
+                    changed = true;
+                }
+                let remove = Rect::from_center_size(Pos2::new(row.right() - 28.0, row.center().y), Vec2::new(48.0, 22.0));
+                if u.button(remove, &format!("rule-x-{id}"), "Remove", false, true) {
+                    core.focus_profiles.remove_rule(id);
+                    changed = true;
+                }
+                cy += 32.0;
+            }
+            let add = Rect::from_min_size(Pos2::new(area.left(), cy + 2.0), Vec2::new(200.0, 26.0));
+            if u.button(add, "rule-add", "Rule: on session start", false, true) {
+                let target = core.focus_profiles.active_id().unwrap_or("personal").to_string();
+                match core.focus_profiles.add_rule(crate::focus::Trigger::Startup, &target) {
+                    Ok(_) => changed = true,
+                    Err(why) => note = why,
+                }
+            }
+        }
+        Section::Automate => {
+            let field = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(220.0, 28.0));
+            u.field(field, "hub-wf-name", "New workflow name", &mut hub.new_name);
+            let create = Rect::from_min_size(Pos2::new(field.right() + 8.0, cy), Vec2::new(96.0, 28.0));
+            if u.button(create, "wf-create", "Create", false, true) {
+                let name = hub.new_name.clone();
+                match core.automations.create(&name) {
+                    Ok(id) => {
+                        hub.picked_workflow = id;
+                        hub.new_name.clear();
+                        changed = true;
+                    }
+                    Err(why) => note = why,
+                }
+            }
+            let examples = Rect::from_min_size(Pos2::new(create.right() + 8.0, cy), Vec2::new(150.0, 28.0));
+            if u.button(examples, "wf-examples", "Add examples", false, true) {
+                let extra = crate::automations::Automations::with_examples();
+                for workflow in extra.workflows() {
+                    if let Ok(id) = core.automations.create(&workflow.name) {
+                        if let Some(slot) = core.automations.workflow_mut(id) {
+                            *slot = crate::automations::Workflow { id, ..workflow.clone() };
+                        }
+                    }
+                }
+                changed = true;
+            }
+            cy += 38.0;
+            let workflows: Vec<(u64, String, bool, usize)> = core.automations.workflows().iter().map(|workflow| (workflow.id, format!("{} · {}", workflow.name, workflow.trigger.describe()), workflow.enabled, workflow.steps.len())).collect();
+            if workflows.is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "No workflows yet. Name one above.");
+            }
+            for (id, label, enabled, steps) in workflows {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 30.0));
+                if hub.picked_workflow == id {
+                    u.painter.rect_filled(row, theme.radii().component("control"), theme.colors.surface(2));
+                }
+                u.painter.text(Pos2::new(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, widgets::ellipsis(&u.painter, &label, u.ty.regular(u.ty.caption), row.width() - 260.0), u.ty.regular(u.ty.caption), theme.colors.text_primary());
+                u.faint(Pos2::new(row.right() - 244.0, row.center().y - 7.0), &format!("{steps} steps"));
+                let toggle = Rect::from_center_size(Pos2::new(row.right() - 176.0, row.center().y), Vec2::new(48.0, 22.0));
+                if u.button(toggle, &format!("wf-on-{id}"), if enabled { "On" } else { "Off" }, enabled, true) {
+                    core.automations.toggle(id);
+                    changed = true;
+                }
+                let run = Rect::from_center_size(Pos2::new(row.right() - 118.0, row.center().y), Vec2::new(52.0, 22.0));
+                if u.button(run, &format!("wf-run-{id}"), "Run", false, enabled) {
+                    cmds.push(Cmd::AutomationRun(id));
+                }
+                let pick = Rect::from_center_size(Pos2::new(row.right() - 56.0, row.center().y), Vec2::new(76.0, 22.0));
+                if u.button(pick, &format!("wf-pick-{id}"), "Details", false, true) {
+                    hub.picked_workflow = id;
+                }
+                cy += 34.0;
+            }
+            cy += 4.0;
+            if hub.picked_workflow != 0 {
+                if let Some(workflow) = core.automations.workflow(hub.picked_workflow).cloned() {
+                    u.text(Pos2::new(area.left(), cy), &format!("Steps of {}", workflow.name), u.ty.body, true);
+                    cy += 22.0;
+                    for (index, step) in workflow.steps.iter().enumerate() {
+                        let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 26.0));
+                        u.faint(Pos2::new(row.left() + 4.0, row.center().y - 7.0), &format!("{}. {}", index + 1, step.describe()));
+                        let remove = Rect::from_center_size(Pos2::new(row.right() - 34.0, row.center().y), Vec2::new(60.0, 20.0));
+                        if u.button(remove, &format!("step-x-{index}"), "Remove", false, true) {
+                            core.automations.remove_step(hub.picked_workflow, index);
+                            changed = true;
+                        }
+                        cy += 28.0;
+                    }
+                    let add = Rect::from_min_size(Pos2::new(area.left(), cy + 2.0), Vec2::new(150.0, 26.0));
+                    if u.button(add, "step-add", "Add notify step", false, true) {
+                        if let Ok(index) = core.automations.add_step(hub.picked_workflow, "notify") {
+                            core.automations.set_step_arg(hub.picked_workflow, index, "title", "Aether automation");
+                            core.automations.set_step_arg(hub.picked_workflow, index, "body", "A workflow ran.");
+                            changed = true;
+                        }
+                    }
+                    cy += 34.0;
+                }
+            }
+            if let Some(report) = core.automations.last() {
+                u.faint(Pos2::new(area.left(), cy), &format!("Last run: {}", report.summary()));
+            } else {
+                u.faint(Pos2::new(area.left(), cy), "No workflow has run in this session.");
+            }
+        }
+        Section::System => {
+            core.health.refresh(false);
+            let verdict = core.health.verdict();
+            u.text(Pos2::new(area.left(), cy), verdict.0, u.ty.body, true);
+            cy += 22.0;
+            u.faint(Pos2::new(area.left(), cy), &core.health.status());
+            cy += 24.0;
+            let refresh = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(96.0, 26.0));
+            if u.button(refresh, "health-refresh", "Refresh", false, true) {
+                core.health.refresh(true);
+            }
+            cy += 34.0;
+            for alert in core.health.alerts().iter().take(3) {
+                u.faint(Pos2::new(area.left(), cy), &format!("• {}", alert.text));
+                cy += 18.0;
+            }
+            if let Some(sample) = core.health.latest() {
+                for process in sample.processes.iter().take(3) {
+                    u.faint(Pos2::new(area.left(), cy), &format!("{} · {} · pid {}", process.name, crate::health::human_size(process.memory), process.pid));
+                    cy += 18.0;
+                }
+            }
+            cy += 8.0;
+            let scan = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(110.0, 26.0));
+            if u.button(scan, "disp-scan", "Find displays", false, true) {
+                core.displays.scan();
+            }
+            let save = Rect::from_min_size(Pos2::new(scan.right() + 8.0, cy), Vec2::new(140.0, 26.0));
+            if u.button(save, "disp-save", "Save arrangement", false, true) {
+                let _ = core.displays.save_profile("This desk");
+            }
+            cy += 30.0;
+            if core.displays.items().is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "No display scan yet.");
+            }
+            let displays: Vec<String> = core.displays.items().iter().map(|display| display.label()).collect();
+            for label in displays.iter().take(3) {
+                u.faint(Pos2::new(area.left(), cy), label);
+                cy += 18.0;
+            }
+            cy += 6.0;
+            let audio_scan = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(110.0, 26.0));
+            if u.button(audio_scan, "audio-scan", "Find audio", false, true) {
+                core.audio.scan();
+            }
+            let mute = Rect::from_min_size(Pos2::new(audio_scan.right() + 8.0, cy), Vec2::new(76.0, 26.0));
+            if u.button(mute, "audio-mute", if core.audio.muted { "Unmute" } else { "Mute" }, core.audio.muted, true) {
+                core.audio.toggle_mute();
+                core.volume = if core.audio.muted { 0.0 } else { core.audio.master };
+                changed = true;
+            }
+            cy += 30.0;
+            u.faint(Pos2::new(area.left(), cy), &core.audio.status());
+        }
+        Section::Look => {
+            u.text(Pos2::new(area.left(), cy), "Theme recipes", u.ty.body, true);
+            cy += 24.0;
+            let recipes: Vec<(String, String, bool)> = core.theme_studio.recipes().iter().map(|recipe| (recipe.id.clone(), recipe.name.clone(), core.theme_studio.active().id == recipe.id)).collect();
+            let mut x = area.left();
+            for (id, name, active) in recipes {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(128.0, 28.0));
+                if u.chip(rect, &format!("theme-{id}"), &name, active) {
+                    if core.theme_studio.activate(&id).is_ok() {
+                        let applied = core.theme_studio.apply(&mut core.theme);
+                        core.text_scale = applied.text_scale;
+                        core.reduced_motion = !applied.motion || core.reduced_motion;
+                        if let Some(wallpaper) = crate::prefs::Wallpaper::parse(&applied.wallpaper) {
+                            cmds.push(Cmd::SetWallpaper(wallpaper));
+                        }
+                        changed = true;
+                    }
+                }
+                x += 134.0;
+                if x + 128.0 > area.right() {
+                    x = area.left();
+                    cy += 34.0;
+                }
+            }
+            cy += 40.0;
+            u.text(Pos2::new(area.left(), cy), "Accent", u.ty.body, true);
+            cy += 22.0;
+            let accents = ["#b87333", "#6fae9a", "#9b8ad9", "#c96b6b", "#5f8fd6"];
+            let mut x = area.left();
+            for accent in accents {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(54.0, 24.0));
+                if u.chip(rect, &format!("accent-{accent}"), accent, core.theme_studio.active().accent == accent) {
+                    if core.theme_studio.set_accent(accent).is_ok() {
+                        core.theme_studio.apply(&mut core.theme);
+                    }
+                    changed = true;
+                }
+                x += 60.0;
+            }
+            cy += 34.0;
+            let scale = core.theme_studio.active().text_scale;
+            u.faint(Pos2::new(area.left(), cy), &format!("Type {:.0}% · corners {:.1}×", scale * 100.0, core.theme_studio.active().radius_scale));
+            let minus = Rect::from_min_size(Pos2::new(area.left() + 190.0, cy - 3.0), Vec2::new(28.0, 22.0));
+            if u.button(minus, "type-minus", "−", false, true) {
+                core.theme_studio.set_text_scale(scale - 0.05);
+                core.theme_studio.apply(&mut core.theme);
+                changed = true;
+            }
+            let plus = Rect::from_min_size(Pos2::new(minus.right() + 4.0, cy - 3.0), Vec2::new(28.0, 22.0));
+            if u.button(plus, "type-plus", "+", false, true) {
+                core.theme_studio.set_text_scale(scale + 0.05);
+                core.theme_studio.apply(&mut core.theme);
+                changed = true;
+            }
+            cy += 34.0;
+            u.text(Pos2::new(area.left(), cy), "Widgets", u.ty.body, true);
+            cy += 22.0;
+            let mut x = area.left();
+            for kind in crate::widgets_system::WidgetKind::ALL {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(104.0, 26.0));
+                if u.button(rect, &format!("wd-{}", kind.key()), &format!("+ {}", kind.label()), false, core.widgets.len() < 12) {
+                    core.widgets.add(kind);
+                    changed = true;
+                }
+                x += 110.0;
+                if x + 104.0 > area.right() {
+                    x = area.left();
+                    cy += 32.0;
+                }
+            }
+            cy += 38.0;
+            let selected = core.widgets.selected;
+            u.faint(Pos2::new(area.left(), cy), &format!("{} widget(s) · {} editing", core.widgets.len(), if core.widgets.editing { "on" } else { "off" }));
+            let edit = Rect::from_min_size(Pos2::new(area.left() + 260.0, cy - 4.0), Vec2::new(90.0, 24.0));
+            if u.button(edit, "wd-edit", if core.widgets.editing { "Done" } else { "Arrange" }, core.widgets.editing, true) {
+                core.widgets.editing = !core.widgets.editing;
+            }
+            if let Some(id) = selected {
+                let left = Rect::from_min_size(Pos2::new(area.left() + 358.0, cy - 4.0), Vec2::new(28.0, 24.0));
+                if u.button(left, "wd-left", "←", false, true) {
+                    core.widgets.move_by(id, -1, 0);
+                    changed = true;
+                }
+                let right = Rect::from_min_size(Pos2::new(left.right() + 4.0, cy - 4.0), Vec2::new(28.0, 24.0));
+                if u.button(right, "wd-right", "→", false, true) {
+                    core.widgets.move_by(id, 1, 0);
+                    changed = true;
+                }
+                let grow = Rect::from_min_size(Pos2::new(right.right() + 4.0, cy - 4.0), Vec2::new(62.0, 24.0));
+                if u.button(grow, "wd-grow", "Bigger", false, true) {
+                    core.widgets.resize_by(id, 1, 1);
+                    changed = true;
+                }
+                let remove = Rect::from_min_size(Pos2::new(grow.right() + 4.0, cy - 4.0), Vec2::new(62.0, 24.0));
+                if u.button(remove, "wd-remove", "Remove", false, true) {
+                    core.widgets.remove(id);
+                    changed = true;
+                }
+            }
+            cy += 36.0;
+            u.text(Pos2::new(area.left(), cy), "Visual profiles", u.ty.body, true);
+            cy += 22.0;
+            let profiles: Vec<(String, String, bool)> = core.profiles.profiles().iter().map(|profile| (profile.id.clone(), profile.name.clone(), core.profiles.active_id() == profile.id)).collect();
+            let mut x = area.left();
+            for (id, name, active) in profiles {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(110.0, 26.0));
+                if u.chip(rect, &format!("profile-{id}"), &name, active) {
+                    if let Ok(effects) = core.profiles.activate(&id) {
+                        cmds.push(Cmd::ApplyProfile(effects));
+                    }
+                    changed = true;
+                }
+                x += 116.0;
+                if x + 110.0 > area.right() {
+                    x = area.left();
+                    cy += 32.0;
+                }
+            }
+            cy += 34.0;
+            u.text(Pos2::new(area.left(), cy), "Dock", u.ty.body, true);
+            cy += 22.0;
+            let auto = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(140.0, 26.0));
+            if u.button(auto, "dock-auto", if core.dock_autohide { "Auto-hide on" } else { "Auto-hide off" }, core.dock_autohide, true) {
+                core.dock_autohide = !core.dock_autohide;
+                changed = true;
+            }
+            u.faint(Pos2::new(auto.right() + 12.0, cy + 5.0), &format!("Pinned: {}", core.dock_pinned.iter().map(|id| id.app_name()).collect::<Vec<_>>().join(", ")));
+            cy += 34.0;
+            let mut x = area.left();
+            for id in crate::app::WindowId::all() {
+                if id == crate::app::WindowId::FilesTab {
+                    continue;
+                }
+                let pinned = core.dock_pinned.contains(&id);
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(96.0, 24.0));
+                if u.chip(rect, &format!("pin-{}", id.key()), id.app_name(), pinned) {
+                    if pinned {
+                        core.dock_pinned.retain(|entry| *entry != id);
+                    } else {
+                        if core.dock_pinned.len() >= 5 {
+                            core.dock_pinned.remove(0);
+                        }
+                        core.dock_pinned.push(id);
+                    }
+                    changed = true;
+                }
+                x += 102.0;
+                if x + 96.0 > area.right() {
+                    x = area.left();
+                    cy += 30.0;
+                }
+            }
+            cy += 34.0;
+            u.faint(Pos2::new(area.left(), cy), crate::profiles::Profiles::isolation_note());
+        }
+        Section::Access => {
+            u.text(Pos2::new(area.left(), cy), "Accessibility", u.ty.body, true);
+            cy += 22.0;
+            let rows: Vec<(String, String, bool)> = core.a11y.rows();
+            for (label, value, on) in rows {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 26.0));
+                u.painter.text(Pos2::new(row.left() + 4.0, row.center().y), Align2::LEFT_CENTER, &label, u.ty.regular(u.ty.caption), theme.colors.text_secondary());
+                let toggle = Rect::from_center_size(Pos2::new(row.right() - 160.0, row.center().y), Vec2::new(120.0, 22.0));
+                if u.button(toggle, &format!("a11y-{label}"), &value, on, true) {
+                    let key = match label.as_str() {
+                        "High contrast" => "contrast",
+                        "Reduced motion" => "motion",
+                        "Always show focus" => "focus",
+                        "Larger targets" => "targets",
+                        "Underline focus" => "underline",
+                        "Announce changes" => "announce",
+                        _ => "",
+                    };
+                    if key.is_empty() {
+                        core.a11y.settings.cycle_scale(true);
+                        core.text_scale = core.a11y.settings.text_scale;
+                    } else {
+                        core.a11y.toggle(key);
+                    }
+                    core.high_contrast = core.a11y.settings.high_contrast;
+                    core.reduced_motion = core.a11y.settings.reduced_motion || core.a11y.settings.reduced_motion;
+                    changed = true;
+                }
+                cy += 30.0;
+            }
+            cy += 8.0;
+            u.text(Pos2::new(area.left(), cy), "Permissions", u.ty.body, true);
+            cy += 22.0;
+            let rows: Vec<(String, bool, bool, String)> = core.privacy.rows(&core.intel).iter().map(|row| (row.permission.label().to_string(), row.granted, row.awaiting, format!("{} action(s) · {}", row.actions, row.state()))).collect();
+            for (label, granted, _awaiting, detail) in rows {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 24.0));
+                u.painter.text(Pos2::new(row.left() + 4.0, row.center().y), Align2::LEFT_CENTER, &label, u.ty.regular(u.ty.caption), theme.colors.text_primary());
+                u.faint(Pos2::new(row.left() + 190.0, row.center().y - 7.0), &detail);
+                let toggle = Rect::from_center_size(Pos2::new(row.right() - 46.0, row.center().y), Vec2::new(82.0, 20.0));
+                if u.button(toggle, &format!("perm-{label}"), if granted { "Allowed" } else { "Blocked" }, granted, true) {
+                    if let Some(permission) = crate::intel::Permission::ALL.into_iter().find(|permission| permission.label() == label) {
+                        core.privacy.set_permission(&mut core.intel, permission, !granted);
+                    }
+                    changed = true;
+                }
+                cy += 27.0;
+            }
+            cy += 6.0;
+            for warning in core.privacy.warnings(&core.intel).iter().take(2) {
+                u.faint(Pos2::new(area.left(), cy), &format!("• {warning}"));
+                cy += 17.0;
+            }
+        }
+        Section::Studio => {
+            let screen = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(140.0, 28.0));
+            if u.button(screen, "cap-screen", "Capture screen", false, true) {
+                match core.capture.capture_screen() {
+                    Ok(shot) => hub.picked_shot = shot.id,
+                    Err(why) => note = why,
+                }
+                changed = true;
+            }
+            let region = Rect::from_min_size(Pos2::new(screen.right() + 8.0, cy), Vec2::new(140.0, 28.0));
+            if u.button(region, "cap-region", "Capture region", false, true) {
+                match core.capture.capture_region(80, 80, 400, 300) {
+                    Ok(shot) => hub.picked_shot = shot.id,
+                    Err(why) => note = why,
+                }
+                changed = true;
+            }
+            let record = Rect::from_min_size(Pos2::new(region.right() + 8.0, cy), Vec2::new(120.0, 28.0));
+            let recording = core.capture.recording.is_some();
+            if u.button(record, "cap-record", if recording { "Stop frames" } else { "Start frames" }, recording, true) {
+                if recording {
+                    core.capture.stop_recording();
+                } else {
+                    core.capture.start_recording();
+                }
+                changed = true;
+            }
+            cy += 34.0;
+            u.faint(Pos2::new(area.left(), cy), &core.capture.status());
+            if !note.is_empty() {
+                u.faint(Pos2::new(area.left(), cy + 16.0), &note);
+            }
+            cy += 40.0;
+            u.text(Pos2::new(area.left(), cy), "Captures", u.ty.body, true);
+            cy += 22.0;
+            let shots: Vec<(u64, String, String)> = core.capture.shots().iter().take(4).map(|shot| (shot.id, shot.kind.label().to_string(), format!("{} · {}×{}", crate::health::human_size(shot.bytes), shot.width, shot.height))).collect();
+            if shots.is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "No captures yet.");
+            }
+            for (id, kind, detail) in shots {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 26.0));
+                u.faint(Pos2::new(row.left(), row.center().y - 7.0), &format!("{kind} · {detail}"));
+                let del = Rect::from_center_size(Pos2::new(row.right() - 40.0, row.center().y), Vec2::new(64.0, 20.0));
+                if u.button(del, &format!("shot-x-{id}"), "Delete", false, true) {
+                    core.capture.delete(id);
+                    changed = true;
+                }
+                cy += 28.0;
+            }
+            cy += 8.0;
+            let check = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));
+            if u.button(check, "upd-check", "Check updates", false, true) {
+                let check = core.updates.check();
+                note = check.status;
+                changed = true;
+            }
+            let recovery = Rect::from_min_size(Pos2::new(check.right() + 8.0, cy), Vec2::new(140.0, 26.0));
+            if u.button(recovery, "open-recovery", "Backup & restore", false, true) {
+                cmds.push(Cmd::Open(crate::app::WindowId::Recovery));
+            }
+            cy += 32.0;
+            u.faint(Pos2::new(area.left(), cy), &core.updates.status());
+        }
+        Section::Developer => {
+            let discover = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));
+            if u.button(discover, "ext-discover", "Find extensions", false, true) {
+                core.extensions.discover();
+                changed = true;
+            }
+            let example = Rect::from_min_size(Pos2::new(discover.right() + 8.0, cy), Vec2::new(150.0, 26.0));
+            if u.button(example, "ext-example", "Install example", false, true) {
+                let manifest = crate::extensions::Extensions::example();
+                let _ = core.extensions.install(manifest);
+                changed = true;
+            }
+            let docs = Rect::from_min_size(Pos2::new(example.right() + 8.0, cy), Vec2::new(150.0, 26.0));
+            if u.button(docs, "sdk-docs", "Write SDK docs", false, true) {
+                let text = crate::sdk::documentation(&core.intel);
+                let path = sdk_path.clone();
+                let ok = std::fs::write(&path, text).is_ok();
+                note = if ok { format!("Written to {}", path.display()) } else { "Could not write the SDK docs.".into() };
+            }
+            cy += 32.0;
+            let extensions: Vec<(String, String, bool, Vec<String>)> = core
+                .extensions
+                .items()
+                .iter()
+                .map(|ext| (ext.manifest.id.clone(), format!("{} {} · {}", ext.manifest.name, ext.manifest.version, ext.pending().join(", ")), ext.enabled, ext.action_ids()))
+                .collect();
+            if extensions.is_empty() {
+                u.faint(Pos2::new(area.left(), cy), "No extensions found. Install the example to see the flow.");
+            }
+            for (id, label, enabled, _) in extensions {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 28.0));
+                u.painter.text(Pos2::new(row.left() + 4.0, row.center().y), Align2::LEFT_CENTER, widgets::ellipsis(&u.painter, &label, u.ty.regular(u.ty.caption), row.width() - 240.0), u.ty.regular(u.ty.caption), theme.colors.text_secondary());
+                let toggle = Rect::from_center_size(Pos2::new(row.right() - 120.0, row.center().y), Vec2::new(70.0, 22.0));
+                if u.button(toggle, &format!("ext-on-{id}"), if enabled { "Stop" } else { "Start" }, enabled, true) {
+                    if enabled {
+                        core.extensions.disable(&id, &mut core.intel);
+                    } else {
+                        if let Some(ext) = core.extensions.get(&id) {
+                            let pending: Vec<crate::intel::Permission> = ext.grants.awaiting();
+                            for permission in pending {
+                                core.extensions.grant(&id, permission, true);
+                            }
+                        }
+                        if let Err(why) = core.extensions.enable(&id, &mut core.intel) {
+                            note = why;
+                        }
+                    }
+                    changed = true;
+                }
+                let remove = Rect::from_center_size(Pos2::new(row.right() - 44.0, row.center().y), Vec2::new(64.0, 22.0));
+                if u.button(remove, &format!("ext-x-{id}"), "Remove", false, true) {
+                    core.extensions.remove(&id, &mut core.intel);
+                    changed = true;
+                }
+                cy += 32.0;
+            }
+            cy += 6.0;
+            let field = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(280.0, 26.0));
+            u.field(field, "hub-log-query", "Filter the log", &mut core.console.query);
+            let clear = Rect::from_min_size(Pos2::new(field.right() + 8.0, cy), Vec2::new(78.0, 26.0));
+            if u.button(clear, "log-clear", "Clear", false, true) {
+                core.console.clear();
+            }
+            let export = Rect::from_min_size(Pos2::new(clear.right() + 8.0, cy), Vec2::new(130.0, 26.0));
+            if u.button(export, "log-export", "Export report", false, true) {
+                let path = report_path.clone();
+                let ok = std::fs::write(&path, core.console.export(&core.intel)).is_ok();
+                note = if ok { format!("Report at {}", path.display().to_string()) } else { "Could not write the report.".into() };
+            }
+            cy += 34.0;
+            u.faint(Pos2::new(area.left(), cy), &core.console.status());
+            cy += 20.0;
+            let lines: Vec<String> = core.console.filtered().iter().take(8).map(|line| line.text()).collect();
+            for line in lines {
+                u.painter.text(Pos2::new(area.left(), cy), Align2::LEFT_TOP, widgets::ellipsis(&u.painter, &line, u.ty.mono(u.ty.meta), area.width()), u.ty.mono(u.ty.meta), theme.colors.text_tertiary());
+                cy += 17.0;
+            }
+        }
+    }
+
+    hub.region_note = note;
+    core.hub = hub;
+    changed
+}

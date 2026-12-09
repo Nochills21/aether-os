@@ -36,6 +36,7 @@ pub enum WindowId {
     Builder,
     Terminal,
     Timeline,
+    Hub,
 }
 
 impl WindowId {
@@ -62,6 +63,7 @@ impl WindowId {
             WindowId::Builder => "Aether Image Builder",
             WindowId::Terminal => "Aether Terminal",
             WindowId::Timeline => "Activity Timeline",
+            WindowId::Hub => "Aether Hub",
         }
     }
     pub fn app_name(self) -> &'static str {
@@ -87,6 +89,7 @@ impl WindowId {
             WindowId::Builder => "Aether Image Builder",
             WindowId::Terminal => "Aether Terminal",
             WindowId::Timeline => "Activity",
+            WindowId::Hub => "Hub",
         }
     }
     /// Lower-case key used by the palette, the terminal and saved sessions.
@@ -113,13 +116,14 @@ impl WindowId {
             WindowId::Builder => "builder",
             WindowId::Terminal => "terminal",
             WindowId::Timeline => "activity",
+            WindowId::Hub => "hub",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
         WindowId::all().into_iter().find(|id| id.key() == key)
     }
-    pub fn all() -> [WindowId; 21] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline]
+    pub fn all() -> [WindowId; 22] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub]
     }
 }
 
@@ -322,6 +326,11 @@ pub enum Cmd {
     GroupApply(usize),
     GroupDesktop(usize),
     GroupSmart,
+    IntelExec(String, Vec<(String, String)>),
+    AutomationRun(u64),
+    ClipboardCopyText(String),
+    LibraryLaunch(String),
+    ApplyProfile(crate::profiles::Effects),
     QuitDialog,
     Confirm,
     CancelDialog,
@@ -384,6 +393,26 @@ pub struct ShellCore {
     pub timeline: crate::activity::Timeline,
     pub timeline_view: crate::screens::timeline::TimelineView,
     pub groups: crate::groups::Groups,
+    pub intel: crate::intel::Intel,
+    pub focus_profiles: crate::focus::Focus,
+    pub automations: crate::automations::Automations,
+    pub clipboard: crate::clipboard::Clipboard,
+    pub library: crate::library::Library,
+    pub files2: crate::fileops::Files2,
+    pub health: crate::health::Health,
+    pub theme_studio: crate::theme_studio::Studio,
+    pub widgets: crate::widgets_system::Widgets,
+    pub profiles: crate::profiles::Profiles,
+    pub a11y: crate::a11y::Accessibility,
+    pub privacy: crate::privacy::Privacy,
+    pub extensions: crate::extensions::Extensions,
+    pub console: crate::devconsole::Console,
+    pub updates: crate::updates::Updates,
+    pub capture: crate::capture_studio::Studio,
+    pub displays: crate::displays::Displays,
+    pub audio: crate::audio_center::AudioCenter,
+    pub hub: crate::screens::hub::HubState,
+    pub automation_busy: bool,
     pub groups_open: bool,
     pub groups_view: crate::screens::groups::GroupsView,
     pub session: crate::session::Session,
@@ -424,6 +453,8 @@ pub struct ShellCore {
     pub dock_position: DockPosition,
     pub dock_style: DockStyle,
     pub dock_size: DockSize,
+    pub dock_pinned: Vec<WindowId>,
+    pub dock_autohide: bool,
     pub wallpaper: Wallpaper,
     pub show_shortcuts: bool,
     pub clock_widget: bool,
@@ -488,9 +519,10 @@ impl ShellCore {
             FloatingWindow::new(WindowId::Builder, Rect::from_min_size(Pos2::new(56.0, 56.0), Vec2::new(1180.0, 700.0))),
             FloatingWindow::new(WindowId::Terminal, Rect::from_min_size(Pos2::new(120.0, 120.0), Vec2::new(900.0, 520.0))),
             FloatingWindow::new(WindowId::Timeline, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(860.0, 580.0))),
+            FloatingWindow::new(WindowId::Hub, Rect::from_min_size(Pos2::new(80.0, 80.0), Vec2::new(1080.0, 660.0))),
         ];
         let mut core = Self {
-            theme,
+            theme: theme.clone(),
             ty,
             args: args.clone(),
             windows: Vec::new(),
@@ -516,6 +548,26 @@ impl ShellCore {
             timeline: crate::activity::Timeline::new(),
             timeline_view: crate::screens::timeline::TimelineView::default(),
             groups: crate::groups::Groups::new(),
+            intel: crate::intel::Intel::new(),
+            focus_profiles: crate::focus::Focus::new(),
+            automations: crate::automations::Automations::new(),
+            clipboard: crate::clipboard::Clipboard::new(),
+            library: crate::library::Library::new(),
+            files2: crate::fileops::Files2::new(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::temp_dir().join("aether-trash")),
+            health: crate::health::Health::new(),
+            theme_studio: crate::theme_studio::Studio::new(theme.clone()),
+            widgets: crate::widgets_system::Widgets::new(),
+            profiles: crate::profiles::Profiles::new(),
+            a11y: crate::a11y::Accessibility::new(),
+            privacy: crate::privacy::Privacy::new(),
+            extensions: crate::extensions::Extensions::new(PathBuf::from(".")),
+            console: crate::devconsole::Console::new(),
+            updates: crate::updates::Updates::new(PathBuf::from(".")),
+            capture: crate::capture_studio::Studio::new(PathBuf::from(".")),
+            displays: crate::displays::Displays::new(),
+            audio: crate::audio_center::AudioCenter::new(),
+            hub: crate::screens::hub::HubState::default(),
+            automation_busy: false,
             groups_open: false,
             groups_view: crate::screens::groups::GroupsView::default(),
             session: crate::session::Session {
@@ -562,6 +614,8 @@ impl ShellCore {
             dock_position: args.dock_position.unwrap_or(saved.dock_position),
             dock_style: args.dock_style.unwrap_or(saved.dock_style),
             dock_size: args.dock_size.unwrap_or(saved.dock_size),
+            dock_pinned: vec![WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store],
+            dock_autohide: false,
             wallpaper: args.wallpaper.unwrap_or(saved.wallpaper),
             show_shortcuts: saved.show_shortcuts && !args.hide_icons,
             clock_widget: saved.clock_widget || args.widgets,
@@ -618,6 +672,12 @@ impl ShellCore {
         core.terminal.appearance = crate::terminal::Appearance::parse(&std::fs::read_to_string(core.config_path("terminal.conf")).unwrap_or_default());
         core.session = crate::session::Session::start(core.config_path("session.json"), true);
         core.workspace = core.desktops.current;
+        core.extensions = crate::extensions::Extensions::new(crate::extensions::default_dir(&core.config_dir));
+        core.updates = crate::updates::Updates::new(crate::updates::default_source(&core.config_dir));
+        core.capture = crate::capture_studio::Studio::new(crate::capture_studio::default_dir(&core.config_dir));
+        core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), core.config_dir.join("trash"));
+        core.init_intel();
+        core.load_extras();
         core.restore_session();
 
         match args.screen {
@@ -878,6 +938,349 @@ impl ShellCore {
         }
     }
 
+    /// Register every action the shell offers. Features call these ids instead
+    /// of touching each other's state (mission 56).
+    fn init_intel(&mut self) {
+        use crate::intel::{ActionSpec, ArgKind, ArgSpec};
+        use crate::intel::Permission::*;
+        let specs = vec![
+            ActionSpec::new("app.open", "Open an application", "Applications").detail("Open a registered Aether application.").needs(&[Windows]).arg(ArgSpec::text("app")),
+            ActionSpec::new("app.close", "Close an application", "Applications").needs(&[Windows]).arg(ArgSpec::text("app")),
+            ActionSpec::new("desktop.switch", "Switch desktop", "Desktops").needs(&[Windows]).arg(ArgSpec::text("index")),
+            ActionSpec::new("theme.set", "Activate a theme", "Appearance").needs(&[Theme]).arg(ArgSpec::text("recipe")),
+            ActionSpec::new("focus.activate", "Start a focus profile", "Focus").needs(&[Notifications, Audio]).arg(ArgSpec::text("profile")),
+            ActionSpec::new("focus.off", "Leave focus mode", "Focus").needs(&[Notifications]),
+            ActionSpec::new("notify", "Send a notification", "Notifications").needs(&[Notifications]).arg(ArgSpec::text("title")).arg(ArgSpec::optional("body", ArgKind::Text)),
+            ActionSpec::new("search", "Search everything", "Search").needs(&[Files]).arg(ArgSpec::text("query")),
+            ActionSpec::new("terminal.run", "Run a terminal command", "Terminal").needs(&[Terminal]).arg(ArgSpec::text("command")),
+            ActionSpec::new("widget.add", "Add a desktop widget", "Widgets").arg(ArgSpec::text("kind")),
+            ActionSpec::new("profile.activate", "Switch visual profile", "Profiles").needs(&[Theme]).arg(ArgSpec::text("profile")),
+            ActionSpec::new("automation.run", "Run a workflow", "Automations").arg(ArgSpec::text("workflow")),
+            ActionSpec::new("clipboard.clear", "Clear clipboard history", "Clipboard").needs(&[Clipboard]),
+            ActionSpec::new("hub.open", "Open the Aether Hub", "Applications"),
+            ActionSpec::new("capture.screen", "Capture the screen", "Studio"),
+        ];
+        for spec in specs {
+            if let Err(why) = self.intel.register(spec) {
+                self.console.error("intel", &why);
+            }
+        }
+        // Subscribe the pieces that need to hear about events.
+        let _ = self.intel.bus.subscribe("window.*", "automations");
+        let _ = self.intel.bus.subscribe("theme.changed", "console");
+        let _ = self.intel.bus.subscribe("action.failed", "console");
+    }
+
+    fn exec_action(&mut self, id: &str, args: &std::collections::BTreeMap<String, String>) -> Result<String, String> {
+        let get = |key: &str| args.get(key).cloned().unwrap_or_default();
+        match id {
+            "app.open" => {
+                let key = get("app");
+                let window = WindowId::from_key(&key).ok_or_else(|| format!("{key} is not an application in this build."))?;
+                self.handle(Cmd::Open(window));
+                Ok(format!("Opened {}", window.app_name()))
+            }
+            "app.close" => {
+                let key = get("app");
+                let window = WindowId::from_key(&key).ok_or_else(|| format!("{key} is not an application in this build."))?;
+                self.handle(Cmd::Close(window));
+                Ok(format!("Closed {}", window.app_name()))
+            }
+            "desktop.switch" => {
+                let index: usize = get("index").parse().map_err(|_| "The desktop index must be a number.".to_string())?;
+                if index >= self.desktops.len() {
+                    return Err(format!("Desktop {} does not exist.", index + 1));
+                }
+                self.switch_desktop(index);
+                Ok(format!("Desktop {}", index + 1))
+            }
+            "theme.set" => {
+                let recipe = get("recipe");
+                self.theme_studio.activate(&recipe)?;
+                let applied = self.theme_studio.apply(&mut self.theme);
+                self.text_scale = self.a11y.settings.text_scale * applied.text_scale;
+                self.reduced_motion = self.a11y.settings.reduced_motion || !applied.motion;
+                if let Some(wallpaper) = crate::prefs::Wallpaper::parse(&applied.wallpaper) {
+                    self.wallpaper = wallpaper;
+                }
+                self.emit("theme.changed", &[("recipe", &recipe)]);
+                self.save_extras();
+                Ok(format!("{} applied", applied.name))
+            }
+            "focus.activate" => {
+                let effects = self.focus_profiles.activate(&get("profile"))?;
+                self.apply_focus(&effects);
+                Ok(format!("{} is active", effects.name))
+            }
+            "focus.off" => {
+                if let Some(effects) = self.focus_profiles.deactivate() {
+                    self.notices.dnd = false;
+                    self.save_extras();
+                    Ok(format!("{} is off", effects.name))
+                } else {
+                    Err("No focus profile is active.".into())
+                }
+            }
+            "notify" => {
+                let title = get("title");
+                let body = get("body");
+                let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_secs() as i64).unwrap_or(0);
+                self.notices.push(crate::notifications::Category::System, &title, &body, at);
+                self.save_notices();
+                self.emit("notification.received", &[("title", &title)]);
+                Ok(format!("Notified: {title}"))
+            }
+            "search" => {
+                self.open_palette();
+                self.palette.query = get("query");
+                Ok("Palette open".into())
+            }
+            "terminal.run" => {
+                self.terminal.active_mut().input = get("command");
+                self.handle(Cmd::TerminalSubmit);
+                Ok("Command sent".into())
+            }
+            "widget.add" => {
+                let kind = crate::widgets_system::WidgetKind::parse(&get("kind")).ok_or_else(|| "Unknown widget kind.".to_string())?;
+                self.widgets.add(kind).ok_or_else(|| "No room for another widget.".to_string())?;
+                self.save_extras();
+                Ok(format!("{} added", kind.label()))
+            }
+            "profile.activate" => {
+                let effects = self.profiles.activate(&get("profile"))?;
+                self.apply_profile_effects(&effects);
+                Ok(format!("{} is active", effects.name))
+            }
+            "automation.run" => {
+                let id: u64 = get("workflow").parse().map_err(|_| "The workflow id must be a number.".to_string())?;
+                let context = self.automation_context();
+                let mut automations = std::mem::replace(&mut self.automations, crate::automations::Automations::new());
+                let result = automations.run(id, &context, &mut |action, args| self.exec_action(action, args));
+                self.automations = automations;
+                let report = result?;
+                self.save_extras();
+                Ok(report.summary())
+            }
+            "clipboard.clear" => {
+                let count = self.clipboard.clear();
+                self.save_extras();
+                Ok(format!("{count} entr(ies) cleared"))
+            }
+            "hub.open" => {
+                self.handle(Cmd::Open(WindowId::Hub));
+                Ok("Hub open".into())
+            }
+            "capture.screen" => {
+                let shot = self.capture.capture_screen()?;
+                Ok(format!("Saved {}", shot.path.display()))
+            }
+            other if other.starts_with("ext.") => {
+                let declared = self
+                    .extensions
+                    .items()
+                    .iter()
+                    .find_map(|extension| extension.manifest.actions.iter().find(|action| extension.manifest.action_id(&action.name) == other).map(|action| (extension.clone(), action.clone())));
+                let Some((extension, action)) = declared else { return Err(format!("{other} belongs to an extension that is not installed.")) };
+                if !extension.grants.has(action.primitive.permission()) {
+                    return Err(format!("{} has not been allowed {}.", extension.manifest.name, action.primitive.permission().label()));
+                }
+                let mapped = match action.primitive {
+                    crate::sdk::Primitive::OpenApp => "app.open",
+                    crate::sdk::Primitive::CloseApp => "app.close",
+                    crate::sdk::Primitive::Notify => "notify",
+                    crate::sdk::Primitive::SetTheme => "theme.set",
+                    crate::sdk::Primitive::SetFocus => "focus.activate",
+                    crate::sdk::Primitive::SwitchDesktop => "desktop.switch",
+                    crate::sdk::Primitive::TerminalRun => "terminal.run",
+                    crate::sdk::Primitive::Search => "search",
+                };
+                self.exec_action(mapped, args)
+            }
+            _ => Err(format!("No executor is registered for {id}.")),
+        }
+    }
+
+    pub fn run_action(&mut self, id: &str, pairs: Vec<(String, String)>) -> Result<String, String> {
+        let args: std::collections::BTreeMap<String, String> = pairs.into_iter().collect();
+        let mut intel = std::mem::replace(&mut self.intel, crate::intel::Intel::new());
+        let grants = intel.grants.clone();
+        let outcome = intel.execute(id, args, &grants, &mut |action, args| self.exec_action(action, args));
+        self.intel = intel;
+        match outcome {
+            Ok(value) => {
+                self.console.info("action", &format!("{id} -> {value}"));
+                Ok(value)
+            }
+            Err(error) => {
+                let why = error.message();
+                self.console.error("action", &format!("{id}: {why}"));
+                Err(why)
+            }
+        }
+    }
+
+    fn automation_context(&self) -> std::collections::BTreeMap<String, String> {
+        let mut context = std::collections::BTreeMap::new();
+        context.insert("desktop".into(), self.workspace.to_string());
+        context.insert("focus".into(), self.focus_profiles.active_id().unwrap_or("none").to_string());
+        context.insert("profile".into(), self.profiles.active_id().to_string());
+        context
+    }
+
+    /// Publish an event and let matching workflows run. Re-entrant publishes are
+    /// ignored so a workflow cannot start itself in a loop.
+    fn emit(&mut self, topic: &str, pairs: &[(&str, &str)]) {
+        let mut payload = std::collections::BTreeMap::new();
+        for (key, value) in pairs {
+            payload.insert((*key).to_string(), (*value).to_string());
+        }
+        self.intel.bus.publish(topic, "shell", payload.clone());
+        self.console.info("event", topic);
+        if self.automation_busy {
+            return;
+        }
+        let workflows = self.automations.match_event(topic, &payload);
+        if workflows.is_empty() {
+            return;
+        }
+        self.automation_busy = true;
+        for id in workflows {
+            self.handle(Cmd::AutomationRun(id));
+        }
+        self.automation_busy = false;
+    }
+
+    fn apply_focus(&mut self, effects: &crate::focus::Effects) {
+        self.notices.dnd = effects.notifications == Some(crate::focus::Notifications::None);
+        if let Some(volume) = effects.volume {
+            self.volume = volume;
+        }
+        if let Some(mode) = &effects.mode {
+            self.theme = self.theme.with_mode(if mode == "light" { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark });
+        }
+        if let Some(apps) = &effects.open_apps {
+            for app in apps {
+                if let Some(window) = WindowId::from_key(app) {
+                    if !self.windows.iter().any(|entry| entry.id == window && entry.open) {
+                        self.handle(Cmd::Open(window));
+                    }
+                }
+            }
+        }
+        if let Some(desktop) = effects.desktop {
+            if desktop < self.desktops.len() {
+                self.switch_desktop(desktop);
+            }
+        }
+        self.emit("focus.activated", &[("profile", &effects.profile)]);
+        self.save_extras();
+    }
+
+    fn apply_profile_effects(&mut self, effects: &crate::profiles::Effects) {
+        if self.theme_studio.activate(&effects.recipe).is_ok() {
+            let applied = self.theme_studio.apply(&mut self.theme);
+            self.text_scale = crate::a11y::Settings::clamp_scale(effects.text_scale * applied.text_scale);
+            self.reduced_motion = self.a11y.settings.reduced_motion || !applied.motion;
+        }
+        if let Some(wallpaper) = crate::prefs::Wallpaper::parse(&effects.wallpaper) {
+            self.wallpaper = wallpaper;
+        }
+        if let Some(position) = crate::prefs::DockPosition::parse(&effects.dock_position) {
+            self.dock_position = position;
+        }
+        if let Some(style) = crate::prefs::DockStyle::parse(&effects.dock_style) {
+            self.dock_style = style;
+        }
+        if let Some(size) = crate::prefs::DockSize::parse(&effects.dock_size) {
+            self.dock_size = size;
+        }
+        if let Some(shortcuts) = &effects.shortcuts {
+            self.shortcuts = crate::shortcuts::Shortcuts::parse(shortcuts);
+            self.save_shortcuts();
+        }
+        if let Some(focus) = &effects.focus {
+            if let Ok(applied) = self.focus_profiles.activate(focus) {
+                self.apply_focus(&applied);
+            }
+        }
+        self.emit("profile.activated", &[("profile", &effects.profile)]);
+        self.save_extras();
+    }
+
+    fn load_extras(&mut self) {
+        let names = [
+            "focus.txt", "automations.txt", "clipboard.txt", "library.txt", "profiles.txt", "a11y.txt", "privacy.txt", "widgets.txt", "themes.txt", "audio.txt", "displays.txt", "updates.txt", "permissions.txt",
+        ];
+        let mut files = std::collections::BTreeMap::new();
+        for name in names {
+            files.insert(name, std::fs::read_to_string(self.config_path(name)).unwrap_or_default());
+        }
+        let text = |name: &str| files.get(name).cloned().unwrap_or_default();
+        self.focus_profiles = crate::focus::Focus::parse(&text("focus.txt"));
+        let automations = text("automations.txt");
+        self.automations = if automations.trim().is_empty() { crate::automations::Automations::with_examples() } else { crate::automations::Automations::parse(&automations) };
+        self.clipboard = crate::clipboard::Clipboard::parse(&text("clipboard.txt"));
+        self.library = crate::library::Library::parse(&text("library.txt"));
+        self.profiles = crate::profiles::Profiles::parse(&text("profiles.txt"));
+        self.a11y = crate::a11y::Accessibility::parse(&text("a11y.txt"));
+        self.privacy = crate::privacy::Privacy::parse(&text("privacy.txt"));
+        let widgets = text("widgets.txt");
+        self.widgets = if widgets.trim().is_empty() { crate::widgets_system::Widgets::new() } else { crate::widgets_system::Widgets::parse(&widgets) };
+        let base = self.theme_studio.base().clone();
+        self.theme_studio = crate::theme_studio::Studio::parse(base, &text("themes.txt"));
+        self.audio = crate::audio_center::AudioCenter::parse(&text("audio.txt"));
+        self.displays = crate::displays::Displays::parse(&text("displays.txt"));
+        self.updates = crate::updates::Updates::parse(self.updates.source.clone(), &text("updates.txt"));
+        self.intel.parse_grants(&text("permissions.txt"));
+        let pins = text("dock-pins.txt");
+        if !pins.trim().is_empty() {
+            let parsed: Vec<WindowId> = pins.lines().filter_map(WindowId::from_key).filter(|id| *id != WindowId::FilesTab).collect();
+            if !parsed.is_empty() {
+                self.dock_pinned = parsed;
+            }
+        }
+        self.dock_autohide = text("dock-autohide.txt").trim() == "1";
+        self.clipboard.monitoring = self.privacy.clipboard_history;
+        self.extensions.discover();
+        self.text_scale = self.a11y.settings.text_scale;
+        self.high_contrast = self.a11y.settings.high_contrast;
+        self.reduced_motion = self.a11y.settings.reduced_motion;
+        if !text("themes.txt").trim().is_empty() {
+            let applied = self.theme_studio.apply(&mut self.theme);
+            self.text_scale = self.a11y.settings.text_scale * applied.text_scale;
+            if let Some(wallpaper) = crate::prefs::Wallpaper::parse(&applied.wallpaper) {
+                self.wallpaper = wallpaper;
+            }
+        }
+        self.console.info("shell", "Aether Hub state loaded");
+    }
+
+    pub fn save_extras(&self) {
+        let writes = [
+            ("focus.txt", self.focus_profiles.render()),
+            ("automations.txt", self.automations.render()),
+            ("clipboard.txt", self.clipboard.render()),
+            ("library.txt", self.library.render()),
+            ("profiles.txt", self.profiles.render()),
+            ("a11y.txt", self.a11y.render()),
+            ("privacy.txt", self.privacy.render()),
+            ("widgets.txt", self.widgets.render()),
+            ("themes.txt", self.theme_studio.render()),
+            ("audio.txt", self.audio.render()),
+            ("displays.txt", self.displays.render()),
+            ("updates.txt", self.updates.render()),
+            ("permissions.txt", self.intel.render()),
+            ("dock-pins.txt", self.dock_pinned.iter().map(|id| id.key()).collect::<Vec<_>>().join("
+")),
+            ("dock-autohide.txt", if self.dock_autohide { "1".to_string() } else { "0".to_string() }),
+        ];
+        for (name, text) in writes {
+            if let Err(error) = std::fs::write(self.config_path(name), text) {
+                eprintln!("hub state {name}: {error}");
+            }
+        }
+    }
+
     fn save_groups(&self) {
         if let Err(error) = self.groups.save(&self.config_path("groups.json")) {
             eprintln!("groups: {error}");
@@ -932,7 +1335,12 @@ impl ShellCore {
             ("palette", "Open the command palette", "Desktop"),
             ("groups", "Window groups", "Collections of windows used together"),
             ("groups-smart", "Group related windows", "Smart grouping of open windows"),
+            ("hub", "Aether Hub", "Clipboard, focus, automation, panels and developer tools"),
+            ("focus-toggle", "Leave focus mode", "Focus"),
         ];
+        for app in self.library.apps().iter().take(60) {
+            entries.push(crate::palette::Entry::new(&format!("libapp:{}", app.id), &app.name, &app.detail, crate::palette::Kind::App).with_keywords(&[&app.category]));
+        }
         for (id, title, detail) in commands {
             entries.push(crate::palette::Entry::new(&format!("cmd:{id}"), title, detail, crate::palette::Kind::Command));
         }
@@ -1001,6 +1409,8 @@ impl ShellCore {
         } else if let Some(name) = id.strip_prefix("term:") {
             self.handle(Cmd::Open(WindowId::Terminal));
             self.terminal.active_mut().input = format!("{name} ");
+        } else if let Some(name) = id.strip_prefix("libapp:") {
+            self.handle(Cmd::LibraryLaunch(name.to_string()));
         } else if let Some(name) = id.strip_prefix("cmd:") {
             self.run_command(name);
         }
@@ -1049,6 +1459,8 @@ impl ShellCore {
                 self.handle(Cmd::GroupSmart);
                 self.groups_open = true;
             }
+            "hub" => self.handle(Cmd::Open(WindowId::Hub)),
+            "focus-toggle" => self.handle(Cmd::IntelExec("focus.off".into(), Vec::new())),
             _ => {}
         }
     }
@@ -1611,6 +2023,56 @@ impl ShellCore {
                 self.shortcuts.reset_all();
                 self.save_shortcuts();
                 self.shortcut_view.message = Some("Every shortcut is back to its default.".into());
+            }
+            Cmd::IntelExec(id, pairs) => match self.run_action(&id, pairs) {
+                Ok(message) => {
+                    self.toast = Some((message, Instant::now()));
+                }
+                Err(why) => {
+                    self.toast = Some((why, Instant::now()));
+                }
+            },
+            Cmd::AutomationRun(id) => {
+                let context = self.automation_context();
+                let mut automations = std::mem::replace(&mut self.automations, crate::automations::Automations::new());
+                let result = automations.run(id, &context, &mut |action, args| self.exec_action(action, args));
+                self.automations = automations;
+                match result {
+                    Ok(report) => {
+                        self.console.info("automation", &report.summary());
+                        self.toast = Some((report.summary(), Instant::now()));
+                        self.save_extras();
+                    }
+                    Err(why) => {
+                        self.console.warn("automation", &why);
+                        self.toast = Some((why, Instant::now()));
+                    }
+                }
+            }
+            Cmd::ClipboardCopyText(text) => match crate::clipboard::Clipboard::write_platform(&text) {
+                Ok(()) => {
+                    self.clipboard.admit(&text, "hub");
+                    self.toast = Some(("Copied to the clipboard.".into(), Instant::now()));
+                }
+                Err(why) => {
+                    self.toast = Some((why, Instant::now()));
+                }
+            },
+            Cmd::LibraryLaunch(id) => match self.library.launch(&id) {
+                Ok(target) => {
+                    if let Some(window) = WindowId::from_key(&target) {
+                        self.handle(Cmd::Open(window));
+                    }
+                    self.save_extras();
+                    self.toast = Some((format!("{id} started."), Instant::now()));
+                }
+                Err(why) => {
+                    self.toast = Some((why, Instant::now()));
+                }
+            },
+            Cmd::ApplyProfile(effects) => {
+                self.apply_profile_effects(&effects);
+                self.toast = Some((format!("{} is active.", effects.name), Instant::now()));
             }
             Cmd::TerminalSubmit => {
                 let outcome = self.terminal.submit();
@@ -3210,6 +3672,10 @@ impl ShellCore {
             );
         }
 
+        let theme_name = self.theme_studio.active().name.clone();
+        let widget_top = self.top_inset();
+        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.health, &self.library, &self.theme, ty, ui, screen, widget_top, self.workspace, &theme_name, cmds);
+
         if self.show_shortcuts {
             let shortcuts = [
                 ("design", self.design_dir(), "Tokens and renders"),
@@ -3596,6 +4062,7 @@ impl ShellCore {
                 WindowId::Dev => Icon::Code,
                 WindowId::Gaming => Icon::Gamepad,
                 WindowId::Browser => Icon::Window,
+                WindowId::Hub => Icon::Grid,
                 WindowId::Spaces => Icon::Grid,
                 WindowId::Skills => Icon::Aether,
                 WindowId::Organization => Icon::Network,
@@ -4009,6 +4476,11 @@ impl ShellCore {
                     WindowId::Builder => crate::screens::builder::draw(&mut self.builder, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Terminal => crate::screens::terminal::draw(&mut self.terminal, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::Timeline => crate::screens::timeline::draw(&mut self.timeline, &mut self.timeline_view, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
+                    WindowId::Hub => {
+                        if crate::screens::hub::draw(self, body_ui, body, cmds) {
+                            self.save_extras();
+                        }
+                    }
                 }
             });
 
@@ -4077,17 +4549,49 @@ impl ShellCore {
     }
 
     fn dock(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        // Existing dock slots use the same glyphs as the launcher.
+        fn dock_icon(id: WindowId) -> Icon {
+            match id {
+                WindowId::Files | WindowId::FilesTab => Icon::Files,
+                WindowId::Monitor | WindowId::DisplayAudio => Icon::Monitor,
+                WindowId::Settings => Icon::Settings,
+                WindowId::Assistant | WindowId::Skills => Icon::Aether,
+                WindowId::Store => Icon::Store,
+                WindowId::Recovery => Icon::Shield,
+                WindowId::Hardware => Icon::Chip,
+                WindowId::Power => Icon::Bolt,
+                WindowId::Connect | WindowId::Network => Icon::Network,
+                WindowId::Dev => Icon::Code,
+                WindowId::Gaming => Icon::Gamepad,
+                WindowId::Browser => Icon::Window,
+                WindowId::Terminal => Icon::Code,
+                WindowId::Timeline => Icon::Refresh,
+                WindowId::Hub => Icon::Grid,
+                _ => Icon::Grid,
+            }
+        }
         let ctx = ui.ctx().clone();
         let painter = ui.painter().clone();
         let (slot, glyph, pad, gap, _thickness) = match self.dock_size {
             DockSize::Compact => (38.0, 17.0, 8.0, 8.0, 50.0),
             DockSize::Expanded => (48.0, 21.0, 12.0, 10.0, 62.0),
         };
-        // Five dock slots. FilesTab is a capture-only variant and never gets a slot.
-        let apps = [WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store];
-        let glyphs = [Icon::Files, Icon::Monitor, Icon::Settings, Icon::Aether, Icon::Store];
+        // Pinned dock slots. FilesTab is a capture-only variant and never gets a slot.
+        let mut apps: Vec<WindowId> = self.dock_pinned.iter().copied().filter(|id| *id != WindowId::FilesTab).collect();
+        apps.truncate(5);
+        if apps.is_empty() {
+            apps = vec![WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store];
+        }
+        let glyphs: Vec<Icon> = apps.iter().map(|id| dock_icon(*id)).collect();
         let count = apps.len() as f32;
         let (rect, vertical) = self.dock_layout(screen);
+        // Auto hide: the dock is only drawn while the pointer is near its edge.
+        if self.dock_autohide {
+            let near = ui.ctx().pointer_hover_pos().map(|pos| rect.expand(30.0).contains(pos)).unwrap_or(true);
+            if !near {
+                return;
+            }
+        }
         let radius = if self.dock_style == DockStyle::Taskbar {
             0.0
         } else {
@@ -4175,7 +4679,14 @@ impl ShellCore {
                     painter.line_segment([Pos2::new(hit.center().x - 7.0, hit.bottom() - 2.0), Pos2::new(hit.center().x + 7.0, hit.bottom() - 2.0)], Stroke::new(2.0, self.theme.colors.accent()));
                 }
             }
-            widgets::tooltip(ui, &response, id.app_name(), &self.theme, ty, &self.materials, self.glass_options());
+            let running = self.windows.iter().filter(|window| window.open && window.id == *id).count();
+            if running > 1 {
+                let badge = Rect::from_center_size(Pos2::new(hit.right() - 4.0, hit.top() + 4.0), Vec2::splat(13.0));
+                painter.circle_filled(badge.center(), 6.5, self.theme.colors.accent());
+                painter.text(badge.center(), Align2::CENTER_CENTER, running.to_string(), ty.regular(9.0), self.theme.colors.surface(0));
+            }
+            let label = if running > 0 { format!("{} · {} open", id.app_name(), running) } else { id.app_name().to_string() };
+            widgets::tooltip(ui, &response, &label, &self.theme, ty, &self.materials, self.glass_options());
             if widgets::activated(&ctx, &response, focused) {
                 cmds.push(Cmd::Toggle(*id));
             }
@@ -4190,6 +4701,7 @@ impl ShellCore {
         }
     }
 
+    /// The glyph a pinned app shows on the dock.
     /// Material settings, copied so screens can paint glass without borrowing
     /// the whole shell.
     pub fn glass_options(&self) -> crate::materials::GlassOptions {

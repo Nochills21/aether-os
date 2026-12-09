@@ -26,6 +26,17 @@ frames, through a short transition. Panels cover notifications with quick
 settings, a real month calendar, volume/brightness overlays, an Alt+Tab
 switcher and a lock screen.
 
+## Aether Hub
+
+One new window, `WindowId::Hub`, holds the second wave behind eleven sections:
+Home, Files, Clipboard, Apps, Focus, Automate, System, Look, Access, Studio and
+Developer. It opens from the palette command "Aether Hub". The sections run on
+library modules in `shell/src/` (file manager, clipboard, app library, focus,
+automations, health, theme studio, widgets, profiles, accessibility, privacy,
+extensions, console, updates, capture, displays, audio) and reach the shell
+through the Intelligence Layer: an action registry with argument checks and
+grants, and an event bus that workflows subscribe to.
+
 New windows: a command palette with system-wide search, an activity timeline,
 window groups, a shortcut editor and Aether Terminal. The terminal runs real
 commands through the platform shell, streams stdout and stderr, shows an exit
@@ -62,7 +73,7 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 228 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 235 synthetic-input assertions
 python tests/test_interactions.py   # fails when an interaction assertion regresses
 python tests/test_design_renders.py # 5 layout-proof tests -> OK
 bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS
@@ -166,8 +177,8 @@ CI gate covers it.
 
 | Count | Measured from |
 | --- | --- |
-| 268 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
-| 228 synthetic-input assertions | `aether-shell --test-interactions` |
+| 474 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
+| 235 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |

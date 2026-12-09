@@ -3,7 +3,26 @@
 //! parsed from `design/theme.toml`.
 
 mod activity;
+mod a11y;
 mod app;
+mod audio_center;
+mod automations;
+mod capture_studio;
+mod clipboard;
+mod devconsole;
+mod displays;
+mod extensions;
+mod fileops;
+mod focus;
+mod health;
+mod intel;
+mod library;
+mod privacy;
+mod profiles;
+mod sdk;
+mod theme_studio;
+mod updates;
+mod widgets_system;
 mod capture;
 mod interaction;
 mod fonts;

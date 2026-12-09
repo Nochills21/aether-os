@@ -238,7 +238,7 @@ promote the adapter.
 
 New library modules under `shell/src/`, each with integration tests in
 `shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
-test binaries**; the interaction harness is **228 assertions, 0 failed**.
+test binaries**; the interaction harness is **235 assertions, 0 failed**.
 
 - **M24 command palette** — `palette.rs` (ranked index, recent entries, search
   history, filter, bounded file index) and the palette overlay in `app.rs`.
@@ -310,3 +310,43 @@ palette, terminal, timeline and group overlays start and draw for 2 s without a
 panic at 1280x800; their look is **not visually verified**. Hardware-dependent
 behaviour (real brightness, real workspace compositor) is unchanged and still
 **LIMITED**.
+
+## Expansion Wave 2 — missions 35 to 56 (Aether Hub)
+
+The second wave adds an Intelligence Layer and one new window, **Aether Hub**,
+with eleven sections. The layer (`shell/src/intel.rs`) owns the action registry,
+the event bus and grants, so features call actions and publish events instead of
+reaching into each other. The shell registers fifteen actions at boot and runs
+them through one executor. Workflows react to events through the same bus.
+
+| Mission | State | Notes |
+| --- | --- | --- |
+| 35 Files 2.0 | Implemented | `fileops.rs` engine plus the Hub Files section: tabs, two panes, breadcrumbs, filter, sorting, selection, copy/move/delete-to-trash/rename/create folder, undo and redo, search, previews from a capped text read. |
+| 36 Clipboard history | Implemented | `clipboard.rs`: dedupe, pins, retention, search, privacy gate that refuses password-like text, images kept as markers. Real platform read/write on Windows and Linux. |
+| 37 Application library | Implemented | `library.rs`: 21 shell apps plus real Start Menu and XDG discovery, categories, favourites, recents, collections, search. Palette entries run through it. |
+| 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. No thumbnail previews: window capture is not available on this host. |
+| 39 Multi-monitor | Limited | `displays.rs` reads real screens and scales, keeps profiles and clamps windows to a screen. Changing resolution or arrangement is refused because the shell has no platform call for it. |
+| 40 Automations | Implemented | `automations.rs`: triggers, conditions, sequential and conditional steps, failure handling, history, examples, persistence. Steps call registered actions only. |
+| 41 Focus modes | Implemented | `focus.rs`: five built-in profiles plus custom ones, notification, volume, mode, apps and desktop effects, startup rules, persistence. |
+| 42 Health center | Implemented | `health.rs`: Windows CIM and Linux `/proc` probes, thresholds, alerts and history. No fabricated numbers; a failed probe reports the error. |
+| 43 Backup | Implemented | Reuses `recovery.rs` for preference archives; Hub exports, validates and restores with confirmation. |
+| 44 Theme Studio | Implemented | `theme_studio.rs`: five recipes, accent, radius, type scale, motion and wallpaper, applied to the shared `Theme` from the base every time. |
+| 45 Widgets | Implemented | `widgets_system.rs`: 12×8 grid, six kinds, add, move, resize, remove, persistence. The desktop paints clock, calendar, note, health, shortcuts and info widgets. |
+| 46 Profiles | Implemented | `profiles.rs`: visual profiles with theme, wallpaper, scale, dock, shortcuts and focus; the UI states that these are not OS accounts. |
+| 47 Accessibility | Implemented | `a11y.rs`: text scale, contrast, motion, focus ring, larger targets, labels; applied to the shell theme and focus model. A real platform accessibility tree is not exposed. |
+| 48 Security and privacy | Implemented | `privacy.rs`: permission rows come from the action registry, toggles revoke grants, sensitive actions warn. No score is shown. |
+| 49 App Center | Implemented | Reuses `store.rs` for install and remove with real package commands and progress; compatibility text stays generic. |
+| 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, frame series, history, export and delete. Window capture and video recording are refused with a stated reason. |
+| 51 Update center | Implemented | `updates.rs`: real component versions, local manifest check, version compare. Install is refused because there is no signed channel. |
+| 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. |
+| 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. No remote repository. |
+| 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. |
+| 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, master volume, mute. Per-app volume is stated as unsupported on this host. |
+| 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
+
+Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
+suite passes, and the input harness runs 235 assertions. The offscreen renderer
+still returns "not implemented" on this Windows host, so the Hub and the desktop
+widgets are not visually verified. Known gaps: no window thumbnails, no video
+recording, no display arrangement changes, no OS accessibility tree, no remote
+extension or update channel.

@@ -1,4 +1,6 @@
 pub mod assistant;
+pub mod desktop_widgets;
+pub mod hub;
 pub mod browser;
 pub mod builder;
 pub mod control;

@@ -170,6 +170,12 @@ impl Colors {
         pairs
     }
 
+    /// Replace one resolved token. The Theme Studio uses this so an accent
+    /// reaches every surface at once instead of each screen keeping a copy.
+    pub fn set(&mut self, key: &str, value: Color32) {
+        self.map.insert(key.to_string(), value);
+    }
+
     pub fn surface(&self, level: u8) -> Color32 {
         self.get(&format!("surface-{level}"))
     }

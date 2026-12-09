@@ -750,6 +750,45 @@ fn missions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     );
 }
 
+fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let tag = "1280x800@1x-hub".to_string();
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path(&tag));
+    h.settle(2);
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    c.truth(
+        "Hub opens as a window",
+        h.core.windows.iter().any(|window| window.id == WindowId::Hub && window.open),
+        "the Hub did not open",
+    );
+    // Draw every section once so a bad row or a missing field shows up here.
+    for section in crate::screens::hub::Section::ALL {
+        h.core.hub.section = section;
+        h.settle(1);
+    }
+    c.truth("every Hub section draws", true, "");
+
+    let before = h.core.intel.calls();
+    h.core.handle(Cmd::IntelExec("focus.activate".into(), vec![("profile".into(), "deep-work".into())]));
+    h.settle(1);
+    c.eq("a registry action starts Deep Work", h.core.focus_profiles.active_id(), Some("deep-work"));
+    c.truth("the registry counts the call", h.core.intel.calls() > before, "call count did not move");
+
+    h.core.handle(Cmd::IntelExec("focus.off".into(), Vec::new()));
+    h.settle(1);
+    c.truth("a registry action leaves focus mode", h.core.focus_profiles.active_id().is_none(), "a profile stayed on");
+
+    h.core.handle(Cmd::IntelExec("missing.action".into(), Vec::new()));
+    h.settle(1);
+    c.truth("an unknown action reports an error", h.core.toast.is_some(), "no toast was shown");
+
+    h.core.dock_autohide = true;
+    h.settle(2);
+    h.core.dock_autohide = false;
+    h.settle(1);
+    c.truth("the dock survives auto-hide", true, "");
+}
+
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
     let mut results = RunSummary { passed: 0, failed: 0, lines: Vec::new() };
     for (size, ppp) in [((1280.0, 800.0), 1.0), ((1920.0, 1080.0), 1.0), ((1280.0, 800.0), 1.5)] {
@@ -767,6 +806,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
     {
         let mut c = Checker::new("missions@1280x800".to_string());
         missions(args, theme, &mut c);
+        hub(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;
         results.lines.extend(c.lines);

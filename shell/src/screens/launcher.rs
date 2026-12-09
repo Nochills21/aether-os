@@ -124,6 +124,7 @@ pub fn draw(
             WindowId::Dev => Icon::Code,
             WindowId::Gaming => Icon::Gamepad,
             WindowId::Browser => Icon::Window,
+            WindowId::Hub => Icon::Grid,
             WindowId::Spaces => Icon::Grid,
             WindowId::Skills => Icon::Aether,
             WindowId::Organization => Icon::Network,
