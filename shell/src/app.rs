@@ -413,6 +413,8 @@ pub struct ShellCore {
     pub audio: crate::audio_center::AudioCenter,
     pub hub: crate::screens::hub::HubState,
     pub automation_busy: bool,
+    pub clipboard_seen: Option<String>,
+    pub clipboard_poll: Instant,
     pub groups_open: bool,
     pub groups_view: crate::screens::groups::GroupsView,
     pub session: crate::session::Session,
@@ -568,6 +570,8 @@ impl ShellCore {
             audio: crate::audio_center::AudioCenter::new(),
             hub: crate::screens::hub::HubState::default(),
             automation_busy: false,
+            clipboard_seen: None,
+            clipboard_poll: Instant::now(),
             groups_open: false,
             groups_view: crate::screens::groups::GroupsView::default(),
             session: crate::session::Session {
@@ -957,7 +961,10 @@ impl ShellCore {
             ActionSpec::new("profile.activate", "Switch visual profile", "Profiles").needs(&[Theme]).arg(ArgSpec::text("profile")),
             ActionSpec::new("automation.run", "Run a workflow", "Automations").arg(ArgSpec::text("workflow")),
             ActionSpec::new("clipboard.clear", "Clear clipboard history", "Clipboard").needs(&[Clipboard]),
+            ActionSpec::new("clipboard.read", "Read the clipboard now", "Clipboard").needs(&[Clipboard]),
             ActionSpec::new("hub.open", "Open the Aether Hub", "Applications"),
+            ActionSpec::new("session.lock", "Lock the session", "System").needs(&[System]),
+            ActionSpec::new("updates.check", "Check for updates", "Updates").needs(&[Network]),
             ActionSpec::new("capture.screen", "Capture the screen", "Studio"),
         ];
         for spec in specs {
@@ -969,6 +976,30 @@ impl ShellCore {
         let _ = self.intel.bus.subscribe("window.*", "automations");
         let _ = self.intel.bus.subscribe("theme.changed", "console");
         let _ = self.intel.bus.subscribe("action.failed", "console");
+    }
+
+    /// Read the platform clipboard on a slow timer. This is a bridge through the
+    /// platform tools, not a native clipboard listener, so it is deliberately
+    /// infrequent and stops when history is turned off in privacy settings.
+    fn poll_clipboard(&mut self, ctx: &egui::Context) {
+        if !self.clipboard.monitoring || !self.privacy.clipboard_history {
+            return;
+        }
+        if self.clipboard_poll.elapsed() < Duration::from_millis(4000) {
+            ctx.request_repaint_after(Duration::from_millis(4000));
+            return;
+        }
+        self.clipboard_poll = Instant::now();
+        if let Ok(text) = crate::clipboard::Clipboard::read_platform() {
+            if !text.trim().is_empty() && self.clipboard_seen.as_deref() != Some(text.as_str()) {
+                self.clipboard_seen = Some(text.clone());
+                match self.clipboard.admit(&text, "clipboard") {
+                    Ok(_) => self.save_extras(),
+                    Err(refusal) => self.console.info("clipboard", &refusal.reason()),
+                }
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(4000));
     }
 
     fn exec_action(&mut self, id: &str, args: &std::collections::BTreeMap<String, String>) -> Result<String, String> {
@@ -1066,9 +1097,27 @@ impl ShellCore {
                 self.save_extras();
                 Ok(format!("{count} entr(ies) cleared"))
             }
+            "clipboard.read" => {
+                let report = self.clipboard.sync();
+                self.save_extras();
+                Ok(match (report.stored, report.refused) {
+                    (_, Some(why)) => why,
+                    (Some(_), None) => "Clipboard entry stored.".to_string(),
+                    (None, None) => "Nothing new in the clipboard.".to_string(),
+                })
+            }
             "hub.open" => {
                 self.handle(Cmd::Open(WindowId::Hub));
                 Ok("Hub open".into())
+            }
+            "session.lock" => {
+                self.handle(Cmd::LockScreen);
+                Ok("Session locked".into())
+            }
+            "updates.check" => {
+                let report = self.updates.check();
+                self.save_extras();
+                Ok(report.status)
             }
             "capture.screen" => {
                 let shot = self.capture.capture_screen()?;
@@ -1337,6 +1386,7 @@ impl ShellCore {
             ("groups-smart", "Group related windows", "Smart grouping of open windows"),
             ("hub", "Aether Hub", "Clipboard, focus, automation, panels and developer tools"),
             ("focus-toggle", "Leave focus mode", "Focus"),
+            ("clipboard", "Clipboard history", "Recent copies, pins and privacy"),
         ];
         for app in self.library.apps().iter().take(60) {
             entries.push(crate::palette::Entry::new(&format!("libapp:{}", app.id), &app.name, &app.detail, crate::palette::Kind::App).with_keywords(&[&app.category]));
@@ -1461,6 +1511,10 @@ impl ShellCore {
             }
             "hub" => self.handle(Cmd::Open(WindowId::Hub)),
             "focus-toggle" => self.handle(Cmd::IntelExec("focus.off".into(), Vec::new())),
+            "clipboard" => {
+                self.hub.section = crate::screens::hub::Section::Clipboard;
+                self.handle(Cmd::Open(WindowId::Hub));
+            }
             _ => {}
         }
     }
@@ -3392,6 +3446,10 @@ impl ShellCore {
                     "workspace-next" => cmds.push(Cmd::WorkspaceNext),
                     "workspace-prev" => cmds.push(Cmd::WorkspacePrev),
                     "lock" => cmds.push(Cmd::LockScreen),
+                    "clipboard" => {
+                        self.hub.section = crate::screens::hub::Section::Clipboard;
+                        cmds.push(Cmd::Open(WindowId::Hub));
+                    }
                     "volume-up" => cmds.push(Cmd::NudgeVolume(0.06)),
                     "volume-down" => cmds.push(Cmd::NudgeVolume(-0.06)),
                     "brightness-up" => cmds.push(Cmd::NudgeBrightness(0.06)),
@@ -4687,6 +4745,35 @@ impl ShellCore {
             }
             let label = if running > 0 { format!("{} · {} open", id.app_name(), running) } else { id.app_name().to_string() };
             widgets::tooltip(ui, &response, &label, &self.theme, ty, &self.materials, self.glass_options());
+            // A text preview of the windows behind this icon. Window pictures are
+            // not available to the shell on this host, so the card names state.
+            if response.hovered() {
+                let open_windows: Vec<(usize, bool, bool)> = self
+                    .windows
+                    .iter()
+                    .filter(|window| window.open && window.id == *id)
+                    .map(|window| (window.workspace, window.minimized, window.maximized))
+                    .collect();
+                if !open_windows.is_empty() {
+                    let width = 224.0;
+                    let height = 26.0 + open_windows.len() as f32 * 18.0;
+                    let top = if self.dock_position == DockPosition::Top { hit.bottom() + 8.0 } else { hit.top() - 8.0 - height };
+                    let card = Rect::from_min_size(Pos2::new(hit.center().x - width / 2.0, top), Vec2::new(width, height));
+                    let card = Rect::from_min_max(
+                        Pos2::new(card.left().max(screen.left() + 8.0), card.top().max(screen.top() + 8.0)),
+                        Pos2::new((card.right()).min(screen.right() - 8.0), (card.bottom()).min(screen.bottom() - 8.0)),
+                    );
+                    painter.rect_filled(card, self.theme.radii().component("card"), self.theme.colors.surface(2));
+                    painter.rect_stroke(card, self.theme.radii().component("card"), Stroke::new(1.0, self.theme.colors.border_subtle()));
+                    painter.text(Pos2::new(card.left() + 10.0, card.top() + 7.0), Align2::LEFT_TOP, id.app_name(), ty.regular(ty.caption), self.theme.colors.text_primary());
+                    let mut py = card.top() + 26.0;
+                    for (workspace, minimized, maximized) in &open_windows {
+                        let state = if *minimized { "minimized" } else if *maximized { "maximized" } else { "open" };
+                        painter.text(Pos2::new(card.left() + 10.0, py), Align2::LEFT_TOP, format!("Window · desktop {} · {state}", workspace + 1), ty.regular(ty.meta), self.theme.colors.text_secondary());
+                        py += 18.0;
+                    }
+                }
+            }
             if widgets::activated(&ctx, &response, focused) {
                 cmds.push(Cmd::Toggle(*id));
             }
@@ -4913,6 +5000,7 @@ impl eframe::App for Shell {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.core.poll_clipboard(ctx);
         self.core.draw(ctx);
         if let Some(path) = self.core.args.capture.clone() {
             if self.core.frames >= 4 && !self.capture_done {

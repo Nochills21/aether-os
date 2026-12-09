@@ -87,6 +87,8 @@ pub struct HubState {
     pub rename_to: String,
     pub rename_target: Option<std::path::PathBuf>,
     pub found: Vec<(String, String)>,
+    pub collection_name: String,
+    pub collection_pick: u64,
 }
 
 impl Default for HubState {
@@ -104,6 +106,8 @@ impl Default for HubState {
             rename_to: String::new(),
             rename_target: None,
             found: Vec::new(),
+            collection_name: String::new(),
+            collection_pick: 0,
         }
     }
 }
@@ -345,6 +349,73 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             }
             cy += 36.0;
 
+            // Deep search and cross-pane operations.
+            let search_field = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(240.0, 26.0));
+            u.field(search_field, "f-search", "Search here and below", &mut hub.file_query);
+            let go = Rect::from_min_size(Pos2::new(search_field.right() + 8.0, cy), Vec2::new(76.0, 26.0));
+            if u.button(go, "f-search-go", "Search", false, true) {
+                let hits = core.files2.search(&hub.file_query.clone(), 40);
+                hub.found = hits.into_iter().map(|entry| (entry.path.display().to_string(), if entry.dir { format!("{}/", entry.name) } else { entry.name })).collect();
+                hub.region_note = format!("{} match(es).", hub.found.len());
+            }
+            let all = Rect::from_min_size(Pos2::new(go.right() + 12.0, cy), Vec2::new(90.0, 26.0));
+            if u.button(all, "f-select-all", "Select all", false, true) {
+                let count = core.files2.select_all();
+                hub.region_note = format!("{count} selected.");
+                changed = true;
+            }
+            let copy = Rect::from_min_size(Pos2::new(all.right() + 8.0, cy), Vec2::new(150.0, 26.0));
+            if u.button(copy, "f-copy-pane", "Copy to other pane", false, core.files2.dual) {
+                match core.files2.second.as_ref().map(|pane| pane.path.clone()) {
+                    Some(dest) => match core.files2.copy_selected(&dest) {
+                        Ok(count) => hub.region_note = format!("{count} copied."),
+                        Err(why) => hub.region_note = why,
+                    },
+                    None => hub.region_note = "Turn on two panes first.".into(),
+                }
+                changed = true;
+            }
+            let mv = Rect::from_min_size(Pos2::new(copy.right() + 8.0, cy), Vec2::new(150.0, 26.0));
+            if u.button(mv, "f-move-pane", "Move to other pane", false, core.files2.dual) {
+                match core.files2.second.as_ref().map(|pane| pane.path.clone()) {
+                    Some(dest) => match core.files2.move_selected(&dest) {
+                        Ok(count) => hub.region_note = format!("{count} moved."),
+                        Err(why) => hub.region_note = why,
+                    },
+                    None => hub.region_note = "Turn on two panes first.".into(),
+                }
+                changed = true;
+            }
+            cy += 34.0;
+            if !hub.found.is_empty() {
+                let mut x = area.left();
+                let results = hub.found.clone();
+                for (index, (path, name)) in results.iter().take(6).enumerate() {
+                    let chip = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(180.0, 24.0));
+                    if u.chip(chip, &format!("fhit{index}"), name, false) {
+                        let target = std::path::PathBuf::from(path);
+                        if target.is_dir() {
+                            if let Err(why) = core.files2.navigate(target) {
+                                hub.region_note = why;
+                            }
+                        } else {
+                            core.files2.select_only(&target);
+                            hub.rename_target = Some(target.clone());
+                            hub.rename_to = target.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                        }
+                        changed = true;
+                    }
+                    x += 188.0;
+                    if x + 180.0 > area.right() {
+                        x = area.left();
+                        cy += 30.0;
+                    }
+                }
+                cy += 34.0;
+            } else {
+                cy += 2.0;
+            }
+
             // Listing and preview.
             let list_area = Rect::from_min_max(Pos2::new(area.left(), cy), Pos2::new(area.left() + (area.width() - 300.0).max(240.0), area.bottom() - 8.0));
             let preview_area = Rect::from_min_max(Pos2::new(list_area.right() + 16.0, cy), Pos2::new(area.right(), area.bottom() - 8.0));
@@ -486,6 +557,73 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 changed = true;
             }
             cy += 36.0;
+            // Categories, recents and collections.
+            let mut x = area.left();
+            let mut categories = vec![("All".to_string(), None)];
+            for category in core.library.categories().into_iter().take(5) {
+                categories.push((category.clone(), Some(category)));
+            }
+            for (label, value) in categories {
+                let active = core.library.category == value;
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(96.0, 24.0));
+                if u.chip(rect, &format!("cat-{label}"), &label, active) {
+                    core.library.category = value;
+                    changed = true;
+                }
+                x += 102.0;
+                if x + 96.0 > area.right() {
+                    x = area.left();
+                    cy += 30.0;
+                }
+            }
+            cy += 32.0;
+            let recents: Vec<String> = core.library.recents().iter().take(4).map(|(app, _)| app.name.clone()).collect();
+            let recent_line = if recents.is_empty() { "No recent applications yet.".to_string() } else { format!("Recent: {}", recents.join(", ")) };
+            u.faint(Pos2::new(area.left(), cy), &recent_line);
+            cy += 26.0;
+            let collections: Vec<(u64, String, usize)> = core.library.collections().iter().map(|collection| (collection.id, collection.name.clone(), collection.members.len())).collect();
+            let mut x = area.left();
+            for (id, name, members) in &collections {
+                let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(140.0, 24.0));
+                if u.chip(rect, &format!("coll-{id}"), &format!("{name} · {members}"), hub.collection_pick == *id) {
+                    hub.collection_pick = if hub.collection_pick == *id { 0 } else { *id };
+                }
+                x += 146.0;
+                if x + 140.0 > area.right() {
+                    x = area.left();
+                    cy += 30.0;
+                }
+            }
+            let field = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(160.0, 24.0));
+            u.field(field, "coll-name", "New collection", &mut hub.collection_name);
+            let make = Rect::from_min_size(Pos2::new(field.right() + 6.0, cy), Vec2::new(62.0, 24.0));
+            if u.button(make, "coll-make", "Create", false, !hub.collection_name.trim().is_empty()) {
+                match core.library.create_collection(&hub.collection_name.clone()) {
+                    Ok(id) => {
+                        hub.collection_pick = id;
+                        hub.collection_name.clear();
+                    }
+                    Err(why) => note = why,
+                }
+                changed = true;
+            }
+            if hub.collection_pick != 0 {
+                let add = Rect::from_min_size(Pos2::new(make.right() + 6.0, cy), Vec2::new(96.0, 24.0));
+                if u.button(add, "coll-add", "Add selected", false, core.library.selected().is_some()) {
+                    if let Some(app) = core.library.selected() {
+                        let id = app.id.clone();
+                        core.library.add_to_collection(hub.collection_pick, &id);
+                        changed = true;
+                    }
+                }
+                let drop = Rect::from_min_size(Pos2::new(add.right() + 6.0, cy), Vec2::new(84.0, 24.0));
+                if u.button(drop, "coll-drop", "Remove", false, true) {
+                    core.library.remove_collection(hub.collection_pick);
+                    hub.collection_pick = 0;
+                    changed = true;
+                }
+            }
+            cy += 34.0;
             let apps: Vec<(String, String, String, bool)> = core.library.filtered().iter().take(10).map(|app| (app.id.clone(), app.name.clone(), app.category.clone(), core.library.is_favorite(&app.id))).collect();
             if apps.is_empty() {
                 u.faint(Pos2::new(area.left(), cy), "No application matches that word.");
@@ -493,6 +631,15 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             for (id, name, category, favorite) in apps {
                 let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 30.0));
                 u.painter.rect_filled(row, theme.radii().component("control"), theme.colors.surface(1));
+                let title_hit = u.ui.interact(Rect::from_min_size(row.left_top(), Vec2::new(row.width() - 230.0, row.height())), egui::Id::new(("hub-app-row", &id)), egui::Sense::click());
+                if title_hit.clicked() {
+                    while core.library.selected().map(|app| app.id.as_str()) != Some(id.as_str()) {
+                        core.library.move_cursor(1);
+                        if core.library.cursor > core.library.filtered().len() {
+                            break;
+                        }
+                    }
+                }
                 u.painter.text(Pos2::new(row.left() + 10.0, row.center().y), Align2::LEFT_CENTER, &name, u.ty.regular(u.ty.caption), theme.colors.text_primary());
                 u.faint(Pos2::new(row.right() - 202.0, row.center().y - 7.0), &category);
                 let star = Rect::from_center_size(Pos2::new(row.right() - 110.0, row.center().y), Vec2::new(54.0, 22.0));

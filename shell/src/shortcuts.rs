@@ -325,7 +325,7 @@ struct Spec {
     default: &'static str,
 }
 
-const SPECS: [Spec; 29] = [
+const SPECS: [Spec; 30] = [
     Spec { action: "palette", label: "Open the command palette", category: Category::Desktop, scope: Scope::Global, default: "Ctrl+K" },
     Spec { action: "launcher", label: "Open the app launcher", category: Category::Desktop, scope: Scope::Global, default: "Ctrl+Space" },
     Spec { action: "notifications", label: "Open notifications", category: Category::Desktop, scope: Scope::Global, default: "Ctrl+N" },
@@ -347,6 +347,7 @@ const SPECS: [Spec; 29] = [
     Spec { action: "workspace-next", label: "Next workspace", category: Category::Workspaces, scope: Scope::Global, default: "Ctrl+Alt+Page Down" },
     Spec { action: "workspace-prev", label: "Previous workspace", category: Category::Workspaces, scope: Scope::Global, default: "Ctrl+Alt+Page Up" },
     Spec { action: "lock", label: "Lock the screen", category: Category::System, scope: Scope::Global, default: "Ctrl+Alt+L" },
+    Spec { action: "clipboard", label: "Open clipboard history", category: Category::System, scope: Scope::Global, default: "Ctrl+Alt+V" },
     Spec { action: "volume-up", label: "Raise the volume", category: Category::System, scope: Scope::Global, default: "Ctrl+Alt+Up" },
     Spec { action: "volume-down", label: "Lower the volume", category: Category::System, scope: Scope::Global, default: "Ctrl+Alt+Down" },
     Spec { action: "brightness-up", label: "Raise the brightness", category: Category::System, scope: Scope::Global, default: "Ctrl+Alt+Right" },

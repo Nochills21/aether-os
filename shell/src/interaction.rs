@@ -787,6 +787,45 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     h.core.dock_autohide = false;
     h.settle(1);
     c.truth("the dock survives auto-hide", true, "");
+
+    // Clipboard history has a global chord and an action.
+    h.key(Key::V, ctrl(true));
+    h.settle(1);
+    c.eq("Ctrl+Alt+V opens clipboard history", h.core.hub.section, crate::screens::hub::Section::Clipboard);
+    let cleared = h.core.run_action("clipboard.clear", Vec::new());
+    c.truth("the clipboard clear action runs", cleared.is_ok(), format!("{cleared:?}"));
+
+    // Deep file search reads the real disk.
+    let dir = std::env::temp_dir().join(format!("aether-hub-files-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("wave2-note.txt"), b"hello");
+    if h.core.files2.navigate(dir.clone()).is_ok() {
+        let hits = h.core.files2.search("wave2-note", 10);
+        c.truth(
+            "file search finds a real file",
+            hits.len() == 1 && hits[0].name == "wave2-note.txt",
+            format!("{} hit(s)", hits.len()),
+        );
+    } else {
+        c.truth("file search finds a real file", false, "could not enter the temp folder");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Collections keep real members, and the newer actions reach the registry.
+    match h.core.library.create_collection("Follow up") {
+        Ok(id) => {
+            let added = h.core.library.add_to_collection(id, "app:files");
+            let kept = h.core.library.collections().iter().any(|collection| collection.id == id && collection.members.iter().any(|member| member == "app:files"));
+            c.truth("a collection keeps an app", added && kept, "the member was not kept");
+            let _ = h.core.library.remove_collection(id);
+        }
+        Err(why) => c.truth("a collection keeps an app", false, why),
+    }
+    let locked = h.core.run_action("session.lock", Vec::new());
+    c.truth("the lock action runs through the registry", locked.is_ok() && h.core.locked, format!("{locked:?}"));
+    h.core.locked = false;
+    let updates = h.core.run_action("updates.check", Vec::new());
+    c.truth("the update check action runs", updates.is_ok(), format!("{updates:?}"));
 }
 
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {

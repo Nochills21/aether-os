@@ -46,7 +46,7 @@ the terminal.
 
 Keyboard: `Ctrl+K` palette, `Ctrl+Alt+Enter` terminal, `Ctrl+N` notifications,
 `Ctrl+Shift+A` activity, `Ctrl+Shift+G` window groups, `Ctrl+Alt+T` tile,
-`Ctrl+Alt+L` lock, `Ctrl+Alt+↑/↓` volume, `Ctrl+Alt+←/→` brightness,
+`Ctrl+Alt+L` lock, `Ctrl+Alt+V` clipboard history, `Ctrl+Alt+↑/↓` volume, `Ctrl+Alt+←/→` brightness,
 `Ctrl+Alt+Shift+←/→` snap, `Ctrl+Alt+Page Up/Down` desktops, `Ctrl+1..4`
 desktops, `Alt+Tab` switcher, `Esc` closes panels, `Enter` unlocks. All of
 these can be changed in the shortcut editor.
@@ -73,7 +73,7 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 235 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 241 synthetic-input assertions
 python tests/test_interactions.py   # fails when an interaction assertion regresses
 python tests/test_design_renders.py # 5 layout-proof tests -> OK
 bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS
@@ -178,7 +178,7 @@ CI gate covers it.
 | Count | Measured from |
 | --- | --- |
 | 474 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
-| 235 synthetic-input assertions | `aether-shell --test-interactions` |
+| 241 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |
