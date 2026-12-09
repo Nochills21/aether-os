@@ -51,7 +51,7 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 177 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 183 synthetic-input assertions
 python tests/test_interactions.py   # fails when an interaction assertion regresses
 python tests/test_design_renders.py # 5 layout-proof tests -> OK
 bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS
@@ -60,7 +60,7 @@ bash tests/run-all.sh               # everything that works on any host
 
 The design direction is in `docs/DESIGN_DIRECTION.md`: warm graphite and paper
 surfaces, one copper accent, IBM Plex, borders instead of shadows. The screens
-are laid out from the same tokens as 42 SVG proofs in `design/renders/`, and the
+are laid out from the same tokens as 57 SVG proofs in `design/renders/`, and the
 native shell's own captures are in `design/renders/live/` (248 captures: every
 screen at 1280x800 and 1920x1080, light theme, 2x, hover, pressed, Tab focus,
 per-app empty/approval/no-hardware states, Zen-Lite's six places and browser
@@ -94,7 +94,7 @@ design/materials-spec.md   material roles, modes, fallback and accessibility
 design/rendering-architecture.md  paint path, persistence, pacing and GPU evidence
 design/renders/perf/        FRAME_PACING.md (600 frames/mode) and GPU.md counters
 design/tokens-spec.md      token semantics and the contrast contract
-design/renders/            42 layout proofs plus a contact sheet
+design/renders/            57 layout proofs plus a contact sheet
 design/renders/live/       248 captures from the compiled shell (offscreen)
 design/renders/proof/      token-edit proof (accent + radius changed at runtime)
 shell/                     native shell: tokens, widgets, screens, capture
@@ -102,7 +102,7 @@ scripts/run-shell.sh       build/run/capture the shell
 docs/DESIGN_DIRECTION.md   Quiet Precision: identity, 14 screen specs, states
 scripts/render-screens.py  deterministic layout proofs from the tokens
 tests/test_design_renders.py  fails when a proof drifts from the tokens
-docs/ADR.md                15 architecture decisions with alternatives and costs
+docs/ADR.md                16 architecture decisions with alternatives and costs
 docs/THREAT_MODEL.md       assets, adversaries, mitigations, residual risks
 docs/AETHER_AI_SPEC.md     AI V1 capabilities, injection defence, eval plan
 docs/AETHER_ORGANIZATION.md  modes, console, policy trust, offline cache, BYOD, limits
@@ -146,6 +146,28 @@ Local equivalent:
 cd shell && cargo build --release && cd ..
 bash tests/run-all.sh
 ```
+
+### Documented counts are checked
+
+`python tests/check_counts.py` recomputes every number this repository quotes
+and fails when a document disagrees. It runs inside `tests/run-all.sh`, so the
+CI gate covers it.
+
+| Count | Measured from |
+| --- | --- |
+| 158 shell tests, 12 test binaries, 0 failures | `cargo test --tests` |
+| 183 synthetic-input assertions | `aether-shell --test-interactions` |
+| 248 live captures, 249 files | `design/renders/live/` |
+| 21 browser captures | `design/renders/live/browser-*.png` |
+| 57 SVG layout proofs | `design/renders/*.svg` |
+| 16 architecture decisions | `docs/ADR.md` headings |
+| 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
+| 195 design lint checks | `scripts/lint-design.sh` |
+| 23 specifications, 108 paths | `scripts/check-roadmap.py` |
+| 143 AI tests, 141 passed, 2 skipped | `ai/tests` suite |
+
+The checker also fails when a quoted count is deleted, and when a measured
+value is not stated in any document. Counts may not be removed to pass it.
 
 ## Principles
 

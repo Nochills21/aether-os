@@ -181,7 +181,7 @@ runs in `bash tests/run-all.sh`.
 ## Layout proofs
 
 `scripts/render-screens.py` lays out fourteen screens at 1280×800, 1920×1080 and
-2560×1600 from these tokens and writes 42 SVGs plus a contact sheet
+2560×1600 from these tokens and writes 57 SVGs plus a contact sheet
 (`design/renders/index.html`). `tests/test_design_renders.py` re-renders and
 fails on any drift from the committed files, and the renderer refuses a
 composition whose box leaves the canvas.

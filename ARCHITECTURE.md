@@ -146,7 +146,7 @@ Quiet Precision: warm graphite and paper surfaces, one copper accent, IBM Plex
 Sans and Plex Mono, 1 px borders instead of shadow stacks. `design/theme.toml`
 is the single source; `docs/DESIGN_DIRECTION.md` carries the fourteen screen
 specifications and their states. `scripts/render-screens.py` lays those screens
-out at 1280x800, 1920x1080 and 2560x1600 as 42 SVG proofs, and
+out at 1280x800, 1920x1080 and 2560x1600 as 57 SVG proofs, and
 `tests/test_design_renders.py` fails when a proof drifts from the tokens. The
 proofs check composition and tokens; the running shell is BLOCKED with COSMIC.
 

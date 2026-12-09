@@ -236,6 +236,21 @@ else
     skip "ai cli chat (no Python 3.11+ or ai/ missing)"
 fi
 
+# 2d. documented counts match the tree ---------------------------------------
+# Every number the docs quote (tests, binaries, captures, proofs, ADRs, lint
+# checks, roadmap paths, AI tests, interaction assertions) is recomputed here.
+# A stale number fails the gate instead of shipping.
+if [ -n "$PY" ]; then
+    if out=$("$PY" "$ROOT/tests/check_counts.py" 2>&1); then
+        pass "counts: $(printf '%s' "$out" | grep '^counts: PASS' || echo documented counts match)"
+    else
+        fail "counts: a documented number disagrees with the tree"
+        printf '%s\n' "$out" | grep '^FAIL' >&2
+    fi
+else
+    skip "counts (no Python 3.11+)"
+fi
+
 # 3. shell syntax on every script ------------------------------------------
 mapfile -t scripts < <(find "$ROOT/scripts" "$ROOT/bench" "$ROOT/tests" \
     "$ROOT/build" "$ROOT/ai/scripts" -type f \( -name '*.sh' -o -name '*.hook.chroot' -o -name 'config' \) 2>/dev/null)
