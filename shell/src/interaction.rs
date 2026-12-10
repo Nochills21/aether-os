@@ -407,6 +407,45 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
         (floating.bottom() - (h.screen.bottom() - 14.0)).abs() < 0.5 && floating.width() < h.screen.width(),
         format!("{floating:?}"),
     );
+
+    // Hovering a running app opens a preview card. This headless harness has no
+    // OS window to read, so the card must state that reason, not show a blank
+    // picture. Then a click on the card brings a minimized app back.
+    h.core.handle(Cmd::Open(WindowId::Files));
+    h.settle(2);
+    if let Some(window) = h.core.windows.iter_mut().find(|window| window.id == WindowId::Files) {
+        window.open = true;
+        window.minimized = false;
+    }
+    h.settle(1);
+    if let Some(icon) = h.rect_of(egui::Id::new(("dock", 0))) {
+        h.move_to(icon.center());
+        h.settle(2);
+        let start = std::time::Instant::now();
+        while h.core.dock_thumbs.error(WindowId::Files).is_none() && start.elapsed() < std::time::Duration::from_secs(8) {
+            h.settle(1);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        c.truth(
+            "the dock card states why it cannot show a picture",
+            h.core.dock_thumbs.error(WindowId::Files).is_some_and(|why| why.contains("window")),
+            format!("{:?}", h.core.dock_thumbs.error(WindowId::Files)),
+        );
+        if let Some(window) = h.core.windows.iter_mut().find(|window| window.id == WindowId::Files) {
+            window.minimized = true;
+        }
+        h.move_to(icon.center());
+        h.settle(1);
+        if let Some(card) = h.rect_of(egui::Id::new(("dock-card", 0))) {
+            h.click(card.center());
+            h.settle(2);
+        }
+        c.truth(
+            "clicking the dock card restores the app",
+            h.core.windows.iter().any(|window| window.id == WindowId::Files && window.open && !window.minimized),
+            "the app stayed minimized",
+        );
+    }
 }
 
 fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp: f32, c: &mut Checker) {

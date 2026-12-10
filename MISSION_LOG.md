@@ -324,7 +324,7 @@ them through one executor. Workflows react to events through the same bus.
 | 35 Files 2.0 | Implemented | `fileops.rs` engine plus the Hub Files section: tabs, two panes, breadcrumbs, filter, sorting, selection, copy/move/delete-to-trash/rename/create folder, undo and redo, search, previews from a capped text read. Drag a row onto a folder to move it, and right-click a row for a menu with Open, Rename, Copy, Move and Delete. |
 | 36 Clipboard history | Implemented | `clipboard.rs`: dedupe, pins, retention, search, privacy gate that refuses password-like text, images kept as markers. Real platform read/write on Windows and Linux. On Windows a message-only window listens for `WM_CLIPBOARDUPDATE`, so a copy is kept at once; other platforms keep the slow read timer. Both Windows bridges force UTF-8. |
 | 37 Application library | Implemented | `library.rs`: 21 shell apps plus real Start Menu and XDG discovery, categories, favourites, recents, collections, search. Palette entries run through it. |
-| 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. No thumbnail previews: the shell draws every app inside its one window, so an app has no separate surface to show. |
+| 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. Hovering a running app shows a live thumbnail cut from that app's pane in the shell window, and a click focuses or restores the app. A minimized app, a covered pane, a tiny pane or a failed read is a stated reason in the card, never a blank picture. |
 | 39 Multi-monitor | Limited | `displays.rs` reads real screens and scales, keeps profiles and clamps windows to a screen. Changing resolution or arrangement is refused because the shell has no platform call for it. |
 | 40 Automations | Implemented | `automations.rs`: triggers, conditions, sequential and conditional steps, failure handling, history, examples, persistence. Steps call registered actions only. |
 | 41 Focus modes | Implemented | `focus.rs`: five built-in profiles plus custom ones, notification, volume, mode, apps and desktop effects, startup rules, persistence. |
@@ -488,14 +488,14 @@ capture without a handle is refused.
 Limits: the window list and `PrintWindow` are Windows only; on Linux the studio
 says so and screen or region capture is used instead. Video recording is still
 refused, because this build writes PNG frames and bundles no encoder. The dock
-still has no thumbnails: every app is drawn inside the shell's single window,
-so an app has no separate surface to show. The new window rows are not visually
-checked, because the offscreen renderer is not implemented on this host.
+still has no thumbnails at that point; follow-up 6 adds them. The new window
+rows are not visually checked, because the offscreen renderer is not
+implemented on this host.
 
 Remaining open Wave 2 rows, with the specific missing piece:
 
-- **38 Dock thumbnails.** Architectural, not platform: all apps are drawn in one
-  shell window, so there is no per-app surface to capture.
+- **38 Dock thumbnails.** Closed in follow-up 6: the app pane is a real surface
+  inside the shell window, and that window's pixels are readable here.
 - **39 Display arrangement.** Applying a mode change would change the person's
   live screen, and this host has one display; the call itself is not missing.
 - **47 Accessibility tree.** The shell paints its own controls instead of using
@@ -503,3 +503,46 @@ Remaining open Wave 2 rows, with the specific missing piece:
   carries a role and a label.
 - **51 Update install.** No signed release artifact and no installer exist for
   this build, so there is nothing to install from a channel.
+
+## Wave 2 follow-up 6 — live dock thumbnails
+
+Mission 38 was refused because "the shell draws every app inside its one
+window, so an app has no separate surface to show". The first part is true; the
+conclusion was wrong. Each app has a real pane inside that window, and the
+window pixels are readable here (follow-up 5). A picture cut from those pixels
+is a real picture of that app.
+
+`dock_thumbs.rs` holds the feature. When the pointer rests on the dock icon of
+a running app, the card reads the shell's own window through the capture
+pipeline (`PrintWindow` with `PW_RENDERFULLCONTENT`), finds the client origin
+with `GetClientRect` and `ClientToScreen`, cuts the app's pane, scales it to
+208 px wide and loads it as an egui texture. The read runs on a worker thread
+and the picture is kept for two seconds, so no frame waits for it. A click
+anywhere on the card focuses the app; a minimized app is restored instead.
+
+The card never shows an empty picture. It states the reason when the app is
+minimized, when a higher window covers the pane, when the pane is smaller than
+40 points, when the window cannot be read, or when the crop comes back as one
+flat colour. Below the picture the card lists each open window with its
+desktop and state.
+
+`--dock-demo <app>` is a demo and QA mode: it opens the app, keeps its card on
+screen and saves one frame of the real window to the temp folder.
+
+Verified: `--dock-demo files` on the release build made a 208x132 thumbnail
+from an 880x560 pane, and the saved frame of the real window (1920x1050) shows
+the card above the dock with the Files pane inside it (places, folder list and
+file rows) and the line "Window · desktop 1 · open". The thumbnail is not one
+colour. `cargo test --tests` runs 486 tests, 0 failed. `--test-interactions`
+runs 260 assertions; six are new: at three screen sizes the card states why it
+cannot show a picture (this harness has no OS window), and a click on the card
+restores a minimized app.
+
+Limits: the read of the shell window is Windows only, because `PrintWindow` is
+the call that returns those pixels; on Linux the card states that the window
+cannot be read, and the rest of the dock works. A pane that another window
+covers outright is refused, not shown stale. The thumbnail is a crop of the
+shell window, not a per-process capture, and the card does not claim
+otherwise. The picture is taken from the pane rectangle at the moment of the
+read, so a pane that moves during the read can be off by a few pixels until
+the next read.

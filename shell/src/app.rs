@@ -416,6 +416,14 @@ pub struct ShellCore {
     pub automation_busy: bool,
     pub clipboard_seen: Option<String>,
     pub clipboard_poll: Instant,
+    pub dock_thumbs: crate::dock_thumbs::Thumbnails,
+    /// The dock card that is open, with the rectangle drawn last frame.
+    pub dock_card: Option<(usize, Rect)>,
+    /// Demo and QA mode: keep this app's dock card open.
+    pub dock_demo: Option<WindowId>,
+    /// Demo and QA mode: one frame of the real window is saved when a
+    /// thumbnail arrives. 0 = not yet, 1 = next frame, 2 = waiting, 3 = done.
+    pub dock_shot: u8,
     pub groups_open: bool,
     pub groups_view: crate::screens::groups::GroupsView,
     pub session: crate::session::Session,
@@ -574,6 +582,10 @@ impl ShellCore {
             automation_busy: false,
             clipboard_seen: None,
             clipboard_poll: Instant::now(),
+            dock_thumbs: crate::dock_thumbs::Thumbnails::new(),
+            dock_card: None,
+            dock_demo: None,
+            dock_shot: 0,
             groups_open: false,
             groups_view: crate::screens::groups::GroupsView::default(),
             session: crate::session::Session {
@@ -686,6 +698,11 @@ impl ShellCore {
         core.init_intel();
         core.load_extras();
         core.restore_session();
+        core.dock_demo = args.dock_demo.as_deref().and_then(WindowId::from_key);
+        if let Some(id) = core.dock_demo {
+            // Demo and QA mode: open the app and keep its dock card on screen.
+            core.open(id);
+        }
 
         match args.screen {
             crate::Screen::Desktop => {}
@@ -3223,6 +3240,29 @@ impl ShellCore {
         let ty = self.fonts();
         // Terminal sessions stream on their own threads; drain them every frame.
         self.terminal.poll();
+        // Dock previews are read on a worker; take any finished picture.
+        self.dock_thumbs.poll(ctx);
+        if self.dock_demo.is_some() {
+            // Demo and QA mode: save one frame of this real window.
+            if self.dock_shot == 1 {
+                self.dock_shot = 2;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+            } else if self.dock_shot == 2 {
+                let image = ctx.input(|input| {
+                    input.events.iter().find_map(|event| match event {
+                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                        _ => None,
+                    })
+                });
+                if let Some(image) = image {
+                    self.dock_shot = 3;
+                    let path = std::env::temp_dir().join("aether-dock-frame.png");
+                    if crate::dock_thumbs::save_color_image(&image, &path) {
+                        eprintln!("dock-demo: frame saved to {}", path.display());
+                    }
+                }
+            }
+        }
         if self.terminal.busy() {
             ctx.request_repaint_after(Duration::from_millis(60));
         }
@@ -4770,9 +4810,16 @@ impl ShellCore {
             }
             let label = if running > 0 { format!("{} · {} open", id.app_name(), running) } else { id.app_name().to_string() };
             widgets::tooltip(ui, &response, &label, &self.theme, ty, &self.materials, self.glass_options());
-            // A text preview of the windows behind this icon. Window pictures are
-            // not available to the shell on this host, so the card names state.
-            if response.hovered() {
+            // A live preview of the app's own pane, cut from the real rendered
+            // window. When it cannot be read, the card says why. The card stays
+            // open while the pointer is on it, so it can be clicked.
+            let pointer = ctx.pointer_hover_pos();
+            let keep_open = self.dock_card.as_ref().is_some_and(|(open_index, rect)| *open_index == index && pointer.is_some_and(|pos| rect.contains(pos)));
+            let show_card = response.hovered() || keep_open || self.dock_demo == Some(*id);
+            if !show_card && self.dock_card.as_ref().is_some_and(|(open_index, _)| *open_index == index) {
+                self.dock_card = None;
+            }
+            if show_card {
                 let open_windows: Vec<(usize, bool, bool)> = self
                     .windows
                     .iter()
@@ -4780,8 +4827,49 @@ impl ShellCore {
                     .map(|window| (window.workspace, window.minimized, window.maximized))
                     .collect();
                 if !open_windows.is_empty() {
+                    let top_window = self.windows.iter().filter(|window| window.open && window.id == *id).max_by_key(|window| window.z).cloned();
+                    let pane = top_window.as_ref().map(|window| window.rect);
+                    let minimized_top = top_window.as_ref().is_some_and(|window| window.minimized);
+                    let cover = match (pane, top_window.as_ref()) {
+                        (Some(pane), Some(top_window)) => self
+                            .windows
+                            .iter()
+                            .filter(|window| window.open && window.id != *id && window.z > top_window.z && window.rect.intersects(pane))
+                            .map(|window| window.id.app_name().to_string())
+                            .next(),
+                        _ => None,
+                    };
+                    let mut reason: Option<String> = None;
+                    let mut picture: Option<(egui::TextureId, f32, f32)> = None;
+                    if minimized_top {
+                        reason = Some("Minimized. Click to restore it.".into());
+                    } else if let Some(name) = cover {
+                        reason = Some(format!("Covered by {name}: this app is not on screen."));
+                    } else if let Some(pane) = pane {
+                        if pane.width() < 40.0 || pane.height() < 40.0 {
+                            reason = Some("The window is too small to preview.".into());
+                        } else {
+                            self.dock_thumbs.request(*id, pane, screen, &ctx);
+                            if let Some(thumb) = self.dock_thumbs.texture(*id) {
+                                picture = Some((thumb.texture.id(), thumb.width as f32, (thumb.height as f32).max(24.0)));
+                                if self.dock_demo == Some(*id) && self.dock_shot == 0 {
+                                    self.dock_shot = 1;
+                                    eprintln!("dock-demo: thumbnail {}x{} from a {:.0}x{:.0} pane", thumb.width, thumb.height, pane.width(), pane.height());
+                                }
+                            } else if let Some(why) = self.dock_thumbs.error(*id) {
+                                reason = Some(why.to_string());
+                            } else {
+                                reason = Some("Reading the window…".into());
+                            }
+                        }
+                    }
+                    if self.dock_thumbs.is_pending(*id) {
+                        ctx.request_repaint_after(Duration::from_millis(120));
+                    }
                     let width = 224.0;
-                    let height = 26.0 + open_windows.len() as f32 * 18.0;
+                    let picture_height = picture.map(|(_, _, shown)| shown + 8.0).unwrap_or(0.0);
+                    let note_height = if reason.is_some() { 34.0 } else { 0.0 };
+                    let height = 26.0 + picture_height + note_height + open_windows.len() as f32 * 18.0;
                     let top = if self.dock_position == DockPosition::Top { hit.bottom() + 8.0 } else { hit.top() - 8.0 - height };
                     let card = Rect::from_min_size(Pos2::new(hit.center().x - width / 2.0, top), Vec2::new(width, height));
                     let card = Rect::from_min_max(
@@ -4792,10 +4880,38 @@ impl ShellCore {
                     painter.rect_stroke(card, self.theme.radii().component("card"), Stroke::new(1.0, self.theme.colors.border_subtle()));
                     painter.text(Pos2::new(card.left() + 10.0, card.top() + 7.0), Align2::LEFT_TOP, id.app_name(), ty.regular(ty.caption), self.theme.colors.text_primary());
                     let mut py = card.top() + 26.0;
+                    if let Some((texture_id, picture_width, picture_shown)) = picture {
+                        let image_rect = Rect::from_min_size(
+                            Pos2::new(card.left() + (width - picture_width) / 2.0, py),
+                            Vec2::new(picture_width, picture_shown),
+                        );
+                        painter.image(
+                            texture_id,
+                            image_rect,
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                        py = image_rect.bottom() + 8.0;
+                    } else if let Some(why) = &reason {
+                        painter.text(
+                            Pos2::new(card.left() + 10.0, py),
+                            Align2::LEFT_TOP,
+                            widgets::ellipsis(&painter, why, ty.regular(ty.meta), width - 20.0),
+                            ty.regular(ty.meta),
+                            self.theme.colors.text_tertiary(),
+                        );
+                        py += 34.0;
+                    }
                     for (workspace, minimized, maximized) in &open_windows {
                         let state = if *minimized { "minimized" } else if *maximized { "maximized" } else { "open" };
                         painter.text(Pos2::new(card.left() + 10.0, py), Align2::LEFT_TOP, format!("Window · desktop {} · {state}", workspace + 1), ty.regular(ty.meta), self.theme.colors.text_secondary());
                         py += 18.0;
+                    }
+                    self.dock_card = Some((index, card));
+                    // A click anywhere on the card brings the app back.
+                    let card_hit = ui.interact(card, egui::Id::new(("dock-card", index)), Sense::click());
+                    if widgets::activated(&ctx, &card_hit, false) {
+                        cmds.push(if minimized_top { Cmd::Open(*id) } else { Cmd::Focus(*id) });
                     }
                 }
             }

@@ -37,6 +37,36 @@ pub struct WindowRef {
     pub title: String,
 }
 
+/// One captured window: the bitmap size, and where the client area sits inside
+/// that bitmap. The dock needs the client rectangle to crop an app pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowShot {
+    pub width: u32,
+    pub height: u32,
+    /// Client origin and size inside the bitmap, in pixels.
+    pub client: (u32, u32, u32, u32),
+}
+
+/// Pixels of this process's own window, read back through the same capture
+/// pipeline the studio uses.
+pub struct WindowPixels {
+    pub image: image::RgbaImage,
+    pub client: (u32, u32, u32, u32),
+}
+
+/// Capture this process's own window and return its pixels. Returns a stated
+/// reason when the process has no window yet or the platform has no read-back.
+pub fn grab_own_window() -> Result<WindowPixels, String> {
+    let handle = platform::own_window()?;
+    let path = std::env::temp_dir().join(format!("aether-own-window-{}-{}.png", std::process::id(), now_ms()));
+    let shot = platform::grab_window(handle, &path)?;
+    let image = image::open(&path)
+        .map_err(|error| format!("The capture could not be read: {error}"))?
+        .to_rgba8();
+    let _ = std::fs::remove_file(&path);
+    Ok(WindowPixels { image, client: shot.client })
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shot {
     pub id: u64,
@@ -138,7 +168,8 @@ impl Studio {
         std::fs::create_dir_all(&self.dir).map_err(|error| format!("Could not create {}: {error}", self.dir.display()))?;
         let path = self.dir.join(format!("capture-window-{}.png", now_ms()));
         match platform::grab_window(handle, &path) {
-            Ok((width, height)) => {
+            Ok(shot) => {
+                let (width, height) = (shot.width, shot.height);
                 let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
                 if bytes == 0 || width == 0 || height == 0 {
                     let _ = std::fs::remove_file(&path);
@@ -286,16 +317,37 @@ mod platform {
             .collect()
     }
 
+    /// The handle of this process's own main window, or a stated reason.
+    pub fn own_window() -> Result<isize, String> {
+        let script = "(Get-Process -Id $env:AETHER_PID).MainWindowHandle";
+        let output = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("AETHER_PID", std::process::id().to_string())
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| format!("Windows could not report the window: {error}"))?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let handle: isize = text.trim().parse().unwrap_or(0);
+        if handle == 0 {
+            return Err("This process has no window yet.".into());
+        }
+        Ok(handle)
+    }
+
     /// `PrintWindow` with `PW_RENDERFULLCONTENT` (2) draws the window's own
-    /// pixels, including an accelerated surface, into a bitmap.
-    pub fn grab_window(handle: isize, path: &Path) -> Result<(u32, u32), String> {
+    /// pixels, including an accelerated surface, into a bitmap. The report also
+    /// carries the client rectangle, so a caller can crop one pane.
+    pub fn grab_window(handle: isize, path: &Path) -> Result<WindowShot, String> {
         let script = r#"Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class AetherWindow {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
   public struct RECT { public int L,T,R,B; }
+  public struct POINT { public int X,Y; }
 }
 "@
 $h = [IntPtr][int64]$env:AETHER_HANDLE
@@ -313,7 +365,12 @@ $graphics.Dispose()
 if (-not $ok) { $bmp.Dispose(); Write-Error 'Windows refused to draw the window'; exit 6 }
 $bmp.Save($env:AETHER_SHOT, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()
-"$w|$height"
+$client = New-Object AetherWindow+RECT
+[void][AetherWindow]::GetClientRect($h, [ref]$client)
+$origin = New-Object AetherWindow+POINT
+[void][AetherWindow]::ClientToScreen($h, [ref]$origin)
+$cx = [Math]::Max(0, $origin.X - $r.L); $cy = [Math]::Max(0, $origin.Y - $r.T)
+"$w|$height|$cx|$cy|$($client.R-$client.L)|$($client.B-$client.T)"
 "#;
         let output = Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -328,11 +385,11 @@ $bmp.Dispose()
         }
         let text = String::from_utf8_lossy(&output.stdout);
         let parts: Vec<u32> = text.trim().split('|').filter_map(|value| value.parse().ok()).collect();
-        if parts.len() != 2 || parts[0] == 0 || parts[1] == 0 {
+        if parts.len() != 6 || parts[0] == 0 || parts[1] == 0 {
             let _ = std::fs::remove_file(path);
             return Err("The window capture did not report a size.".into());
         }
-        Ok((parts[0], parts[1]))
+        Ok(WindowShot { width: parts[0], height: parts[1], client: (parts[2], parts[3], parts[4], parts[5]) })
     }
 
     pub fn screen_size() -> (i32, i32, u32, u32) {
@@ -379,9 +436,13 @@ mod platform {
         Vec::new()
     }
 
+    pub fn own_window() -> Result<isize, String> {
+        Err("This platform does not report a window handle for the shell.".into())
+    }
+
     /// A window id on X11 could be passed to `import -window`; this build does
     /// not read the window list there, so it refuses instead of guessing one.
-    pub fn grab_window(_handle: isize, _path: &Path) -> Result<(u32, u32), String> {
+    pub fn grab_window(_handle: isize, _path: &Path) -> Result<WindowShot, String> {
         Err("Window capture is implemented on Windows only; capture the screen or a region here.".into())
     }
 

@@ -13,6 +13,7 @@ mod devconsole;
 mod displays;
 mod extensions;
 mod extrepo;
+mod dock_thumbs;
 mod fileops;
 mod focus;
 mod health;
@@ -93,6 +94,8 @@ pub struct Args {
     pub print_state: bool,
     pub glass_status: bool,
     pub write_state: bool,
+    /// Demo and QA mode: open this app and keep its dock card on screen.
+    pub dock_demo: Option<String>,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -271,6 +274,7 @@ impl Default for Args {
             print_state: false,
             glass_status: false,
             write_state: false,
+            dock_demo: None,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -401,6 +405,9 @@ fn parse_args() -> Result<Args, String> {
             "--test-browser" => args.test_browser = true,
             "--test-organization" => args.test_organization = true,
             "--test-builder" => args.test_builder = true,
+            "--dock-demo" => {
+                args.dock_demo = Some(it.next().ok_or("--dock-demo needs an app key")?.to_string());
+            }
             "--test-clipboard" => args.test_clipboard = true,
             "--test-window-capture" => args.test_window_capture = true,
             "--test-spaces" => args.test_spaces = true,
