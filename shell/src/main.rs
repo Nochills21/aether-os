@@ -109,6 +109,8 @@ pub struct Args {
     pub update_demo: bool,
     /// Demo and QA mode: print the real memory of the process and its children.
     pub memory_demo: bool,
+    /// Demo and QA mode: show that extensions are read only when asked.
+    pub extensions_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -293,6 +295,7 @@ impl Default for Args {
             a11y_tree: false,
             update_demo: false,
             memory_demo: false,
+            extensions_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -427,6 +430,7 @@ fn parse_args() -> Result<Args, String> {
             "--a11y-tree" => args.a11y_tree = true,
             "--update-demo" => args.update_demo = true,
             "--memory-demo" => args.memory_demo = true,
+            "--extensions-demo" => args.extensions_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -655,6 +659,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if summary.failed > 0 {
             return Err(format!("interaction tests failed: {} of {}", summary.failed, summary.passed + summary.failed).into());
         }
+        return Ok(());
+    }
+
+    if args.extensions_demo {
+        let root = std::env::temp_dir().join(format!("aether-extensions-demo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        let result = extensions::demo(&root);
+        let _ = std::fs::remove_dir_all(&root);
+        result?;
         return Ok(());
     }
 

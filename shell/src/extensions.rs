@@ -24,6 +24,8 @@ pub struct Extension {
     pub settings: BTreeMap<String, String>,
     pub subscriptions: Vec<u64>,
     pub path: PathBuf,
+    /// The size of the file this extension was read from, in bytes.
+    pub bytes: u64,
 }
 
 impl Extension {
@@ -32,7 +34,7 @@ impl Extension {
         for permission in &manifest.permissions {
             grants.request(*permission);
         }
-        Self { manifest, enabled: false, error: None, grants, settings: BTreeMap::new(), subscriptions: Vec::new(), path }
+        Self { manifest, enabled: false, error: None, grants, settings: BTreeMap::new(), subscriptions: Vec::new(), path, bytes: 0 }
     }
 
     pub fn action_ids(&self) -> Vec<String> {
@@ -49,11 +51,34 @@ pub struct Extensions {
     items: Vec<Extension>,
     pub dir: PathBuf,
     pub notice: Option<String>,
+    /// True after a scan, so the folder is read once and not on every frame.
+    loaded: bool,
+    /// Bytes read by the scans so far, for the resource report.
+    pub read_bytes: u64,
+    pub scans: u32,
 }
 
 impl Extensions {
     pub fn new(dir: PathBuf) -> Self {
-        Self { items: Vec::new(), dir, notice: None }
+        Self { items: Vec::new(), dir, notice: None, loaded: false, read_bytes: 0, scans: 0 }
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        self.loaded
+    }
+
+    /// Lazy entry point. Nothing is read until this runs, and with the module
+    /// off it refuses before it touches the disk. A second call is a no-op.
+    pub fn ensure(&mut self, module_on: bool) -> Result<usize, String> {
+        if !module_on {
+            let why = "The Extensions module is off. Turn it on in the Hub Modules section.".to_string();
+            self.notice = Some(why.clone());
+            return Err(why);
+        }
+        if self.loaded {
+            return Ok(self.items.len());
+        }
+        Ok(self.discover())
     }
 
     pub fn items(&self) -> &[Extension] {
@@ -71,6 +96,8 @@ impl Extensions {
     /// Read every manifest in the folder. Unreadable or invalid files become
     /// entries with an error; they do not stop the scan.
     pub fn discover(&mut self) -> usize {
+        self.loaded = true;
+        self.scans += 1;
         let _ = std::fs::create_dir_all(&self.dir);
         let Ok(read) = std::fs::read_dir(&self.dir) else {
             self.notice = Some(format!("The extension folder {} is not readable.", self.dir.display()));
@@ -83,14 +110,23 @@ impl Extensions {
                 continue;
             }
             match std::fs::read_to_string(&path) {
-                Ok(text) => match Manifest::parse(&text) {
-                    Ok(manifest) => fresh.push(Extension::new(manifest, path)),
-                    Err(why) => {
-                        let mut broken = Extension::new(Manifest::new("invalid.file", "Unreadable extension", "0"), path.clone());
-                        broken.error = Some(why);
-                        fresh.push(broken);
+                Ok(text) => {
+                    self.read_bytes += text.len() as u64;
+                    let bytes = text.len() as u64;
+                    match Manifest::parse(&text) {
+                        Ok(manifest) => {
+                            let mut extension = Extension::new(manifest, path);
+                            extension.bytes = bytes;
+                            fresh.push(extension);
+                        }
+                        Err(why) => {
+                            let mut broken = Extension::new(Manifest::new("invalid.file", "Unreadable extension", "0"), path.clone());
+                            broken.error = Some(why);
+                            broken.bytes = bytes;
+                            fresh.push(broken);
+                        }
                     }
-                },
+                }
                 Err(why) => {
                     let mut broken = Extension::new(Manifest::new("invalid.file", "Unreadable extension", "0"), path.clone());
                     broken.error = Some(format!("Could not read the file: {why}"));
@@ -111,8 +147,11 @@ impl Extensions {
         }
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
         let path = extension_file(&self.dir, &manifest.id);
-        std::fs::write(&path, manifest.render()).map_err(|error| format!("Could not write the manifest: {error}"))?;
-        self.items.push(Extension::new(manifest, path));
+        let text = manifest.render();
+        std::fs::write(&path, &text).map_err(|error| format!("Could not write the manifest: {error}"))?;
+        let mut extension = Extension::new(manifest, path);
+        extension.bytes = text.len() as u64;
+        self.items.push(extension);
         Ok(())
     }
 
@@ -241,6 +280,67 @@ pub fn default_dir(config: &Path) -> PathBuf {
     config.join("extensions")
 }
 
+/// `--extensions-demo`: build a folder with one good and one broken manifest,
+/// then show that nothing is read until `ensure`, that the module gate refuses
+/// before any read, and that a second call reads nothing.
+pub fn demo(root: &Path) -> Result<(), String> {
+    let dir = root.join("extensions");
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let good = crate::sdk::example_manifest();
+    let good_text = good.render();
+    std::fs::write(extension_file(&dir, &good.id), &good_text).map_err(|error| error.to_string())?;
+    std::fs::write(dir.join("broken.aether"), "id=broken.one\nname=Broken one\nversion=1.0.0\napi=1\naction=a|A|nope\n")
+        .map_err(|error| error.to_string())?;
+    std::fs::write(dir.join("notes.txt"), "not an extension").map_err(|error| error.to_string())?;
+
+    let mut extensions = Extensions::new(dir.clone());
+    println!("extensions: folder {}", dir.display());
+    println!(
+        "extensions: before any use: loaded {} · bytes read {} · scans {}",
+        extensions.is_loaded(),
+        extensions.read_bytes,
+        extensions.scans
+    );
+    match extensions.ensure(false) {
+        Ok(count) => println!("extensions: module off UNEXPECTEDLY LOADED {count} entry(ies)"),
+        Err(why) => println!("extensions: module off refused: {why}"),
+    }
+    println!(
+        "extensions: after the refusal: loaded {} · bytes read {} · scans {}",
+        extensions.is_loaded(),
+        extensions.read_bytes,
+        extensions.scans
+    );
+    let count = extensions.ensure(true)?;
+    println!(
+        "extensions: first ensure: {count} entry(ies), {} byte(s) read, {} scan(s) of a {}-file folder (the .txt is ignored)",
+        extensions.read_bytes,
+        extensions.scans,
+        3
+    );
+    for extension in extensions.items() {
+        match &extension.error {
+            Some(why) => println!("extensions: {} isolated with an error: {why}", extension.path.file_name().unwrap_or_default().to_string_lossy()),
+            None => println!(
+                "extensions: {} {} · {} byte(s) · {} action(s) · {} permission(s) · {}",
+                extension.manifest.id,
+                extension.manifest.version,
+                extension.bytes,
+                extension.manifest.actions.len(),
+                extension.manifest.permissions.len(),
+                if extension.enabled { "on" } else { "off, consent needed" }
+            ),
+        }
+    }
+    let again = extensions.ensure(true)?;
+    println!(
+        "extensions: second ensure: {again} entry(ies), {} byte(s) read, {} scan(s) (no new read)",
+        extensions.read_bytes,
+        extensions.scans
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +363,48 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("aether-ext-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn nothing_is_read_until_ensure_and_the_module_gate_comes_first() {
+        let dir = sandbox("lazy");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.aether"), crate::sdk::example_manifest().render()).unwrap();
+        let mut extensions = Extensions::new(dir.clone());
+        assert!(!extensions.is_loaded());
+        assert_eq!(extensions.read_bytes, 0);
+        // The module is off: refused, and the disk was not touched.
+        assert!(extensions.ensure(false).unwrap_err().contains("module is off"));
+        assert!(!extensions.is_loaded());
+        assert_eq!(extensions.read_bytes, 0);
+        assert_eq!(extensions.scans, 0);
+        // On: one scan, one file.
+        assert_eq!(extensions.ensure(true).unwrap(), 1);
+        assert!(extensions.is_loaded());
+        assert_eq!(extensions.scans, 1);
+        let read = extensions.read_bytes;
+        assert!(read > 0);
+        assert!(extensions.items()[0].bytes > 0);
+        // A second call reads nothing.
+        assert_eq!(extensions.ensure(true).unwrap(), 1);
+        assert_eq!(extensions.scans, 1);
+        assert_eq!(extensions.read_bytes, read);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dropped_file_keeps_the_rest_and_a_txt_is_ignored() {
+        let dir = sandbox("isolate");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.aether"), crate::sdk::example_manifest().render()).unwrap();
+        std::fs::write(dir.join("b.aether"), "id=b\nname=B\nversion=1\napi=1\naction=x|X|nope\n").unwrap();
+        std::fs::write(dir.join("c.txt"), "ignored").unwrap();
+        let mut extensions = Extensions::new(dir.clone());
+        assert_eq!(extensions.ensure(true).unwrap(), 2);
+        assert_eq!(extensions.items().iter().filter(|ext| ext.error.is_none()).count(), 1);
+        let aether_bytes = std::fs::read(dir.join("a.aether")).unwrap().len() + std::fs::read(dir.join("b.aether")).unwrap().len();
+        assert_eq!(extensions.read_bytes, aether_bytes as u64, "the .txt must not be read");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

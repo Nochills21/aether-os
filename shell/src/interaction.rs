@@ -451,6 +451,54 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn extensions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("extensions"));
+    h.settle(2);
+    // The folder is not read at boot, so nothing is held.
+    c.truth(
+        "the extension folder is not read at boot",
+        !h.core.extensions.is_loaded() && h.core.extensions.items().is_empty() && h.core.extensions.read_bytes == 0,
+        format!("loaded {} items {} bytes {}", h.core.extensions.is_loaded(), h.core.extensions.items().len(), h.core.extensions.read_bytes),
+    );
+    c.truth(
+        "the first action that needs it reads it",
+        h.core.ensure_extensions().is_ok(),
+        "ensure failed with the module on",
+    );
+    c.eq("one scan reads the folder once", h.core.extensions.scans, 1);
+    let _ = h.core.ensure_extensions();
+    c.eq("a second call does not scan again", h.core.extensions.scans, 1);
+
+    // With the module off, nothing is read and an extension action is refused.
+    let mut h2 = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("extensions-off"));
+    h2.settle(2);
+    h2.core.modules.disable("tool.extensions").ok();
+    let refused = h2.core.ensure_extensions();
+    c.truth(
+        "the module gate refuses before any read",
+        refused.as_ref().is_err_and(|why| why.contains("module is off")) && !h2.core.extensions.is_loaded() && h2.core.extensions.scans == 0,
+        format!("{refused:?}"),
+    );
+    let action = h2.core.run_action("ext.example.notes.note", vec![("title".into(), "Hello".into())]);
+    c.truth(
+        "an extension action is refused while the module is off",
+        action.as_ref().is_err_and(|why| why.contains("module is off")),
+        format!("{action:?}"),
+    );
+
+    // The Hub press installs the example and reads the folder through the app.
+    h.core.hub.section = crate::screens::hub::Section::Developer;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    if let Some(row) = h.rect_of(egui::Id::new(("hub", "ext-example"))) {
+        h.click(row.center());
+        h.settle(1);
+        c.truth("the Hub installs the example extension", h.core.extensions.get("example.notes").is_some(), "the example is missing");
+    } else {
+        c.truth("the Hub installs the example extension", false, "the row was not drawn");
+    }
+}
+
 fn sdk(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("sdk"));
     h.settle(2);
@@ -1511,6 +1559,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         updates(args, theme, &mut c);
         modules(args, theme, &mut c);
         sdk(args, theme, &mut c);
+        extensions(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

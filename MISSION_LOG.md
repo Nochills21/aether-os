@@ -339,7 +339,7 @@ them through one executor. Workflows react to events through the same bus.
 | 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, single-window capture through `PrintWindow` with a real window list, frame series, history, export and delete. Video recording is still refused: this build writes PNG frames, not a video container. |
 | 51 Update center | Implemented | `updates.rs`: real component versions, version compare, and a signed local channel (Ed25519 over the exact manifest, SHA-256 per package, key trusted once in `updates.txt`). Check, fetch into staging, stage to ready and apply with a `.old` backup; a bad signature, a wrong hash, a missing file or a file that cannot be replaced is refused and leaves the install usable. `--update-demo` prints both paths. There is no network channel and no OS installer, and the running program cannot replace itself on Windows, so a shell update for the running binary still needs an installer. |
 | 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. `--sdk new|check|pack|docs` is the toolchain: it writes a working `.aether` and its note, checks a manifest (refusing one over 256 KiB or with a bad line, naming the reason), reports the actions and permissions and any that are not granted, packs the file with a SHA-256 sidecar, and writes the docs from the live registry. It runs before any window opens, keeps no state, and is gated by the `tool.sdk` module. |
-| 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
+| 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal, per-extension size in bytes, and lazy loading: the folder is not read at boot, only on the first Find extensions press or the first extension action, once per run, and never while the `tool.extensions` module is off. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. |
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, master volume, mute. Per-app volume is stated as unsupported on this host. |
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
@@ -847,3 +847,65 @@ copies and checksums one text file; there is no multi-file bundle, no version
 range check and no install-from-package command, because the Hub Developer
 section already installs a `.aether` file. The docs page is written on demand,
 never held in memory between presses.
+
+## Wave 2 follow-up 11 — extensions load on demand, behind the module gate
+
+Mission 53 read the extension folder at every start: `load_extras` called
+`discover` during boot, so the shell parsed every `.aether` file, held every
+manifest and registered nothing until a person pressed Start. The directive says
+a feature must do no work and hold no resources until it is used, so that load
+moved.
+
+`Extensions` now has `ensure(module_on)`: the first call reads the folder once,
+a second call returns the same list without a read, and a call with the
+`tool.extensions` module off refuses before it touches the disk. Boot calls
+nothing. The read happens on the first "Find extensions" press in the Hub
+Developer section or on the first `ext.` action, so a calling action cannot
+fail with "unknown action" before the folder was ever read. An extension entry
+also carries the size in bytes of the file it came from, and `read_bytes` and
+`scans` record what the scans cost.
+
+`--extensions-demo` builds a folder with one good file, one broken file and one
+`.txt`, then runs the real code:
+
+    extensions: before any use: loaded false · bytes read 0 · scans 0
+    extensions: module off refused: The Extensions module is off. Turn it on in the Hub Modules section.
+    extensions: after the refusal: loaded false · bytes read 0 · scans 0
+    extensions: first ensure: 2 entry(ies), 233 byte(s) read, 1 scan(s) of a 3-file folder (the .txt is ignored)
+    extensions: example.notes 1.0.0 · 167 byte(s) · 1 action(s) · 1 permission(s) · off, consent needed
+    extensions: broken.aether isolated with an error: "nope" is not a primitive.
+    extensions: second ensure: 2 entry(ies), 233 byte(s) read, 1 scan(s) (no new read)
+
+The refusal is real: with the module off, loaded stays false, bytes read stays
+0 and scans stays 0, so the gate speaks before any file is touched. The broken
+file is isolated with its reason and the good file still loads. The `.txt` in
+the folder is not read at all.
+
+Memory, `--memory-demo`, release, same host, 1280x700, fresh state:
+
+    before (4df6521): cold 96.7 MiB, multitasking 112.0 MiB, idle 115.1 MiB, after 10 cycles 115.9 MiB
+    after:            cold 97.3 MiB, multitasking 111.6 MiB, idle 114.6 MiB, after 10 cycles 115.2 MiB
+
+Idle is 114.6 MiB against the 384 MiB target and the tree is 115.2 MiB against
+the 1 GB ceiling. The difference from the last run is inside the run to run
+noise; what changed is that no extension file is parsed or held at start.
+
+Tests: two new `extensions` unit tests cover the lazy path (refusal first, one
+scan, no second read) and isolation with the real byte count, where the `.txt`
+must not be counted. Seven new interaction assertions cover the unread folder at
+boot, the first read, the second no-op, the module refusal with zero scans, the
+refused extension action, and the Hub install press. The suite is 544 tests
+across 21 binaries, 0 failed; 333 assertions, 0 failed.
+
+The gate also found one defect outside this row and fixed it: the recovery
+self-test compared "advice ran no operation" against the call log at a moment
+when a worker from the previous step could still write a `snapper ... list`
+line, so the check failed once in a full run and passed alone. The test now
+waits for the call log to stop moving before it takes the baseline; it passes
+115 of 115 in the same full run.
+
+Limits: the folder is read once per run, so a file added while the shell runs
+appears after a restart or a second Find extensions press only if the first scan
+failed. Extension state (enabled, grants) is still memory only: it is not saved,
+so a restart needs Start and consent again. An extension action still maps to
+the eight primitives; no extension code runs.

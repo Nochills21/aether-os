@@ -491,7 +491,17 @@ pub fn self_test() -> i32 {
     );
     recovery.clear_job();
 
-    // 8. Advice never acts.
+    // 8. Advice never acts. A worker from an earlier step can still log a
+    // call, so wait until the call log stops moving before the baseline.
+    let mut quiet = runner.calls().len();
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let now = runner.calls().len();
+        if now == quiet {
+            break;
+        }
+        quiet = now;
+    }
     let status_before = recovery.operations();
     let calls_before_advice = runner.calls().len();
     let (headline, body) = recovery.advice();

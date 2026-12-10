@@ -1378,16 +1378,27 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             }
         }
         Section::Developer => {
+            // The extension folder is read only when a person asks for it.
+            let ext_on = core.modules.is_on("tool.extensions");
             let discover = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));
-            if u.button(discover, "ext-discover", "Find extensions", false, true) {
-                core.extensions.discover();
+            if u.button(discover, "ext-discover", "Find extensions", false, ext_on) {
+                match core.extensions.ensure(ext_on) {
+                    Ok(count) => note = format!("{count} extension(s) found."),
+                    Err(why) => note = why,
+                }
                 changed = true;
             }
             let example = Rect::from_min_size(Pos2::new(discover.right() + 8.0, cy), Vec2::new(150.0, 26.0));
-            if u.button(example, "ext-example", "Install example", false, true) {
+            if u.button(example, "ext-example", "Install example", false, ext_on) {
                 let manifest = crate::extensions::Extensions::example();
-                let _ = core.extensions.install(manifest);
+                match core.extensions.install(manifest) {
+                    Ok(()) => note = "Example installed. Press Start to allow it.".into(),
+                    Err(why) => note = why,
+                }
                 changed = true;
+            }
+            if !ext_on {
+                note = "The Extensions module is off. Turn it on in Modules.".into();
             }
             let docs = Rect::from_min_size(Pos2::new(example.right() + 8.0, cy), Vec2::new(150.0, 26.0));
             // The SDK is a module: with it off, the docs press is refused.
@@ -1449,7 +1460,14 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 .map(|ext| (ext.manifest.id.clone(), format!("{} {} · {}", ext.manifest.name, ext.manifest.version, ext.pending().join(", ")), ext.enabled, ext.action_ids()))
                 .collect();
             if extensions.is_empty() {
-                u.faint(Pos2::new(area.left(), cy), "No extensions found. Install the example to see the flow.");
+                let line = if !ext_on {
+                    "The Extensions module is off, so nothing was read."
+                } else if !core.extensions.is_loaded() {
+                    "Not read yet. Press Find extensions to read the folder once."
+                } else {
+                    "No extensions found. Install the example to see the flow."
+                };
+                u.faint(Pos2::new(area.left(), cy), line);
             }
             for (id, label, enabled, _) in extensions {
                 let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 28.0));

@@ -386,7 +386,7 @@ const OPTIONAL: &[Module] = &[
         window: None,
         data: "extensions",
         about: "Installed `.aether` packages and their actions.",
-        profile: "Reads its folder on discovery, not on a timer.",
+        profile: "Reads its folder only when you press Find extensions or call an extension action. Once per run, not on a timer.",
     },
     Module {
         id: "tool.updates",

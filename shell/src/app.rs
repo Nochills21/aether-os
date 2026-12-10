@@ -912,6 +912,19 @@ impl ShellCore {
         }
     }
 
+    /// Read the extension folder once, if the module is on. A refusal is
+    /// stated in the toast and returned, so no caller can ignore it.
+    pub fn ensure_extensions(&mut self) -> Result<usize, String> {
+        let on = self.modules.is_on("tool.extensions");
+        match self.extensions.ensure(on) {
+            Ok(count) => Ok(count),
+            Err(why) => {
+                self.toast = Some((why.clone(), Instant::now()));
+                Err(why)
+            }
+        }
+    }
+
     pub fn open(&mut self, id: WindowId) {
         // A module that a person turned off does not open.
         if let Some(module) = crate::modules::Manager::owner(id.key()) {
@@ -1497,6 +1510,9 @@ impl ShellCore {
                 Ok(format!("Saved {}", shot.path.display()))
             }
             other if other.starts_with("ext.") => {
+                // An extension action is a real use, so this is where the
+                // folder is read if it was never read before.
+                self.ensure_extensions()?;
                 let declared = self
                     .extensions
                     .items()
@@ -1523,6 +1539,11 @@ impl ShellCore {
     }
 
     pub fn run_action(&mut self, id: &str, pairs: Vec<(String, String)>) -> Result<String, String> {
+        // An extension action needs the folder, so the module gate and the read
+        // come before the registry can say "unknown action".
+        if id.starts_with("ext.") {
+            self.ensure_extensions()?;
+        }
         let args: std::collections::BTreeMap<String, String> = pairs.into_iter().collect();
         let mut intel = std::mem::replace(&mut self.intel, crate::intel::Intel::new());
         let grants = intel.grants.clone();
@@ -1664,7 +1685,8 @@ impl ShellCore {
         }
         self.dock_autohide = text("dock-autohide.txt").trim() == "1";
         self.clipboard.monitoring = self.privacy.clipboard_history;
-        self.extensions.discover();
+        // The extension folder is not read at boot: no file, no parse, no
+        // registered action until a person asks for it or calls one.
         self.text_scale = self.a11y.settings.text_scale;
         self.high_contrast = self.a11y.settings.high_contrast;
         self.reduced_motion = self.a11y.settings.reduced_motion;
