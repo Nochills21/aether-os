@@ -490,6 +490,46 @@ fn audio(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     c.truth("the module gate keeps the audio window closed", closed && stated, format!("closed {closed}"));
 }
 
+fn intel_layer(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("intel"));
+    h.settle(2);
+    c.truth("the layer holds its action registry", h.core.intel.actions().len() >= 18, format!("{} action(s)", h.core.intel.actions().len()));
+
+    // An action that says it opened a window the module gate refused must come
+    // back as a failure, because the shell does not show the window.
+    h.core.handle(Cmd::Close(WindowId::DisplayAudio));
+    h.core.modules.disable("app.gaming").ok();
+    h.core.modules.disable("app.display").ok();
+    let claimed = h.core.run_action("app.open", vec![("app".into(), "display".into())]);
+    let shown = h.core.windows.iter().any(|window| window.id == WindowId::DisplayAudio && window.open);
+    c.truth(
+        "an action that claims a window is read back",
+        claimed.is_err() && !shown,
+        format!("result {:?}, window open {shown}", claimed.err()),
+    );
+    h.core.modules.enable("app.display").ok();
+
+    // The switch in Modules is real: off, the layer runs nothing at all.
+    h.core.handle(Cmd::Close(WindowId::Hub));
+    h.core.modules.disable("tool.intel").ok();
+    let refused = h.core.run_action("hub.open", Vec::new());
+    let hub_open = h.core.windows.iter().any(|window| window.id == WindowId::Hub && window.open);
+    c.truth("the layer switch refuses every action", refused.is_err() && !hub_open, format!("{:?} hub open {hub_open}", refused.err()));
+    h.core.modules.enable("tool.intel").ok();
+    let accepted = h.core.run_action("hub.open", Vec::new());
+    let hub_open = h.core.windows.iter().any(|window| window.id == WindowId::Hub && window.open);
+    c.truth("the layer runs again when it is on", accepted.is_ok() && hub_open, format!("{:?} hub open {hub_open}", accepted.err()));
+
+    // The Hub says so and hides the quick actions.
+    h.core.handle(Cmd::Close(WindowId::Hub));
+    h.core.modules.disable("tool.intel").ok();
+    h.core.hub.section = crate::screens::hub::Section::Home;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    let hidden = h.rect_of(egui::Id::new(("hub", "hub.open"))).is_none();
+    c.truth("the Hub hides quick actions when the layer is off", hidden, "an action button was drawn");
+}
+
 fn console(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("console"));
     h.settle(2);
@@ -1649,6 +1689,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         extensions(args, theme, &mut c);
         console(args, theme, &mut c);
         audio(args, theme, &mut c);
+        intel_layer(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

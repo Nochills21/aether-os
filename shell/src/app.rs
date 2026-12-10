@@ -1318,7 +1318,7 @@ impl ShellCore {
         let specs = vec![
             ActionSpec::new("app.open", "Open an application", "Applications").detail("Open a registered Aether application.").needs(&[Windows]).arg(ArgSpec::text("app")),
             ActionSpec::new("app.close", "Close an application", "Applications").needs(&[Windows]).arg(ArgSpec::text("app")),
-            ActionSpec::new("desktop.switch", "Switch desktop", "Desktops").needs(&[Windows]).arg(ArgSpec::text("index")),
+            ActionSpec::new("desktop.switch", "Switch desktop", "Desktops").needs(&[Windows]).arg(ArgSpec::number("index")),
             ActionSpec::new("theme.set", "Activate a theme", "Appearance").needs(&[Theme]).arg(ArgSpec::text("recipe")),
             ActionSpec::new("focus.activate", "Start a focus profile", "Focus").needs(&[Notifications, Audio]).arg(ArgSpec::text("profile")),
             ActionSpec::new("focus.off", "Leave focus mode", "Focus").needs(&[Notifications]),
@@ -1542,18 +1542,33 @@ impl ShellCore {
     }
 
     pub fn run_action(&mut self, id: &str, pairs: Vec<(String, String)>) -> Result<String, String> {
+        // The switch in Modules is real: with the layer off, nothing runs.
+        if !self.modules.is_on("tool.intel") {
+            let why = "The intelligence layer is off. Turn it on in Modules.".to_string();
+            self.console.error("action", &format!("{id}: {why}"));
+            return Err(why);
+        }
         // An extension action needs the folder, so the module gate and the read
         // come before the registry can say "unknown action".
         if id.starts_with("ext.") {
             self.ensure_extensions()?;
         }
         let args: std::collections::BTreeMap<String, String> = pairs.into_iter().collect();
+        let checked = args.clone();
         let mut intel = std::mem::replace(&mut self.intel, crate::intel::Intel::new());
         let grants = intel.grants.clone();
         let outcome = intel.execute(id, args, &grants, &mut |action, args| self.exec_action(action, args));
         self.intel = intel;
         match outcome {
             Ok(value) => {
+                // Read the shell back: a claim that did not happen is a failure.
+                if let Some((held, seen)) = self.verify_action(id, &checked) {
+                    if !held {
+                        let why = format!("{id} reported success, but the shell shows {seen}");
+                        self.console.error("action", &why);
+                        return Err(why);
+                    }
+                }
                 self.console.info("action", &format!("{id} -> {value}"));
                 Ok(value)
             }
@@ -1562,6 +1577,115 @@ impl ShellCore {
                 self.console.error("action", &format!("{id}: {why}"));
                 Err(why)
             }
+        }
+    }
+
+    /// `--intel-demo`: run the layer against the shell's own state and print
+    /// what really happened, including the refusals.
+    pub fn demo_intel(&mut self) -> Result<(), String> {
+        let mut failures = 0u32;
+        let actions = self.intel.actions().len();
+        let categories = self.intel.categories().len();
+        let granted = self.intel.grants.grants().len();
+        intel_line(&mut failures, actions >= 18, format!("{actions} action(s) in {categories} categories, {granted} of {} permissions granted", crate::intel::Permission::ALL.len()));
+
+        let _ = self.intel.bus.subscribe("window.*", "probe");
+        match self.run_action("notify", vec![("title".into(), "Layer probe".into()), ("body".into(), "written by --intel-demo".into())]) {
+            Ok(value) => {
+                let seen = self.notices.latest().map(|notice| notice.title.clone()).unwrap_or_default();
+                intel_line(&mut failures, seen == "Layer probe", format!("notify -> {value}; the notice store now holds \"{seen}\""));
+            }
+            Err(why) => intel_line(&mut failures, false, format!("notify was refused: {why}")),
+        }
+
+        let refusals: [(&str, Vec<(String, String)>, &str); 3] = [
+            ("nope", Vec::new(), "is not a registered action"),
+            ("app.open", Vec::new(), "is required"),
+            ("desktop.switch", vec![("index".into(), "abc".into())], "expected a number"),
+        ];
+        for (id, pairs, expected) in refusals {
+            match self.run_action(id, pairs) {
+                Ok(value) => intel_line(&mut failures, false, format!("{id} was accepted: {value}")),
+                Err(why) => intel_line(&mut failures, why.contains(expected), format!("{id} refused: {why}")),
+            }
+        }
+
+        // A grant the layer lacks stops the call before the executor runs.
+        self.intel.grants.revoke(crate::intel::Permission::Files);
+        match self.run_action("search", vec![("query".into(), "probe".into())]) {
+            Ok(value) => intel_line(&mut failures, false, format!("search ran without the Files grant: {value}")),
+            Err(why) => intel_line(&mut failures, why.contains("Files"), format!("search refused: {why}")),
+        }
+        self.intel.grants.grant(crate::intel::Permission::Files);
+
+        match self.intel.bus.subscribe("window.*", "probe") {
+            Ok(_) => intel_line(&mut failures, false, "a second listener on window.* was accepted".into()),
+            Err(why) => intel_line(&mut failures, true, format!("duplicate listener refused: {why}")),
+        }
+        let delivered = self.intel.bus.publish("window.opened", "probe", std::collections::BTreeMap::new());
+        let missed = self.intel.bus.publish("window.frame.moved", "probe", std::collections::BTreeMap::new());
+        intel_line(&mut failures, delivered >= 1 && missed == 0, format!("window.* reached {delivered} listeners for window.opened and {missed} for window.frame.moved"));
+
+        let cap = self.intel.bus.cap();
+        for _ in 0..cap + 25 {
+            self.intel.bus.publish("probe.tick", "probe", std::collections::BTreeMap::new());
+        }
+        let kept = self.intel.bus.events().len();
+        intel_line(&mut failures, kept == cap, format!("{} publishes kept {kept} record(s) (cap {cap})", cap + 25));
+
+        // A publish that arrives while workflows run is recorded and refused.
+        let before = self.intel.bus.refused();
+        self.automation_busy = true;
+        self.emit("window.opened", &[]);
+        self.automation_busy = false;
+        let refused = self.intel.bus.refused() - before;
+        intel_line(&mut failures, refused == 1, format!("a nested publish was refused {refused} time(s)"));
+
+        // The switch in Modules is real, both ways.
+        self.modules.disable("tool.intel").ok();
+        let off = self.run_action("hub.open", Vec::new());
+        intel_line(&mut failures, matches!(&off, Err(why) if why.contains("off")), format!("layer off -> {}", off.err().unwrap_or_else(|| "accepted".into())));
+        self.modules.enable("tool.intel").ok();
+        let on = self.run_action("hub.open", Vec::new());
+        let hub = self.windows.iter().any(|window| window.id == WindowId::Hub && window.open);
+        intel_line(&mut failures, on.is_ok() && hub, format!("layer on -> hub.open {}, Hub window open: {hub}", if on.is_ok() { "accepted" } else { "refused" }));
+
+        if failures > 0 {
+            return Err(format!("intel: {failures} check(s) failed"));
+        }
+        Ok(())
+    }
+
+    /// Read an action's claimed effect back from the shell's own state. `None`
+    /// means the effect is not observable here (a palette, a lock), so there is
+    /// nothing to check rather than a silent pass.
+    fn verify_action(&self, id: &str, args: &std::collections::BTreeMap<String, String>) -> Option<(bool, String)> {
+        let get = |key: &str| args.get(key).cloned().unwrap_or_default();
+        let window = |id: WindowId| self.windows.iter().any(|window| window.id == id && window.open);
+        match id {
+            "notify" => {
+                let title = get("title");
+                let seen = self.notices.latest().map(|notice| notice.title.clone()).unwrap_or_else(|| "no notice".into());
+                Some((seen == title, format!("notice \"{seen}\"")))
+            }
+            "app.open" | "app.close" => {
+                let key = get("app");
+                let Some(window_id) = WindowId::from_key(&key) else { return Some((false, format!("no application {key}"))) };
+                let open = window(window_id);
+                let held = open == (id == "app.open");
+                Some((held, format!("{} {}", window_id.app_name(), if open { "open" } else { "closed" })))
+            }
+            "desktop.switch" => {
+                let index: usize = get("index").parse().unwrap_or(usize::MAX);
+                Some((self.workspace == index, format!("desktop {}", self.workspace + 1)))
+            }
+            "theme.set" => {
+                let recipe = get("recipe");
+                let active = self.theme_studio.active().id.clone();
+                Some((active == recipe, format!("theme {active}")))
+            }
+            "hub.open" => Some((window(WindowId::Hub), format!("hub {}", if window(WindowId::Hub) { "open" } else { "closed" }))),
+            _ => None,
         }
     }
 
@@ -1583,6 +1707,9 @@ impl ShellCore {
         self.intel.bus.publish(topic, "shell", payload.clone());
         self.console.info("event", topic);
         if self.automation_busy {
+            // A workflow started a topic while workflows run: the bus records
+            // it, and the emitter refuses to start another round.
+            self.intel.bus.note_refusal();
             return;
         }
         let workflows = self.automations.match_event(topic, &payload);
@@ -5817,5 +5944,15 @@ impl eframe::App for Shell {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+    }
+}
+
+/// One line of the `--intel-demo` report; a failed check is marked.
+fn intel_line(failures: &mut u32, held: bool, text: String) {
+    if held {
+        println!("intel: {text}");
+    } else {
+        println!("intel: FAIL {text}");
+        *failures += 1;
     }
 }

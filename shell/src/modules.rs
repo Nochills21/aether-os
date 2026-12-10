@@ -470,7 +470,7 @@ const OPTIONAL: &[Module] = &[
         window: None,
         data: "intel",
         about: "The action registry and the event bus.",
-        profile: "Event driven. The bus has no idle loop.",
+        profile: "Gates every action call. Off, the registry is read only and no action runs. Event driven: the bus has no idle loop.",
     },
 ];
 

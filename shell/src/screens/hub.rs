@@ -234,7 +234,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 ("Focus".into(), core.focus_profiles.active().map(|profile| profile.name.clone()).unwrap_or_else(|| "No profile".into())),
                 ("Extensions".into(), core.extensions.status()),
                 ("Health".into(), core.health.status()),
-                ("Actions".into(), format!("{} registered · {} calls", core.intel.actions().len(), core.intel.calls())),
+                ("Actions".into(), if core.modules.is_on("tool.intel") { format!("{} registered · {} calls", core.intel.actions().len(), core.intel.calls()) } else { "Layer off".into() }),
             ];
             for (label, value) in rows {
                 u.text(Pos2::new(area.left(), cy), &label, u.ty.body, true);
@@ -260,7 +260,12 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             cy += 46.0;
             u.text(Pos2::new(area.left(), cy), "Quick actions", u.ty.body, true);
             cy += 24.0;
-            let quick: Vec<(String, String)> = core.intel.actions().iter().filter(|spec| spec.args.is_empty()).take(6).map(|spec| (spec.id.clone(), spec.label.clone())).collect();
+            let quick: Vec<(String, String)> = if core.modules.is_on("tool.intel") {
+                core.intel.actions().iter().filter(|spec| spec.args.is_empty()).take(6).map(|spec| (spec.id.clone(), spec.label.clone())).collect()
+            } else {
+                u.faint(Pos2::new(area.left(), cy + 2.0), "The intelligence layer is off; actions are refused.");
+                Vec::new()
+            };
             let mut x = area.left();
             for (id, label) in quick {
                 let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(150.0, 28.0));

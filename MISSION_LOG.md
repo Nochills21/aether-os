@@ -342,7 +342,7 @@ them through one executor. Workflows react to events through the same bus.
 | 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal, per-extension size in bytes, and lazy loading: the folder is not read at boot, only on the first Find extensions press or the first extension action, once per run, and never while the `tool.extensions` module is off. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. The log records only while the console window is open or a person pins it, and only while the `tool.developer-console` module is on; a closed console formats nothing and holds nothing. Caps: 600 lines, 1 MiB in total, 4096 characters per line with a cut marker; withheld and dropped lines are counted. `--console-demo` prints all of it. |
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, and a real master volume and mute: the level and the mute state are read from the default output endpoint and written back to it (Windows Core Audio `IAudioEndpointVolume`, Linux `pactl`), then read again so a refusal cannot look like a success. The Hub has Find audio, mute, −/+, and one Apply press that writes. `--audio-demo` sets 37%, mutes, and puts the exact previous value back. Per-app volume is stated as unsupported on this host. |
-| 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
+| 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, a re-entrancy guard that refuses a publish while workflows run, console and Hub inspection. Every action call reads its claimed effect back from the shell and fails when the shell does not show it. The `tool.intel` module gates every call, and the Hub hides the quick actions and says the layer is off. `--intel-demo` runs all of this on the release build. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
 suite passes, and the input harness runs 254 assertions. The offscreen renderer
@@ -957,7 +957,7 @@ Tests: two new `devconsole` unit tests cover the refused write and the release
 on close, and the per-line cut with the byte cap; four existing tests now turn
 recording on first, which is the real contract. Seven new interaction assertions
 cover the closed console, a withheld line, recording on the first open, a kept
-action, the release on close, the pin and the module gate. The suite is 548
+action, the release on close, the pin and the module gate. The suite is 550
 tests across 21 binaries, 0 failed; 340 assertions, 0 failed.
 
 Limits: the console is a memory log, not a file; nothing is written to disk, so
@@ -1010,7 +1010,7 @@ why the idle numbers do not move.
 Tests: four new interaction assertions cover the real scan, the state coming
 from the system, the Hub rows, the mute press and the module gate on the audio
 surface. No unit test touches the endpoint, because a unit test must not change
-the sound of the machine it runs on. The suite is 548 tests across 21 binaries,
+the sound of the machine it runs on. The suite is 550 tests across 21 binaries,
 0 failed; 345 assertions, 0 failed.
 
 Limits: per-application volume still needs an audio session API this build does
@@ -1020,3 +1020,81 @@ needs the undocumented policy interface. The display and audio screen keeps its
 own preview model, so a level set there is applied when the same person presses
 Apply in the Hub. The demo moves the real level for about a second and restores
 it; it fails loudly if the restore does not match.
+
+## Wave 2 follow-up 14 — the intelligence layer was not gated and trusted itself
+
+Mission 56 had the registry, the grants, the bus, the globs, the duplicate
+refusal, the console and Hub inspection. Three things in that list were not
+true enough to stand.
+
+**The module switch did nothing.** `tool.intel` was listed in Modules with a
+profile text, a person could turn it off, and every action ran anyway. The
+switch now gates `run_action`, so with the layer off no action runs and the
+caller gets "The intelligence layer is off. Turn it on in Modules." The Hub
+Home surface shows "Layer off" and hides the quick actions behind the sentence
+"The intelligence layer is off; actions are refused."
+
+**An action could claim what did not happen.** `execute` returned whatever the
+executor said. `run_action` now reads the claimed effect back from the shell:
+the notice store for `notify`, the window list for `app.open` and `app.close`,
+the workspace index for `desktop.switch`, the active recipe for `theme.set`,
+the window list for `hub.open`. When the read-back disagrees, the call fails
+with "reported success, but the shell shows …" instead of a green line. That is
+what the interaction test proves: with the display module off, `app.open
+app=display` reports "Opened Display and sound", the window is not there, and
+the call comes back as an error.
+
+**The re-entrancy guard could never fire.** The bus has no callbacks, so its
+depth counter was dead code: `publish` could never be re-entered. The real
+refusal has always been in the shell's emitter, which refuses to start another
+round of workflows while one is running. That refusal now counts on the bus
+(`note_refusal`), so the number is real and the demo shows it. The bus keeps
+400 records and drops the oldest; a test now proves that.
+
+**A registry argument was declared wrong.** `desktop.switch` declared `index`
+as text although the executor needs a number, so the registry could not check
+it and the error came from the executor instead. It is declared as a number
+now, and `--intel-demo` shows the layer's own refusal.
+
+`--intel-demo`, release build, on this host:
+
+    intel: 18 action(s) in 14 categories, 10 of 10 permissions granted
+    intel: notify -> Notified: Layer probe; the notice store now holds "Layer probe"
+    intel: nope refused: "nope" is not a registered action.
+    intel: app.open refused: Argument "app" is required.
+    intel: desktop.switch refused: Argument "index" is not valid: expected a number.
+    intel: search refused: Permission denied: Files.
+    intel: duplicate listener refused: probe already listens to window.*.
+    intel: window.* reached 2 listeners for window.opened and 0 for window.frame.moved
+    intel: 425 publishes kept 400 record(s) (cap 400)
+    intel: a nested publish was refused 1 time(s)
+    intel: layer off -> The intelligence layer is off. Turn it on in Modules.
+    intel: layer on -> hub.open accepted, Hub window open: true
+
+The demo exits non-zero when a line does not hold. Two listeners receive
+`window.opened` because the shell subscribes its automations to `window.*` and
+the demo adds a probe listener; `window.frame.moved` is three parts against a
+two-part pattern, so it is correctly not delivered.
+
+Memory, `--memory-demo`, release, 1280x700, fresh state:
+
+    before (1777a25): cold 97.1 MiB, multitasking 111.6 MiB, idle 114.9 MiB, after 10 cycles 115.5 MiB
+    after:            cold 96.7 MiB, multitasking 111.2 MiB, idle 114.9 MiB, after 10 cycles 115.7 MiB
+
+Idle is 114.9 MiB against the 384 MiB target; the settled tree is 115.7 MiB
+against the 1 GB ceiling. The layer adds no idle work: the registry is data
+built once at startup, the bus records only when something happens, and the
+read-back costs one pass over a list the shell already keeps.
+
+Tests: four new interaction assertions cover the registry, the read-back that
+catches a false claim, the module gate both ways, and the Hub state. Two bus
+tests changed or joined the suite (refusals counted, cap trimming). The suite is
+550 tests across 21 binaries, 0 failed; 350 assertions, 0 failed.
+
+Limits: the read-back covers the six actions whose effect is a list the shell
+holds. `search`, `capture.screen`, `session.lock` and the widget and profile
+actions have no such list, so those return a result that is not checked; the
+code returns `None` there, not a silent pass. The bus keeps no payload history
+on disk, so the console shows the last 400 events of this session only. A
+workflow that publishes a topic is refused, not queued: the event is recorded
+and does not run anything.

@@ -115,6 +115,8 @@ pub struct Args {
     pub console_demo: bool,
     /// Demo and QA mode: set the system volume, read it back and restore it.
     pub audio_demo: bool,
+    /// Demo and QA mode: run the intelligence layer and print what it did.
+    pub intel_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -302,6 +304,7 @@ impl Default for Args {
             extensions_demo: false,
             console_demo: false,
             audio_demo: false,
+            intel_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -439,6 +442,7 @@ fn parse_args() -> Result<Args, String> {
             "--extensions-demo" => args.extensions_demo = true,
             "--console-demo" => args.console_demo = true,
             "--audio-demo" => args.audio_demo = true,
+            "--intel-demo" => args.intel_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -591,6 +595,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if args.audit {
         app::audit(&theme);
+        return Ok(());
+    }
+
+    if args.intel_demo {
+        let mut core = app::ShellCore::new(args.clone(), theme.clone());
+        core.demo_intel()?;
         return Ok(());
     }
 

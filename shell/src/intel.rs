@@ -122,6 +122,9 @@ impl ArgSpec {
     pub fn text(name: &str) -> Self {
         Self { name: name.into(), required: true, kind: ArgKind::Text }
     }
+    pub fn number(name: &str) -> Self {
+        Self { name: name.into(), required: true, kind: ArgKind::Number }
+    }
     pub fn optional(name: &str, kind: ArgKind) -> Self {
         Self { name: name.into(), required: false, kind }
     }
@@ -291,13 +294,12 @@ pub struct Bus {
     events: Vec<EventRecord>,
     next_seq: u64,
     cap: usize,
-    publishing: u32,
     refused: u64,
 }
 
 impl Bus {
     pub fn new() -> Self {
-        Self { subscriptions: Vec::new(), next_id: 1, events: Vec::new(), next_seq: 1, cap: 400, publishing: 0, refused: 0 }
+        Self { subscriptions: Vec::new(), next_id: 1, events: Vec::new(), next_seq: 1, cap: 400, refused: 0 }
     }
 
     pub fn subscribe(&mut self, pattern: &str, label: &str) -> Result<u64, String> {
@@ -323,13 +325,13 @@ impl Bus {
         &self.subscriptions
     }
 
-    /// Publish once. Returns how many listeners matched. Re-entrant publishes
-    /// stop at a small depth so a listener cannot drive the desktop in a loop.
+    /// Publish once. Returns how many listeners matched.
+    ///
+    /// The bus only records; it never calls a listener. Workflows run in the
+    /// shell's emitter, and that emitter refuses a publish that arrives while
+    /// workflows are already running (see [`Bus::note_refusal`]), which is where
+    /// a re-entrant loop would start.
     pub fn publish(&mut self, topic: &str, source: &str, payload: BTreeMap<String, String>) -> usize {
-        if self.publishing >= 4 {
-            self.refused += 1;
-            return 0;
-        }
         let record = EventRecord {
             seq: self.next_seq,
             at_ms: now_ms(),
@@ -339,14 +341,12 @@ impl Bus {
         };
         self.next_seq += 1;
         let mut delivered = 0;
-        self.publishing += 1;
         for sub in self.subscriptions.iter_mut() {
             if topic_matches(&sub.pattern, topic) {
                 sub.delivered += 1;
                 delivered += 1;
             }
         }
-        self.publishing -= 1;
         self.events.push(record);
         let overflow = self.events.len().saturating_sub(self.cap);
         if overflow > 0 {
@@ -371,6 +371,17 @@ impl Bus {
 
     pub fn refused(&self) -> u64 {
         self.refused
+    }
+
+    /// Count one publish the emitter refused because workflows were already
+    /// running. Kept on the bus so the console and the demo can show it.
+    pub fn note_refusal(&mut self) {
+        self.refused += 1;
+    }
+
+    /// How many records the bus keeps before it drops the oldest.
+    pub fn cap(&self) -> usize {
+        self.cap
     }
 
     pub fn filtered(&self, query: &str) -> Vec<&EventRecord> {
@@ -678,15 +689,30 @@ mod tests {
     }
 
     #[test]
-    fn bus_guards_against_reentrant_storms() {
+    fn bus_counts_real_refusals_and_keeps_one_topic_per_part() {
         let mut bus = Bus::new();
         bus.subscribe("*.*", "test").unwrap();
         assert_eq!(bus.publish("a.b", "test", BTreeMap::new()), 1);
         assert_eq!(bus.publish("a.c", "test", BTreeMap::new()), 1);
         assert_eq!(bus.events().len(), 2);
         assert_eq!(bus.refused(), 0);
+        // The emitter counts a nested publish here, so the number is real.
+        bus.note_refusal();
+        assert_eq!(bus.refused(), 1);
         assert!(topic_matches("*.b", "a.b"));
         assert!(!topic_matches("*.b", "a.b.c"));
+    }
+
+    #[test]
+    fn bus_drops_the_oldest_record_past_the_cap() {
+        let mut bus = Bus::new();
+        let cap = bus.cap();
+        for index in 0..cap + 25 {
+            bus.publish("test.tick", "test", BTreeMap::new());
+            let _ = index;
+        }
+        assert_eq!(bus.events().len(), cap);
+        assert_eq!(bus.events()[cap - 1].seq as usize, cap + 25);
     }
 
     #[test]
