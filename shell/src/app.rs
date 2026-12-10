@@ -978,11 +978,38 @@ impl ShellCore {
         let _ = self.intel.bus.subscribe("action.failed", "console");
     }
 
-    /// Read the platform clipboard on a slow timer. This is a bridge through the
-    /// platform tools, not a native clipboard listener, so it is deliberately
-    /// infrequent and stops when history is turned off in privacy settings.
+    /// Start the platform clipboard listener once. The system then tells the
+    /// shell about a copy, so nothing has to wait for a timer.
+    pub fn start_clipboard_listener(&self, ctx: &egui::Context) {
+        let ctx = ctx.clone();
+        crate::clipboard::Clipboard::start_listener(move || ctx.request_repaint());
+    }
+
+    /// Keep a text once. The same text twice does not create a second entry.
+    pub(crate) fn admit_clipboard(&mut self, text: String) {
+        if text.trim().is_empty() || self.clipboard_seen.as_deref() == Some(text.as_str()) {
+            return;
+        }
+        self.clipboard_seen = Some(text.clone());
+        match self.clipboard.admit(&text, "clipboard") {
+            Ok(_) => self.save_extras(),
+            Err(refusal) => self.console.info("clipboard", &refusal.reason()),
+        }
+    }
+
+    /// Take the text the platform listener captured. Where the platform has no
+    /// listener, read the clipboard on a slow timer instead.
     fn poll_clipboard(&mut self, ctx: &egui::Context) {
+        let captured = crate::clipboard::Clipboard::drain_platform();
         if !self.clipboard.monitoring || !self.privacy.clipboard_history {
+            // Text copied while history is off is dropped, not held for later.
+            return;
+        }
+        for text in captured {
+            self.admit_clipboard(text);
+        }
+        if crate::clipboard::Clipboard::listener_active() {
+            ctx.request_repaint_after(Duration::from_millis(2000));
             return;
         }
         if self.clipboard_poll.elapsed() < Duration::from_millis(4000) {
@@ -991,13 +1018,7 @@ impl ShellCore {
         }
         self.clipboard_poll = Instant::now();
         if let Ok(text) = crate::clipboard::Clipboard::read_platform() {
-            if !text.trim().is_empty() && self.clipboard_seen.as_deref() != Some(text.as_str()) {
-                self.clipboard_seen = Some(text.clone());
-                match self.clipboard.admit(&text, "clipboard") {
-                    Ok(_) => self.save_extras(),
-                    Err(refusal) => self.console.info("clipboard", &refusal.reason()),
-                }
-            }
+            self.admit_clipboard(text);
         }
         ctx.request_repaint_after(Duration::from_millis(4000));
     }
@@ -5001,6 +5022,7 @@ impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, args: Args, theme: Theme) -> Self {
         fonts::install(&cc.egui_ctx, &theme.doc.fonts);
         let core = ShellCore::new(args, theme);
+        core.start_clipboard_listener(&cc.egui_ctx);
         Self { core, start: Instant::now(), capture_done: false }
     }
 }

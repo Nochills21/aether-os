@@ -7,6 +7,11 @@
 //! Image entries are recorded as a marker with their size, not as pixels: this
 //! build does not decode the platform image clipboard, and it says so instead
 //! of storing a fake thumbnail.
+//!
+//! On Windows the store is fed by a real clipboard listener: a message-only
+//! window asks the system for `WM_CLIPBOARDUPDATE`, reads the text and queues it
+//! for the shell. Other platforms have no listener here, so the shell keeps a
+//! slow read timer for them.
 
 use std::collections::BTreeSet;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -274,6 +279,22 @@ impl Clipboard {
         platform::write_text(text)
     }
 
+    /// Start the platform change listener once. `wake` runs on each change so
+    /// the shell can redraw without waiting for a timer. Returns true when the
+    /// listener is running.
+    pub fn start_listener(wake: impl Fn() + Send + Sync + 'static) -> bool {
+        listener::start(wake)
+    }
+
+    pub fn listener_active() -> bool {
+        listener::active()
+    }
+
+    /// Text captured since the last call, oldest first.
+    pub fn drain_platform() -> Vec<String> {
+        listener::drain()
+    }
+
     pub fn render(&self) -> String {
         let mut out = String::from("# Aether clipboard (sensitive text is never written here)\n");
         for entry in &self.entries {
@@ -409,13 +430,173 @@ impl Clipboard {
     }
 }
 
+/// Real clipboard change events, where the platform has them.
+#[cfg(windows)]
+mod listener {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::DataExchange::{
+        AddClipboardFormatListener, CloseClipboard, GetClipboardData, OpenClipboard,
+    };
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
+        TranslateMessage, HWND_MESSAGE, MSG, WM_CLIPBOARDUPDATE, WNDCLASSW,
+    };
+
+    #[allow(clippy::missing_safety_doc)]
+
+    const CF_UNICODETEXT: u32 = 13;
+
+    static QUEUE: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+    static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+    pub fn start(wake: impl Fn() + Send + Sync + 'static) -> bool {
+        if ACTIVE.load(Ordering::SeqCst) {
+            return true;
+        }
+        let _ = QUEUE.set(Mutex::new(Vec::new()));
+        let _ = WAKE.set(Box::new(wake));
+        ACTIVE.store(true, Ordering::SeqCst);
+        match std::thread::Builder::new().name("aether-clipboard".into()).spawn(run) {
+            Ok(_) => true,
+            Err(_) => {
+                ACTIVE.store(false, Ordering::SeqCst);
+                false
+            }
+        }
+    }
+
+    pub fn active() -> bool {
+        ACTIVE.load(Ordering::SeqCst)
+    }
+
+    pub fn drain() -> Vec<String> {
+        QUEUE
+            .get()
+            .map(|queue| std::mem::take(&mut *queue.lock().unwrap_or_else(|error| error.into_inner())))
+            .unwrap_or_default()
+    }
+
+    fn run() {
+        unsafe {
+            let module = GetModuleHandleW(std::ptr::null());
+            let class_name: Vec<u16> = "AetherClipboardListener\0".encode_utf16().collect();
+            let mut window_class: WNDCLASSW = std::mem::zeroed();
+            window_class.lpfnWndProc = Some(window_proc);
+            window_class.hInstance = module;
+            window_class.lpszClassName = class_name.as_ptr();
+            RegisterClassW(&window_class);
+            let window = CreateWindowExW(
+                0,
+                class_name.as_ptr(),
+                std::ptr::null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                0,
+                module,
+                std::ptr::null(),
+            );
+            if window == 0 || AddClipboardFormatListener(window) == 0 {
+                ACTIVE.store(false, Ordering::SeqCst);
+                return;
+            }
+            let mut message: MSG = std::mem::zeroed();
+            loop {
+                let result = GetMessageW(&mut message, 0, 0, 0);
+                if result <= 0 {
+                    break;
+                }
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+            ACTIVE.store(false, Ordering::SeqCst);
+        }
+    }
+
+    unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if message == WM_CLIPBOARDUPDATE {
+            if let Some(text) = read_text() {
+                if let Some(queue) = QUEUE.get() {
+                    queue.lock().unwrap_or_else(|error| error.into_inner()).push(text);
+                }
+                if let Some(wake) = WAKE.get() {
+                    wake();
+                }
+            }
+            return 0;
+        }
+        DefWindowProcW(window, message, wparam, lparam)
+    }
+
+    /// Read the clipboard text through Win32. Another process can hold the
+    /// clipboard for a moment, so a few short retries are made.
+    pub(super) unsafe fn read_text() -> Option<String> {
+        let mut opened = false;
+        for _ in 0..6 {
+            if OpenClipboard(0) != 0 {
+                opened = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if !opened {
+            return None;
+        }
+        let handle = GetClipboardData(CF_UNICODETEXT);
+        let mut text = None;
+        if handle != 0 {
+            let pointer = GlobalLock(handle as *mut std::ffi::c_void) as *const u16;
+            if !pointer.is_null() {
+                let mut length = 0usize;
+                while *pointer.add(length) != 0 {
+                    length += 1;
+                }
+                let slice = std::slice::from_raw_parts(pointer, length);
+                text = Some(String::from_utf16_lossy(slice));
+                GlobalUnlock(handle as *mut std::ffi::c_void);
+            }
+        }
+        CloseClipboard();
+        text
+    }
+}
+
+/// Platforms without a clipboard listener: the shell keeps its slow read timer.
+#[cfg(not(windows))]
+mod listener {
+    pub fn start(_wake: impl Fn() + Send + Sync + 'static) -> bool {
+        false
+    }
+
+    pub fn active() -> bool {
+        false
+    }
+
+    pub fn drain() -> Vec<String> {
+        Vec::new()
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use std::process::{Command, Stdio};
 
     pub fn read_text() -> Result<String, String> {
         let output = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Clipboard -Raw",
+            ])
             .stdin(Stdio::null())
             .output()
             .map_err(|error| format!("The clipboard could not be read: {error}"))?;
@@ -427,7 +608,12 @@ mod platform {
 
     pub fn write_text(text: &str) -> Result<(), String> {
         let mut child = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", "$input | Set-Clipboard"])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; $input | Set-Clipboard",
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -568,5 +754,29 @@ mod tests {
         assert_eq!(entry.kind, Kind::Image);
         assert!(entry.meta.as_deref().unwrap_or("").contains("320x200"));
         assert!(!entry.text.contains("png"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn win32_read_sees_the_same_text_as_the_platform_read() {
+        // The listener reads the clipboard through Win32; the fallback read goes
+        // through PowerShell. Both must see the same text on this machine.
+        // Line endings are the only difference the two readers may add.
+        let normalize = |text: String| text.replace("\r\n", "\n").trim_end().to_string();
+        let mut last = (String::new(), String::new());
+        for _ in 0..3 {
+            let win32 = normalize(unsafe { super::listener::read_text() }.unwrap_or_default());
+            let platform = normalize(Clipboard::read_platform().unwrap_or_default());
+            if win32 == platform {
+                return;
+            }
+            last = (win32, platform);
+        }
+        let mismatch = last.0.bytes().zip(last.1.bytes()).position(|(a, b)| a != b);
+        assert_eq!(
+            (last.0.len(), last.1.len(), mismatch),
+            (last.1.len(), last.1.len(), None),
+            "the Win32 clipboard read and the platform read disagree"
+        );
     }
 }

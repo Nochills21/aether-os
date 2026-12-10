@@ -81,7 +81,7 @@ early implementation, not as Release 1 scope.
 
 | Milestone | Scope | Hard dependencies | State |
 | --- | --- | --- | --- |
-| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 474 shell tests; design proofs generated) |
+| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 476 shell tests; design proofs generated) |
 | M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **BLOCKED** (config authored, never built) |
 | M2 — Security and recovery layer | AppArmor/bubblewrap/portals, sysupdate A/B, snapper, recovery hooks | M1 | **BLOCKED** |
 | M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; COSMIC session **BLOCKED** |
@@ -278,7 +278,7 @@ Run on this Windows host; recorded 8 December 2026.
 | Command | Result |
 | --- | --- |
 | `cargo build --release` (in `shell/`) | exit 0 |
-| `cargo test --tests` (in `shell/`) | **474 passed, 0 failed** across 21 binaries, including 25 organization and 26 builder tests |
+| `cargo test --tests` (in `shell/`) | **476 passed, 0 failed** across 21 binaries, including 25 organization and 26 builder tests |
 | `aether-shell --test-organization` | 111 checks, 0 failures |
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests, 141 pass, 2 skipped**; control plane 25.8 MB (`PASS` under the 50 MB target) |

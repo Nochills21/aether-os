@@ -72,6 +72,7 @@ impl Harness {
         let ctx = egui::Context::default();
         fonts::install(&ctx, &theme.doc.fonts);
         ctx.set_pixels_per_point(ppp);
+        core.start_clipboard_listener(&ctx);
         Self { ctx, core, screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0, size.1)), time: 0.0 }
     }
 
@@ -794,6 +795,23 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     c.eq("Ctrl+Alt+V opens clipboard history", h.core.hub.section, crate::screens::hub::Section::Clipboard);
     let cleared = h.core.run_action("clipboard.clear", Vec::new());
     c.truth("the clipboard clear action runs", cleared.is_ok(), format!("{cleared:?}"));
+
+    // The listener is a real message-only window registered for changes.
+    if cfg!(windows) {
+        c.truth(
+            "the clipboard listener is running",
+            crate::clipboard::Clipboard::listener_active(),
+            "the platform listener did not start",
+        );
+    }
+    let before = h.core.clipboard.len();
+    h.core.admit_clipboard("aether harness clipboard line".into());
+    h.core.admit_clipboard("aether harness clipboard line".into());
+    c.eq(
+        "a repeated copy keeps one clipboard entry",
+        h.core.clipboard.len(),
+        before + 1,
+    );
 
     // Deep file search reads the real disk.
     let dir = std::env::temp_dir().join(format!("aether-hub-files-{}", std::process::id()));
