@@ -842,6 +842,65 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     }
     h.core.a11y.toggle("focus");
     h.core.focus.always_visible = h.core.a11y.settings.always_show_focus;
+
+    // Larger targets reach the panel, the dock and the Hub, not only the Hub.
+    let before_pad = h.core.hit_pad();
+    h.core.a11y.toggle("targets");
+    let after_pad = h.core.hit_pad();
+    c.truth(
+        "larger targets grow the shell hit areas",
+        after_pad > before_pad,
+        format!("{before_pad} -> {after_pad}"),
+    );
+    h.core.a11y.toggle("targets");
+
+    // Drag a real file onto a real folder through the Hub listing, then use the
+    // right-click menu to pick the row for a rename.
+    let base = std::env::temp_dir().join(format!("aether-hub-drag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let _ = std::fs::create_dir_all(base.join("src"));
+    let _ = std::fs::write(base.join("note.txt"), b"drag me");
+    h.core.hub.section = crate::screens::hub::Section::Files;
+    if h.core.files2.navigate(base.clone()).is_ok() {
+        h.core.handle(Cmd::Open(WindowId::Hub));
+        h.settle(2);
+        let file_id = egui::Id::new(("frow", 1usize, &"note.txt".to_string()));
+        let folder_id = egui::Id::new(("frow", 0usize, &"src".to_string()));
+        if let (Some(file), Some(folder)) = (h.rect_of(file_id), h.rect_of(folder_id)) {
+            h.drag(file.center(), folder.center());
+            h.settle(1);
+            c.truth(
+                "dragging a file onto a folder moves it",
+                base.join("src").join("note.txt").exists() && !base.join("note.txt").exists(),
+                "the file did not move",
+            );
+            h.right_click(folder.center());
+            c.truth(
+                "right-click opens a listing menu",
+                h.core.hub.menu_path.is_some(),
+                "no menu was opened",
+            );
+            if let Some(item) = h.rect_of(egui::Id::new(("hub", "menu-rename"))) {
+                h.click(item.center());
+                c.truth(
+                    "the listing menu picks the row for rename",
+                    h.core.hub.rename_target.is_some() && h.core.hub.menu_path.is_none(),
+                    "the rename target was not set",
+                );
+            } else {
+                c.truth("the listing menu picks the row for rename", false, "the menu item was not drawn");
+            }
+        } else {
+            c.truth("dragging a file onto a folder moves it", false, "the rows were not drawn");
+            c.truth("right-click opens a listing menu", false, "the rows were not drawn");
+            c.truth("the listing menu picks the row for rename", false, "the rows were not drawn");
+        }
+    } else {
+        c.truth("dragging a file onto a folder moves it", false, "could not enter the drag folder");
+        c.truth("right-click opens a listing menu", false, "could not enter the drag folder");
+        c.truth("the listing menu picks the row for rename", false, "could not enter the drag folder");
+    }
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {

@@ -3871,7 +3871,7 @@ impl ShellCore {
         crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-thick", false);
         painter.text(Pos2::new(rect.left() + 18.0, rect.top() + 16.0), Align2::LEFT_TOP, "Notifications", ty.medium(ty.body), self.theme.colors.text_primary());
         let clear = Rect::from_min_size(Pos2::new(rect.right() - 82.0, rect.top() + 12.0), Vec2::new(66.0, 24.0));
-        let cresp = ui.interact(clear, egui::Id::new("notif-clear"), Sense::click());
+        let cresp = ui.interact(clear.expand(self.hit_pad()), egui::Id::new("notif-clear"), Sense::click());
         let cfocused = self.focus.register(cresp.id, clear);
         if cresp.hovered() || cfocused {
             painter.rect_filled(clear, self.theme.radii().component("control"), self.theme.colors.surface(3));
@@ -3882,7 +3882,7 @@ impl ShellCore {
         }
         let unread = self.notices.unread();
         let mark = Rect::from_min_size(Pos2::new(rect.right() - 172.0, rect.top() + 12.0), Vec2::new(84.0, 24.0));
-        let mresp = ui.interact(mark, egui::Id::new("notif-mark"), Sense::click());
+        let mresp = ui.interact(mark.expand(self.hit_pad()), egui::Id::new("notif-mark"), Sense::click());
         let mfocused = self.focus.register(mresp.id, mark);
         if mresp.hovered() || mfocused {
             painter.rect_filled(mark, self.theme.radii().component("control"), self.theme.colors.surface(3));
@@ -3930,7 +3930,7 @@ impl ShellCore {
                 ax = chip.left() - 6.0;
             }
             let close = Rect::from_center_size(Pos2::new(row.right() - 12.0, row.top() + 16.0), Vec2::splat(20.0));
-            let dresp = ui.interact(close, egui::Id::new(("notice-close", index)), Sense::click());
+            let dresp = ui.interact(close.expand(self.hit_pad()), egui::Id::new(("notice-close", index)), Sense::click());
             if dresp.clicked() {
                 cmds.push(Cmd::DismissNotice(notice.id));
             }
@@ -4287,7 +4287,7 @@ impl ShellCore {
         let clock = chrono::Local::now().format("%a %-d %b  %H:%M").to_string();
         let clock_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_secondary());
         let clock_hit = Rect::from_center_size(clock_rect.center(), clock_rect.size() + Vec2::new(12.0, 12.0));
-        let clock_resp = ui.interact(clock_hit, egui::Id::new("panel-clock"), Sense::click());
+        let clock_resp = ui.interact(clock_hit.expand(self.hit_pad()), egui::Id::new("panel-clock"), Sense::click());
         if clock_resp.hovered() {
             painter.rect_filled(clock_hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
             painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_primary());
@@ -4298,7 +4298,7 @@ impl ShellCore {
         widgets::tooltip(ui, &clock_resp, "Calendar", &self.theme, &ty, &self.materials, self.glass_options());
         right = clock_rect.left() - 34.0;
         let bell = Rect::from_center_size(Pos2::new(right, rect.center().y), Vec2::splat(24.0));
-        let bresp = ui.interact(bell, egui::Id::new("panel-notifications"), Sense::click());
+        let bresp = ui.interact(bell.expand(self.hit_pad()), egui::Id::new("panel-notifications"), Sense::click());
         let bfocused = self.focus.register(bresp.id, bell);
         if bresp.hovered() || self.notif_open {
             painter.rect_filled(bell, self.theme.radii().component("control"), self.theme.colors.surface(3));
@@ -4328,7 +4328,7 @@ impl ShellCore {
         );
 
         let launch = Rect::from_min_size(Pos2::new(rect.left() + 12.0, rect.top() + 4.0), Vec2::splat(24.0));
-        let lresp = ui.interact(launch, egui::Id::new("panel-launcher"), Sense::click());
+        let lresp = ui.interact(launch.expand(self.hit_pad()), egui::Id::new("panel-launcher"), Sense::click());
         let lfocused = self.focus.register(lresp.id, launch);
         widgets::icon(&painter, Rect::from_center_size(launch.center(), Vec2::splat(14.0)), Icon::Grid, if self.launcher_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
         if lfocused {
@@ -4340,7 +4340,7 @@ impl ShellCore {
         widgets::tooltip(ui, &lresp, "Applications (Super)", &self.theme, &ty, &self.materials, self.glass_options());
 
         let control = Rect::from_min_size(Pos2::new(rect.left() + 40.0, rect.top() + 4.0), Vec2::splat(24.0));
-        let cresp = ui.interact(control, egui::Id::new("panel-control"), Sense::click());
+        let cresp = ui.interact(control.expand(self.hit_pad()), egui::Id::new("panel-control"), Sense::click());
         let cfocused = self.focus.register(cresp.id, control);
         widgets::icon(&painter, Rect::from_center_size(control.center(), Vec2::splat(14.0)), Icon::ControlCenter, if self.control_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
         if cfocused {
@@ -4352,7 +4352,7 @@ impl ShellCore {
         widgets::tooltip(ui, &cresp, "Control Center", &self.theme, &ty, &self.materials, self.glass_options());
 
         let power = Rect::from_min_size(Pos2::new(rect.right() - 34.0, rect.top() + 4.0), Vec2::splat(24.0));
-        let presp = ui.interact(power, egui::Id::new("panel-power"), Sense::click());
+        let presp = ui.interact(power.expand(self.hit_pad()), egui::Id::new("panel-power"), Sense::click());
         let pfocused = self.focus.register(presp.id, power);
         widgets::icon(&painter, Rect::from_center_size(power.center(), Vec2::splat(13.0)), Icon::Lock, self.theme.colors.text_secondary());
         if pfocused {
@@ -4688,7 +4688,7 @@ impl ShellCore {
                 Pos2::new(along, rect.center().y)
             };
             let base = Rect::from_center_size(center, Vec2::splat(slot));
-            let response = ui.interact(base, egui::Id::new(("dock", index)), Sense::click());
+            let response = ui.interact(base.expand(self.hit_pad()), egui::Id::new(("dock", index)), Sense::click());
             let focused = self.focus.register(response.id, base);
             let target = if response.hovered() { 1.0 } else { 0.0 };
             let step = if self.reduced_motion { 1.0 } else { 0.28 };
@@ -4790,6 +4790,16 @@ impl ShellCore {
     }
 
     /// The glyph a pinned app shows on the dock.
+    /// Extra hit area for people who turned on larger targets. The paint keeps
+    /// its size; only the clickable rectangle grows.
+    pub fn hit_pad(&self) -> f32 {
+        if self.a11y.settings.larger_targets {
+            3.0
+        } else {
+            0.0
+        }
+    }
+
     /// Material settings, copied so screens can paint glass without borrowing
     /// the whole shell.
     pub fn glass_options(&self) -> crate::materials::GlassOptions {

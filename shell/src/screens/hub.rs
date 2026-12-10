@@ -89,6 +89,10 @@ pub struct HubState {
     pub found: Vec<(String, String)>,
     pub collection_name: String,
     pub collection_pick: u64,
+    pub drag_from: Option<std::path::PathBuf>,
+    pub drag_target: Option<std::path::PathBuf>,
+    pub menu_path: Option<std::path::PathBuf>,
+    pub menu_at: Option<Pos2>,
 }
 
 impl Default for HubState {
@@ -108,6 +112,10 @@ impl Default for HubState {
             found: Vec::new(),
             collection_name: String::new(),
             collection_pick: 0,
+            drag_from: None,
+            drag_target: None,
+            menu_path: None,
+            menu_at: None,
         }
     }
 }
@@ -432,6 +440,10 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             let mut selected_single: Option<std::path::PathBuf> = None;
             let mut y = list_area.top() + 8.0;
             let mut new_folder: Option<std::path::PathBuf> = None;
+            if hub.drag_from.is_some() {
+                hub.drag_target = None;
+            }
+            let pointer = u.ui.ctx().pointer_hover_pos();
             for (index, entry) in rows.iter().enumerate() {
                 if y + 22.0 > list_area.bottom() {
                     break;
@@ -441,18 +453,32 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 if chosen {
                     u.painter.rect_filled(row, 4.0, theme.colors.surface(2));
                 }
-                let hit = u.ui.interact(row, egui::Id::new(("frow", index, &entry.name)), egui::Sense::click());
+                let hit = u.ui.interact(row, egui::Id::new(("frow", index, &entry.name)), egui::Sense::click_and_drag());
+                if hit.drag_started() {
+                    core.files2.select_only(&entry.path);
+                    hub.drag_from = Some(entry.path.clone());
+                    changed = true;
+                }
+                if hub.drag_from.is_some() && entry.dir && pointer.map(|pos| row.contains(pos)).unwrap_or(false) {
+                    hub.drag_target = Some(entry.path.clone());
+                }
                 if hit.clicked() {
                     core.files2.select_only(&entry.path);
                     hub.rename_target = Some(entry.path.clone());
                     hub.rename_to = entry.name.clone();
+                    hub.menu_path = None;
+                    hub.menu_at = None;
                     if entry.dir {
                         new_folder = Some(entry.path.clone());
                     }
                     changed = true;
                 }
                 if hit.secondary_clicked() {
-                    core.files2.toggle_select(&entry.path);
+                    if !selection.contains(&entry.path) {
+                        core.files2.select_only(&entry.path);
+                    }
+                    hub.menu_path = Some(entry.path.clone());
+                    hub.menu_at = hit.interact_pointer_pos();
                     changed = true;
                 }
                 let color = if entry.dir { theme.colors.accent() } else { theme.colors.text_secondary() };
@@ -473,6 +499,93 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             }
             if let Some(path) = new_folder {
                 let _ = core.files2.navigate(path);
+            }
+            // Drag a selection onto a folder to move it. A chip follows the
+            // pointer so the drag has a visible cause, not a silent action.
+            if let Some(from) = hub.drag_from.clone() {
+                let name = from.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| from.display().to_string());
+                if let Some(pos) = pointer {
+                    let target = hub.drag_target.as_ref().and_then(|path| path.file_name().map(|name| name.to_string_lossy().to_string()));
+                    let label = match &target {
+                        Some(folder) => format!("{name} → {folder}"),
+                        None => name.clone(),
+                    };
+                    let chip = Rect::from_min_size(Pos2::new(pos.x + 14.0, pos.y + 10.0), Vec2::new(210.0, 24.0));
+                    u.painter.rect_filled(chip, theme.radii().component("control"), theme.colors.surface(3));
+                    u.painter.rect_stroke(chip, theme.radii().component("control"), egui::Stroke::new(1.0, if target.is_some() { theme.colors.accent() } else { theme.colors.border_subtle() }));
+                    u.painter.text(Pos2::new(chip.left() + 8.0, chip.center().y), Align2::LEFT_CENTER, crate::widgets::ellipsis(&u.painter, &label, u.ty.regular(u.ty.meta), chip.width() - 16.0), u.ty.regular(u.ty.meta), theme.colors.text_secondary());
+                }
+                if u.ui.input(|input| input.pointer.any_released()) {
+                    if let Some(target) = hub.drag_target.clone() {
+                        match core.files2.move_selected(&target) {
+                            Ok(count) => note = format!("{count} item(s) moved."),
+                            Err(why) => note = why,
+                        }
+                    }
+                    hub.drag_from = None;
+                    hub.drag_target = None;
+                    changed = true;
+                }
+            }
+            // Right-click menu for the listing.
+            if let (Some(path), Some(at)) = (hub.menu_path.clone(), hub.menu_at) {
+                let width = 190.0;
+                let entries: [(&str, &str); 5] = [("Open", "menu-open"), ("Rename", "menu-rename"), ("Copy to other pane", "menu-copy"), ("Move to other pane", "menu-move"), ("Delete", "menu-delete")];
+                let height = 12.0 + entries.len() as f32 * 26.0;
+                let left = at.x.min(area.right() - width - 8.0).max(area.left());
+                let top = at.y.min(area.bottom() - height - 8.0).max(area.top());
+                let menu = Rect::from_min_size(Pos2::new(left, top), Vec2::new(width, height));
+                u.painter.rect_filled(menu, theme.radii().component("card"), theme.colors.surface(3));
+                u.painter.rect_stroke(menu, theme.radii().component("card"), egui::Stroke::new(1.0, theme.colors.border_subtle()));
+                let mut my = menu.top() + 6.0;
+                for (label, id) in entries {
+                    let item = Rect::from_min_size(Pos2::new(menu.left() + 6.0, my), Vec2::new(width - 12.0, 24.0));
+                    if u.button(item, id, label, false, id != "menu-move" || core.files2.dual) {
+                        if !selection.contains(&path) {
+                            core.files2.select_only(&path);
+                        }
+                        match id {
+                            "menu-open" => {
+                                if path.is_dir() {
+                                    if let Err(why) = core.files2.navigate(path.clone()) {
+                                        note = why;
+                                    }
+                                }
+                            }
+                            "menu-rename" => {
+                                hub.rename_target = Some(path.clone());
+                                hub.rename_to = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+                            }
+                            "menu-copy" => match core.files2.second.as_ref().map(|pane| pane.path.clone()) {
+                                Some(dest) => match core.files2.copy_selected(&dest) {
+                                    Ok(count) => note = format!("{count} copied."),
+                                    Err(why) => note = why,
+                                },
+                                None => note = "Turn on two panes first.".into(),
+                            },
+                            "menu-move" => match core.files2.second.as_ref().map(|pane| pane.path.clone()) {
+                                Some(dest) => match core.files2.move_selected(&dest) {
+                                    Ok(count) => note = format!("{count} moved."),
+                                    Err(why) => note = why,
+                                },
+                                None => note = "Turn on two panes first.".into(),
+                            },
+                            _ => match core.files2.delete_selected() {
+                                Ok(count) => note = format!("{count} item(s) moved to the Aether trash."),
+                                Err(why) => note = why,
+                            },
+                        }
+                        hub.menu_path = None;
+                        hub.menu_at = None;
+                        changed = true;
+                        break;
+                    }
+                    my += 26.0;
+                }
+                if hub.menu_path.is_some() && u.ui.input(|input| input.pointer.primary_clicked()) && pointer.map(|pos| !menu.contains(pos)).unwrap_or(true) {
+                    hub.menu_path = None;
+                    hub.menu_at = None;
+                }
             }
             // Preview of the first selected file, read with a small cap.
             let preview_title = selected_single.as_ref().and_then(|path| path.file_name().map(|name| name.to_string_lossy().to_string())).unwrap_or_else(|| "Preview".into());

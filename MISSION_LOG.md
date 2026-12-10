@@ -238,7 +238,7 @@ promote the adapter.
 
 New library modules under `shell/src/`, each with integration tests in
 `shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
-test binaries**; the interaction harness is **243 assertions, 0 failed**.
+test binaries**; the interaction harness is **247 assertions, 0 failed**.
 
 - **M24 command palette** — `palette.rs` (ranked index, recent entries, search
   history, filter, bounded file index) and the palette overlay in `app.rs`.
@@ -321,7 +321,7 @@ them through one executor. Workflows react to events through the same bus.
 
 | Mission | State | Notes |
 | --- | --- | --- |
-| 35 Files 2.0 | Implemented | `fileops.rs` engine plus the Hub Files section: tabs, two panes, breadcrumbs, filter, sorting, selection, copy/move/delete-to-trash/rename/create folder, undo and redo, search, previews from a capped text read. |
+| 35 Files 2.0 | Implemented | `fileops.rs` engine plus the Hub Files section: tabs, two panes, breadcrumbs, filter, sorting, selection, copy/move/delete-to-trash/rename/create folder, undo and redo, search, previews from a capped text read. Drag a row onto a folder to move it, and right-click a row for a menu with Open, Rename, Copy, Move and Delete. |
 | 36 Clipboard history | Implemented | `clipboard.rs`: dedupe, pins, retention, search, privacy gate that refuses password-like text, images kept as markers. Real platform read/write on Windows and Linux. |
 | 37 Application library | Implemented | `library.rs`: 21 shell apps plus real Start Menu and XDG discovery, categories, favourites, recents, collections, search. Palette entries run through it. |
 | 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. No thumbnail previews: window capture is not available on this host. |
@@ -333,7 +333,7 @@ them through one executor. Workflows react to events through the same bus.
 | 44 Theme Studio | Implemented | `theme_studio.rs`: five recipes, accent, radius, type scale, motion and wallpaper, applied to the shared `Theme` from the base every time. |
 | 45 Widgets | Implemented | `widgets_system.rs`: 12×8 grid, six kinds, add, move, resize, remove, persistence. The desktop paints clock, calendar, note, health, shortcuts and info widgets. |
 | 46 Profiles | Implemented | `profiles.rs`: visual profiles with theme, wallpaper, scale, dock, shortcuts and focus; the UI states that these are not OS accounts. |
-| 47 Accessibility | Implemented | `a11y.rs`: text scale, contrast, motion, focus ring, larger targets, labels; applied to the shell theme and focus model. A real platform accessibility tree is not exposed. |
+| 47 Accessibility | Implemented | `a11y.rs`: text scale, contrast, motion, focus ring, larger targets, labels; applied to the shell theme and focus model. Larger targets grow the hit areas of the panel, dock, notifications and clock too, through one `hit_pad()` helper. A real platform accessibility tree is not exposed. |
 | 48 Security and privacy | Implemented | `privacy.rs`: permission rows come from the action registry, toggles revoke grants, sensitive actions warn. No score is shown. |
 | 49 App Center | Implemented | Reuses `store.rs` for install and remove with real package commands and progress; compatibility text stays generic. |
 | 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, frame series, history, export and delete. Window capture and video recording are refused with a stated reason. |
@@ -345,7 +345,7 @@ them through one executor. Workflows react to events through the same bus.
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
-suite passes, and the input harness runs 243 assertions. The offscreen renderer
+suite passes, and the input harness runs 247 assertions. The offscreen renderer
 still returns "not implemented" on this Windows host, so the Hub and the desktop
 widgets are not visually verified. Known gaps: no window thumbnails, no video
 recording, no display arrangement changes, no OS accessibility tree, no remote
@@ -361,7 +361,7 @@ off), a `clipboard.read` action, a palette command and the `Ctrl+Alt+V` chord th
 opens the Hub on Clipboard. The dock shows a text preview card for a hovered app:
 desktop number and window state, because window pictures are not available here.
 
-Verified: `--test-interactions` runs 243 assertions, including the new clipboard
+Verified: `--test-interactions` runs 247 assertions, including the new clipboard
 chord, the `clipboard.clear` action through the registry, and a deep file search
 that finds a real temp file. Limits: the preview card is text, not a thumbnail;
 clipboard capture is polled, not a native listener, so a copy that exists for less
@@ -373,7 +373,7 @@ The same follow-up adds the application library extras and two actions. The Hub
 Apps section now filters by real categories, shows recents, and creates, fills and
 removes collections; clicking a row moves the library cursor. `session.lock` and
 `updates.check` join the registry, and the sidebar still says the update channel is
-local only. Verified by the input harness (243 assertions), including the
+local only. Verified by the input harness (247 assertions), including the
 collection membership, the lock action and the update check action.
 
 Accessibility settings now reach the shell rather than only the saved file: the
@@ -383,3 +383,20 @@ changes" sends a real notification through the `notify` action. Limits: larger
 targets applies to Hub controls, not every shell control; the platform exposes no
 accessibility tree, so screen-reader announcements are still a desktop
 notification, not an assistive-technology bridge.
+
+## Wave 2 follow-up 2 — file drag and shell-wide larger targets
+
+The Hub file listing now has drag and drop and a right-click menu. A drag starts on
+a row, grows a small chip that names the file and the folder under the pointer, and
+moves the selected items into that folder on release. The menu offers Open, Rename,
+Copy to other pane, Move to other pane and Delete, and it closes when an item runs
+or when a click lands outside it. Larger targets grew from the Hub to the shell:
+the panel buttons, the dock slots, the notification actions and the clock hit area
+all take an extra 3 px when the setting is on.
+
+Verified: `--test-interactions` runs 247 assertions. The new ones drag a real temp
+file onto a real temp folder and check the file arrived, open the right-click menu
+and use its Rename item, and confirm the shell hit pad changes with the setting.
+Limits: the drag moves items only within the Hub listing (no drag to the desktop or
+to another app); the chip and the menu are not visually checked, because the
+offscreen renderer is not implemented on this host.
