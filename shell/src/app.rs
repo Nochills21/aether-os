@@ -331,6 +331,12 @@ pub enum Cmd {
     ClipboardCopyText(String),
     LibraryLaunch(String),
     ApplyProfile(crate::profiles::Effects),
+    /// Read the real display list now.
+    DisplaysScan,
+    /// Apply a display list, for example one read by the watcher or fed by a test.
+    DisplaysDetected(Vec<crate::displays::Display>),
+    /// Put the shell window on this display.
+    DisplaysMoveTo(String),
     QuitDialog,
     Confirm,
     CancelDialog,
@@ -424,6 +430,21 @@ pub struct ShellCore {
     /// Demo and QA mode: one frame of the real window is saved when a
     /// thumbnail arrives. 0 = not yet, 1 = next frame, 2 = waiting, 3 = done.
     pub dock_shot: u8,
+    /// The window rectangle in points, as the window system last reported it.
+    pub window_rect: Option<(f32, f32, f32, f32)>,
+    /// Distance from the outside of the window frame to its content, so a
+    /// placement is where the content lands and not where the frame lands.
+    pub window_chrome: Option<(f32, f32)>,
+    /// A window placement the next frame sends to the window system.
+    pub display_move: Option<crate::displays::Placement>,
+    /// How many window moves the shell has asked the window system for.
+    pub display_moves: u32,
+    /// The saved home display is applied once, on the first real window frame.
+    pub display_placed: bool,
+    pub display_watch: crate::displays::Watch,
+    /// Demo and QA mode for the display path.
+    pub display_demo: bool,
+    pub display_demo_step: u8,
     pub groups_open: bool,
     pub groups_view: crate::screens::groups::GroupsView,
     pub session: crate::session::Session,
@@ -586,6 +607,14 @@ impl ShellCore {
             dock_card: None,
             dock_demo: None,
             dock_shot: 0,
+            window_rect: None,
+            window_chrome: None,
+            display_move: None,
+            display_moves: 0,
+            display_placed: false,
+            display_watch: crate::displays::Watch::new(),
+            display_demo: false,
+            display_demo_step: 0,
             groups_open: false,
             groups_view: crate::screens::groups::GroupsView::default(),
             session: crate::session::Session {
@@ -697,6 +726,9 @@ impl ShellCore {
         core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), core.config_dir.join("trash"));
         core.init_intel();
         core.load_extras();
+        // One real scan at boot: it names the home display before the first frame.
+        core.displays.scan();
+        core.display_demo = args.display_demo;
         core.restore_session();
         core.dock_demo = args.dock_demo.as_deref().and_then(WindowId::from_key);
         if let Some(id) = core.dock_demo {
@@ -936,6 +968,89 @@ impl ShellCore {
 
     pub fn config_path(&self, name: &str) -> PathBuf {
         self.config_dir.join(name)
+    }
+
+    /// Queue a window placement when the window is off every display or no
+    /// longer fits its display. Returns true when a move was queued.
+    fn reconcile_window(&mut self) -> bool {
+        let Some(placement) = self.displays.reconcile(self.window_rect, self.pixels_per_point) else { return false };
+        self.display_move = Some(placement);
+        self.display_moves += 1;
+        true
+    }
+
+    /// Apply a display list from the watcher or from a test. A repeated scan of
+    /// the same list stays quiet.
+    fn apply_displays(&mut self, found: Vec<crate::displays::Display>, announce: bool) {
+        if found.is_empty() {
+            return;
+        }
+        let before = self.displays.home.clone();
+        let change = self.displays.absorb(found);
+        let home_changed = self.displays.home != before;
+        if !(change.any() || home_changed || announce) {
+            return;
+        }
+        let moved = self.reconcile_window();
+        let text = self.display_report(self.displays.items().len(), moved);
+        self.toast = Some((text, Instant::now()));
+        self.save_extras();
+    }
+
+    /// What changed, and where the shell window is now.
+    fn display_report(&self, count: usize, moved: bool) -> String {
+        let mut text = self
+            .displays
+            .last_change
+            .summary()
+            .or_else(|| self.displays.notice.clone())
+            .unwrap_or_else(|| format!("{count} display(s) found."));
+        if let Some(name) = self.displays.home_display().map(|display| display.name.clone()) {
+            if moved {
+                text.push_str(&format!(" Aether moved to {name}."));
+            } else {
+                text.push_str(&format!(" Aether is on {name}."));
+            }
+        }
+        text
+    }
+
+    /// `--display-demo`: show this host's real display list, then prove that a
+    /// window move reaches the window system.
+    fn draw_display_demo(&mut self, ctx: &egui::Context) {
+        ctx.request_repaint();
+        self.display_demo_step = self.display_demo_step.saturating_add(1);
+        match self.display_demo_step {
+            2 => {
+                let list: Vec<String> = self
+                    .displays
+                    .items()
+                    .iter()
+                    .map(|display| format!("{} at {},{} {}x{}", display.name, display.x, display.y, display.width, display.height))
+                    .collect();
+                eprintln!("display-demo: {} display(s): {}", list.len(), list.join("; "));
+                eprintln!("display-demo: home {}", self.displays.home_display().map(|display| display.name.clone()).unwrap_or_else(|| "none".into()));
+                if let Some(rect) = self.window_rect {
+                    eprintln!("display-demo: window before {:.0},{:.0} {:.0}x{:.0}", rect.0, rect.1, rect.2, rect.3);
+                }
+                if let (Some(home), Some(rect)) = (self.displays.home_display().cloned(), self.window_rect) {
+                    let (dx, dy, _, _) = home.rect(self.pixels_per_point);
+                    let width = rect.2.min(home.width as f32 / self.pixels_per_point);
+                    let height = rect.3.min(home.height as f32 / self.pixels_per_point);
+                    self.display_move = Some(crate::displays::Placement { x: dx + 40.0, y: dy + 40.0, width, height });
+                    self.display_moves += 1;
+                    eprintln!("display-demo: asking the window system for {},{} {:.0}x{:.0}", dx + 40.0, dy + 40.0, width, height);
+                }
+            }
+            45 => {
+                if let Some(rect) = self.window_rect {
+                    eprintln!("display-demo: window after {:.0},{:.0} {:.0}x{:.0}", rect.0, rect.1, rect.2, rect.3);
+                }
+                eprintln!("display-demo: {} move(s) issued", self.display_moves);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            _ => {}
+        }
     }
 
     fn save_notices(&self) {
@@ -2031,6 +2146,33 @@ impl ShellCore {
             }
             Cmd::TextScale(value) => self.text_scale = value.clamp(0.9, 1.3),
             Cmd::PixelsPerPoint(value) => self.pixels_per_point = value,
+            Cmd::DisplaysScan => {
+                let count = self.displays.scan();
+                match self.displays.error.clone() {
+                    Some(why) => self.toast = Some((why, Instant::now())),
+                    None => {
+                        let moved = self.reconcile_window();
+                        let text = self.display_report(count, moved);
+                        self.toast = Some((text, Instant::now()));
+                        self.save_extras();
+                    }
+                }
+            }
+            Cmd::DisplaysDetected(found) => self.apply_displays(found, false),
+            Cmd::DisplaysMoveTo(id) => {
+                if self.displays.set_home(&id) {
+                    let want = self.window_rect.map(|rect| (rect.2, rect.3)).unwrap_or(self.args.size);
+                    if let Some(placement) = self.displays.placement(want, self.pixels_per_point) {
+                        self.display_move = Some(placement);
+                        self.display_moves += 1;
+                        let name = self.displays.home_display().map(|display| display.name.clone()).unwrap_or_default();
+                        self.toast = Some((format!("Aether moved to {name}."), Instant::now()));
+                        self.save_extras();
+                    }
+                } else {
+                    self.toast = Some(("That display is not connected.".into(), Instant::now()));
+                }
+            }
             Cmd::ResetAppearance => {
                 let mode = self.theme.mode;
                 self.text_scale = 1.0;
@@ -3263,10 +3405,58 @@ impl ShellCore {
                 }
             }
         }
+        // Displays: put the window on its saved display once, watch for a display
+        // that is added, removed or resized, and follow the person when they move
+        // the window to another screen.
+        // Only a real window reports its rectangle. Without one (the headless
+        // harness) the display list is driven by commands instead.
+        let reported = ctx.input(|input| input.viewport().inner_rect);
+        if let Some(rect) = reported {
+            self.window_rect = Some((rect.min.x, rect.min.y, rect.width(), rect.height()));
+        }
+        let outer = ctx.input(|input| input.viewport().outer_rect);
+        if let (Some(inner), Some(outer)) = (reported, outer) {
+            self.window_chrome = Some((inner.min.x - outer.min.x, inner.min.y - outer.min.y));
+        }
+        if let (Some(window), true) = (self.window_rect, reported.is_some()) {
+            if !self.display_placed {
+                self.display_placed = true;
+                if let Some(placement) = self.displays.boot(window, self.pixels_per_point) {
+                    self.display_move = Some(placement);
+                    self.display_moves += 1;
+                }
+            }
+            if self.display_watch.due() {
+                self.display_watch.request();
+                ctx.request_repaint_after(Duration::from_millis(600));
+            }
+            if let Some(result) = self.display_watch.poll() {
+                match result {
+                    Ok(found) if !found.is_empty() => self.apply_displays(found, false),
+                    Ok(_) => {}
+                    Err(why) => self.displays.error = Some(why),
+                }
+            }
+            if self.display_move.is_none() && self.display_placed {
+                let (x, y, w, h) = window;
+                if self.displays.adopt((x + w / 2.0) * self.pixels_per_point, (y + h / 2.0) * self.pixels_per_point) {
+                    self.save_extras();
+                }
+            }
+        }
+        if let Some(placement) = self.display_move.take() {
+            // The window system places the frame, so take its chrome off first.
+            let (chrome_x, chrome_y) = self.window_chrome.unwrap_or((0.0, 0.0));
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::Pos2::new(placement.x - chrome_x, placement.y - chrome_y)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::Vec2::new(placement.width, placement.height)));
+            self.window_rect = Some((placement.x, placement.y, placement.width, placement.height));
+        }
+        if self.display_demo {
+            self.draw_display_demo(ctx);
+        }
         if self.terminal.busy() {
             ctx.request_repaint_after(Duration::from_millis(60));
-        }
-        self.palette.tick();
+        }        self.palette.tick();
         if self.palette.animating() {
             ctx.request_repaint();
         }

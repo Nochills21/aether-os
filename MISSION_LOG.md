@@ -325,7 +325,7 @@ them through one executor. Workflows react to events through the same bus.
 | 36 Clipboard history | Implemented | `clipboard.rs`: dedupe, pins, retention, search, privacy gate that refuses password-like text, images kept as markers. Real platform read/write on Windows and Linux. On Windows a message-only window listens for `WM_CLIPBOARDUPDATE`, so a copy is kept at once; other platforms keep the slow read timer. Both Windows bridges force UTF-8. |
 | 37 Application library | Implemented | `library.rs`: 21 shell apps plus real Start Menu and XDG discovery, categories, favourites, recents, collections, search. Palette entries run through it. |
 | 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. Hovering a running app shows a live thumbnail cut from that app's pane in the shell window, and a click focuses or restores the app. A minimized app, a covered pane, a tiny pane or a failed read is a stated reason in the card, never a blank picture. |
-| 39 Multi-monitor | Limited | `displays.rs` reads real screens and scales, keeps profiles and clamps windows to a screen. Changing resolution or arrangement is refused because the shell has no platform call for it. |
+| 39 Multi-monitor | Implemented | `displays.rs` reads the real monitor list natively (`EnumDisplayMonitors` on Windows, `xrandr` on Linux) and keeps a home display in `displays.txt`. The shell puts its window on that display at start, moves and shrinks it when the display is gone or too small, follows a window dragged to another screen, and reads the list every 2 s so an added, removed or resized display is handled without a restart. The Hub System section lists the displays and moves the shell to one. Changing the OS resolution or rotation is still refused, with the reason shown. |
 | 40 Automations | Implemented | `automations.rs`: triggers, conditions, sequential and conditional steps, failure handling, history, examples, persistence. Steps call registered actions only. |
 | 41 Focus modes | Implemented | `focus.rs`: five built-in profiles plus custom ones, notification, volume, mode, apps and desktop effects, startup rules, persistence. |
 | 42 Health center | Implemented | `health.rs`: Windows CIM and Linux `/proc` probes, thresholds, alerts and history. No fabricated numbers; a failed probe reports the error. |
@@ -496,8 +496,9 @@ Remaining open Wave 2 rows, with the specific missing piece:
 
 - **38 Dock thumbnails.** Closed in follow-up 6: the app pane is a real surface
   inside the shell window, and that window's pixels are readable here.
-- **39 Display arrangement.** Applying a mode change would change the person's
-  live screen, and this host has one display; the call itself is not missing.
+- **39 Display arrangement.** Closed in follow-up 7 for placement: the shell
+  reads the real list and moves its own window. It still does not change the OS
+  resolution or rotation, because this build has no supported call for that.
 - **47 Accessibility tree.** The shell paints its own controls instead of using
   egui widgets, so a platform tree would be nearly empty until every control
   carries a role and a label.
@@ -546,3 +547,47 @@ shell window, not a per-process capture, and the card does not claim
 otherwise. The picture is taken from the pane rectangle at the moment of the
 read, so a pane that moves during the read can be off by a few pixels until
 the next read.
+
+## Wave 2 follow-up 7 — the shell places its window per display
+
+Mission 39 said the shell cannot change the display arrangement. That is still
+true: this build changes no resolution, rotation or mirroring, and the Hub says
+so. What the row also promised — seeing the other displays and putting the
+shell on the right one — was missing, and is now real.
+
+`displays.rs` now reads the list itself with `EnumDisplayMonitors` and
+`GetMonitorInfoW` instead of a PowerShell helper. The helper runs DPI-unaware,
+so on this host it reported 1280×800 for a 1920×1200 screen; the native call
+returns the real pixels, because the shell process declares per-monitor DPI
+awareness at start.
+
+The shell keeps a home display. On the first frame with a real window it moves
+the window to that display when the system put it elsewhere, and a window that
+is off every display or larger than its display is moved and shrunk to fit. A
+worker reads the display list every two seconds, so a display that is added,
+removed, moved or resized is applied on the next frame and stated in a toast
+("Display Right is gone. Aether moved to Left."). When the person drags the
+window to another screen, that screen becomes home and is saved as `H|<id>` in
+`displays.txt`. The Hub System section lists up to three displays, marks the
+one the shell is on and offers "Move here" for the others.
+
+A move is one command pair: `OuterPosition` and `InnerSize`. The frame chrome is
+measured from `outer_rect` and `inner_rect`, so the content lands where the
+placement says and not where the frame lands.
+
+Verified on this host: `--display-demo` printed
+`1 display(s): \\.\DISPLAY1 at 0,0 1920x1200`, asked the window system for 40,40,
+and printed `window after 40,40 1280x700` — the real window moved. This host has
+one display, so the add, remove, move, resize and single-display paths run on
+fed layouts through `Cmd::DisplaysDetected` in the interaction suite. Eight
+assertions cover it: two displays are listed, a move is sent for the chosen
+display, a removed display brings the window home, a smaller display shrinks
+it, the same list moves nothing, and the Hub button changes the home display.
+The window move runs against the real window; the multi-display geometry runs
+through the same code with fed layouts, not a second screen.
+
+Limits: the operating system's resolution, rotation and mirroring are still not
+changed, because this build has no supported call for them. Placement means the
+shell's own window; the dock and the other surfaces are drawn inside it, so
+they follow it. A second physical display was not available here, so a real
+two-screen arrangement is not measured.

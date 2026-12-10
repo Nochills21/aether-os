@@ -209,7 +209,7 @@ without and with authorization.
 | `demo_state_is_complete_and_honest` | capture fixture has projects, isolation, activity, checks |
 | `no_temporary_rules_leak_into_the_engine` | no inspection-only capture switch in commands |
 
-The full suite is 486 tests across 21 binaries, including these 16. `cargo run --
+The full suite is 498 tests across 21 binaries, including these 16. `cargo run --
 --test-dev` adds 77 scripted checks over detection, install plans,
 project kinds, discovery, Git reads, container arguments, quoting, persistence,
 diagnosis, terminal buffers, approval ordering, AI boundaries and the demo

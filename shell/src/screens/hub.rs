@@ -946,12 +946,31 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             cy += 30.0;
             if core.displays.items().is_empty() {
                 u.faint(Pos2::new(area.left(), cy), "No display scan yet.");
-            }
-            let displays: Vec<String> = core.displays.items().iter().map(|display| display.label()).collect();
-            for label in displays.iter().take(3) {
-                u.faint(Pos2::new(area.left(), cy), label);
                 cy += 18.0;
             }
+            let home = core.displays.home_display().map(|display| display.id.clone());
+            let rows: Vec<(String, String, bool)> = core
+                .displays
+                .items()
+                .iter()
+                .take(3)
+                .map(|display| (display.id.clone(), display.label(), Some(&display.id) == home.as_ref()))
+                .collect();
+            for (id, label, is_home) in rows {
+                u.faint(Pos2::new(area.left(), cy), &label);
+                let chip = Rect::from_min_size(Pos2::new(area.right() - 118.0, cy - 3.0), Vec2::new(112.0, 22.0));
+                let picked = u.chip(chip, &format!("disp-move-{id}"), if is_home { "Aether is here" } else { "Move here" }, is_home);
+                if picked && !is_home {
+                    cmds.push(Cmd::DisplaysMoveTo(id));
+                }
+                cy += 22.0;
+            }
+            if let Some(note) = core.displays.notice.clone() {
+                u.faint(Pos2::new(area.left(), cy), &note);
+                cy += 18.0;
+            }
+            u.faint(Pos2::new(area.left(), cy), "Aether checks the display list every 2 s.");
+            cy += 18.0;
             cy += 6.0;
             let audio_scan = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(110.0, 26.0));
             if u.button(audio_scan, "audio-scan", "Find audio", false, true) {

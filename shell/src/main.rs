@@ -96,6 +96,8 @@ pub struct Args {
     pub write_state: bool,
     /// Demo and QA mode: open this app and keep its dock card on screen.
     pub dock_demo: Option<String>,
+    /// Demo and QA mode: show the real display list and prove a window move.
+    pub display_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -275,6 +277,7 @@ impl Default for Args {
             glass_status: false,
             write_state: false,
             dock_demo: None,
+            display_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -405,6 +408,7 @@ fn parse_args() -> Result<Args, String> {
             "--test-browser" => args.test_browser = true,
             "--test-organization" => args.test_organization = true,
             "--test-builder" => args.test_builder = true,
+            "--display-demo" => args.display_demo = true,
             "--dock-demo" => {
                 args.dock_demo = Some(it.next().ok_or("--dock-demo needs an app key")?.to_string());
             }

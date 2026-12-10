@@ -448,6 +448,86 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn displays(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("displays"));
+    h.settle(2);
+    let two = || crate::displays::parse_screen_lines("Left|0|0|1920|1080|yes\nRight|1920|0|1280|1024|no\n");
+    let one = |text: &str| crate::displays::parse_screen_lines(text);
+
+    // A second display is read and listed.
+    h.core.handle(Cmd::DisplaysDetected(two()));
+    c.eq("two displays are listed", h.core.displays.items().len(), 2);
+    c.truth(
+        "the new display is named",
+        h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("Right")),
+        format!("{:?}", h.core.toast.as_ref().map(|(text, _)| text.clone())),
+    );
+    c.eq("the primary display is home at first", h.core.displays.home.clone(), Some("left".to_string()));
+
+    // The shell moves its own window to the other display.
+    h.core.window_rect = Some((0.0, 0.0, 1280.0, 800.0));
+    let moves = h.core.display_moves;
+    h.core.handle(Cmd::DisplaysMoveTo("right".into()));
+    h.settle(1);
+    c.truth(
+        "a move to the other display is sent to the window system",
+        h.core.display_moves == moves + 1 && h.core.window_rect.is_some_and(|rect| (rect.0 - 1920.0).abs() < 0.5 && (rect.1 - 112.0).abs() < 0.5),
+        format!("moves {} -> {}, window {:?}", moves, h.core.display_moves, h.core.window_rect),
+    );
+    c.truth(
+        "the move is stated",
+        h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("Right")),
+        format!("{:?}", h.core.toast.as_ref().map(|(text, _)| text.clone())),
+    );
+
+    // The display the window is on is removed: the window comes home.
+    h.core.handle(Cmd::DisplaysDetected(one("Left|0|0|1920|1080|yes\n")));
+    h.settle(1);
+    c.truth(
+        "a removed display brings the window back",
+        h.core.window_rect.is_some_and(|rect| (rect.0 - 320.0).abs() < 0.5 && (rect.1 - 140.0).abs() < 0.5),
+        format!("{:?}", h.core.window_rect),
+    );
+    c.truth(
+        "the removal is stated",
+        h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("is gone")),
+        format!("{:?}", h.core.toast.as_ref().map(|(text, _)| text.clone())),
+    );
+
+    // The display shrinks: the window is resized to fit it.
+    h.core.window_rect = Some((100.0, 100.0, 1280.0, 1000.0));
+    h.core.handle(Cmd::DisplaysDetected(one("Small|0|0|1024|600|yes\n")));
+    h.settle(1);
+    c.truth(
+        "a smaller display shrinks the window to fit",
+        h.core.window_rect.is_some_and(|rect| (rect.2 - 1024.0).abs() < 0.5 && (rect.3 - 600.0).abs() < 0.5),
+        format!("{:?}", h.core.window_rect),
+    );
+
+    // One display, and the same list again: nothing moves.
+    let moves = h.core.display_moves;
+    h.core.handle(Cmd::DisplaysDetected(one("Small|0|0|1024|600|yes\n")));
+    h.settle(1);
+    c.truth(
+        "the same display list does not move the window again",
+        h.core.display_moves == moves,
+        format!("moves {} -> {}", moves, h.core.display_moves),
+    );
+
+    // The Hub offers the move as a button a person can press.
+    h.core.handle(Cmd::DisplaysDetected(two()));
+    h.core.hub.section = crate::screens::hub::Section::System;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    if let Some(chip) = h.rect_of(egui::Id::new(("hub", "disp-move-right"))) {
+        h.click(chip.center());
+        h.settle(1);
+        c.eq("the Hub moves the shell to another display", h.core.displays.home.clone(), Some("right".to_string()));
+    } else {
+        c.truth("the Hub moves the shell to another display", false, "the row was not drawn");
+    }
+}
+
 fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp: f32, c: &mut Checker) {
     let tag = format!("{}x{}@{ppp}-desktop-menu", size.0 as u32, size.1 as u32);
     let mut h = Harness::new(args, theme, size, ppp, state_path(&tag));
@@ -1062,6 +1142,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         let mut c = Checker::new("missions@1280x800".to_string());
         missions(args, theme, &mut c);
         hub(args, theme, &mut c);
+        displays(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;
         results.lines.extend(c.lines);
