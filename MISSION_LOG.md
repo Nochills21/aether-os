@@ -333,7 +333,7 @@ them through one executor. Workflows react to events through the same bus.
 | 44 Theme Studio | Implemented | `theme_studio.rs`: five recipes, accent, radius, type scale, motion and wallpaper, applied to the shared `Theme` from the base every time. |
 | 45 Widgets | Implemented | `widgets_system.rs`: 12×8 grid, six kinds, add, move, resize, remove, persistence. The desktop paints clock, calendar, note, health, shortcuts and info widgets. |
 | 46 Profiles | Implemented | `profiles.rs`: visual profiles with theme, wallpaper, scale, dock, shortcuts and focus; the UI states that these are not OS accounts. |
-| 47 Accessibility | Implemented | `a11y.rs`: text scale, contrast, motion, focus ring, larger targets, labels; applied to the shell theme and focus model. Larger targets grow the hit areas of the panel, dock, notifications and clock too, through one `hit_pad()` helper. A real platform accessibility tree is not exposed. |
+| 47 Accessibility | Implemented | `a11y.rs`: text scale, contrast, motion, focus ring, larger targets, labels; applied to the shell theme and focus model. Larger targets grow the hit areas of the panel, dock, notifications and clock too, through one `hit_pad()` helper. `a11y_tree.rs` rebuilds a tree every frame from the live state — panel, dock items, open windows, overlays and the painted controls — with role, name, value, bounds, states and an action. A change raises the revision, `--a11y-tree` prints the tree as JSON lines, and the described controls are published through egui's accesskit bridge. |
 | 48 Security and privacy | Implemented | `privacy.rs`: permission rows come from the action registry, toggles revoke grants, sensitive actions warn. No score is shown. |
 | 49 App Center | Implemented | Reuses `store.rs` for install and remove with real package commands and progress; compatibility text stays generic. |
 | 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, single-window capture through `PrintWindow` with a real window list, frame series, history, export and delete. Video recording is still refused: this build writes PNG frames, not a video container. |
@@ -499,9 +499,11 @@ Remaining open Wave 2 rows, with the specific missing piece:
 - **39 Display arrangement.** Closed in follow-up 7 for placement: the shell
   reads the real list and moves its own window. It still does not change the OS
   resolution or rotation, because this build has no supported call for that.
-- **47 Accessibility tree.** The shell paints its own controls instead of using
-  egui widgets, so a platform tree would be nearly empty until every control
-  carries a role and a label.
+- **47 Accessibility tree.** Closed in follow-up 8 for the shell side: the tree
+  is built from the real surfaces and the controls that were painted, printed by
+  `--a11y-tree` and published through egui's accesskit bridge. The operating
+  system asks for it only while a screen reader is attached, so a live
+  screen-reader session is not measured on this host.
 - **51 Update install.** No signed release artifact and no installer exist for
   this build, so there is nothing to install from a channel.
 
@@ -591,3 +593,66 @@ changed, because this build has no supported call for them. Placement means the
 shell's own window; the dock and the other surfaces are drawn inside it, so
 they follow it. A second physical display was not available here, so a real
 two-screen arrangement is not measured.
+
+## Wave 2 follow-up 8 — an accessibility tree from the real surfaces
+
+Mission 47 said the shell paints its own controls, so a platform tree would be
+nearly empty. The first part is true: the controls are painted, not egui
+widgets. The second part is now false. `a11y_tree.rs` holds a tree the shell
+builds itself, and the controls that are painted describe themselves as they
+go, so a screen reader has real nodes to read.
+
+Each frame the tree is rebuilt from the live state: the desktop root, the panel,
+the dock, every open window (with its title, bounds, focus and minimized state),
+the overlays that are showing (menu, dialog, command palette, launcher, control
+centre, notifications, calendar) and every control that was described while it
+was painted. A node carries a role, a name, a value, bounds, states (focused,
+selected, checked, disabled, expanded, hidden) and, where it maps to a shell
+command, an action such as `open:files` or `window.close`. A revision number
+rises only when the tree really changes, so a stalled UI cannot look busy.
+
+The described controls are: buttons drawn by the shell's button helper, the Hub
+buttons and section chips, the dock items, the window frame buttons, the
+notifications and calendar controls on the panel, and the window frames. Each
+one calls `Response::widget_info`, so with the `accesskit` feature on (it is now
+enabled in `Cargo.toml`) egui builds a platform tree update and eframe hands it
+to the operating system. Controls are parented to the innermost window that
+holds them, so a screen reader hears the dock under the dock and a window's
+buttons under that window.
+
+`--a11y-tree` is the probe. It prints the tree as JSON lines at frame 4, opens
+the Hub on its Access section, then prints it again at frame 30:
+
+    a11y: snapshot 1 (4 frame(s))
+    {"tree":"aether","revision":2,"nodes":10,"controls":7}
+    {"id":"desktop", "role":"desktop", "name":"Aether desktop", ...}
+    {"id":"dock", "role":"dock", "name":"Dock", "value":"5 app(s), 0 open", ...}
+    {"id":"ctl:button:...", "role":"button", "name":"Notifications", "value":"0 unread", ...}
+    a11y: snapshot 2 (30 frame(s))
+    {"tree":"aether","revision":3,"nodes":41,"controls":37}
+    {"id":"window:hub", "role":"window", "name":"Aether Hub", "value":"focused", ...}
+    {"id":"ctl:toggle:...", "role":"toggle", "name":"Access", "states":"selected checked"}
+
+The run also found two real defects and fixed them. The dock background was
+laid out for four slots whatever the pin count, so a fifth icon drew past the
+surface; it now uses the real pin count and is 304 px wide for five slots. And
+the lock screen returned from `draw` before the tree was rebuilt, so the tree
+described the desktop behind the lock; it is now refreshed on that path too.
+
+The interaction suite drives the same tree through synthetic input: 15
+assertions cover the root, panel and dock, the dock items and their actions, an
+opened window node, the revision rising on a change and staying still when idle,
+Tab moving the focus ring between named controls, a menu node appearing and
+leaving, a message node, the Hub window with more than twenty controls under it,
+closed windows leaving, the lock screen changing the root and hiding windows,
+and egui building a platform tree update from the described nodes.
+
+Limits: the operating system asks for the platform tree only while a screen
+reader is attached (accesskit deactivates otherwise), so the probe reports
+`platform tree update this frame: false` on an idle desktop and a live
+screen-reader session was not measured here; the harness proves egui produces
+the update. The tree covers the shell's chrome, its overlays and the controls
+that describe themselves. Lists painted inside an app body (Files rows, the
+Store grid, terminal output) are not described yet, so a screen reader can read
+the window frame for those apps but not their rows. Text inside a window is not
+exposed as a label node.

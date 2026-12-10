@@ -135,6 +135,8 @@ impl<'a> Ui2<'a> {
         let hit = if self.targets { rect.expand(3.0) } else { rect };
         let resp = self.ui.interact(hit, egui::Id::new(("hub", id)), Sense::click());
         let focused = self.focus.register(resp.id, rect);
+        let states = crate::a11y_tree::States { disabled: !enabled, selected: accent, ..Default::default() };
+        self.focus.describe(&resp, rect, crate::a11y_tree::Role::Button, label, None, None, states);
         let hot = (resp.hovered() || focused) && enabled;
         if hot {
             self.painter.rect_filled(rect, self.theme.radii().component("control"), self.theme.colors.surface(3));
@@ -155,6 +157,8 @@ impl<'a> Ui2<'a> {
     fn chip(&mut self, rect: Rect, id: &str, label: &str, selected: bool) -> bool {
         let hit = if self.targets { rect.expand(3.0) } else { rect };
         let resp = self.ui.interact(hit, egui::Id::new(("hub", id)), Sense::click());
+        let states = crate::a11y_tree::States { checked: selected, selected, ..Default::default() };
+        self.focus.describe(&resp, rect, crate::a11y_tree::Role::Toggle, label, None, None, states);
         let focused = self.focus.register(resp.id, rect);
         if selected || resp.hovered() || focused {
             self.painter.rect_filled(rect, self.theme.radii().component("control"), if selected { self.theme.colors.accent_muted() } else { self.theme.colors.surface(2) });

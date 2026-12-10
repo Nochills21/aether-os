@@ -445,6 +445,11 @@ pub struct ShellCore {
     /// Demo and QA mode for the display path.
     pub display_demo: bool,
     pub display_demo_step: u8,
+    /// The accessibility tree of the last frame.
+    pub a11y_tree: crate::a11y_tree::Tree,
+    /// Demo and QA mode: print the tree, open an app, print it again.
+    pub a11y_demo: bool,
+    pub a11y_demo_step: u8,
     pub groups_open: bool,
     pub groups_view: crate::screens::groups::GroupsView,
     pub session: crate::session::Session,
@@ -615,6 +620,9 @@ impl ShellCore {
             display_watch: crate::displays::Watch::new(),
             display_demo: false,
             display_demo_step: 0,
+            a11y_tree: crate::a11y_tree::Tree::new(),
+            a11y_demo: false,
+            a11y_demo_step: 0,
             groups_open: false,
             groups_view: crate::screens::groups::GroupsView::default(),
             session: crate::session::Session {
@@ -729,6 +737,7 @@ impl ShellCore {
         // One real scan at boot: it names the home display before the first frame.
         core.displays.scan();
         core.display_demo = args.display_demo;
+        core.a11y_demo = args.a11y_tree;
         core.restore_session();
         core.dock_demo = args.dock_demo.as_deref().and_then(WindowId::from_key);
         if let Some(id) = core.dock_demo {
@@ -995,6 +1004,177 @@ impl ShellCore {
         let text = self.display_report(self.displays.items().len(), moved);
         self.toast = Some((text, Instant::now()));
         self.save_extras();
+    }
+
+    /// A window title as it is painted.
+    fn title_of(&self, id: WindowId) -> String {
+        match id {
+            WindowId::Files => format!("Files - {}", self.files.crumb()),
+            other => other.title().to_string(),
+        }
+    }
+
+    /// Build the accessibility tree from this frame's state: the surfaces that
+    /// exist, the windows that are open, the overlays that are showing and the
+    /// controls that were described while they were painted.
+    fn a11y_nodes(&self, screen: Rect) -> Vec<crate::a11y_tree::Node> {
+        use crate::a11y_tree::{Node, Role, States};
+        let desktop = Some("desktop".to_string());
+        let mut nodes: Vec<Node> = Vec::new();
+        let open: Vec<&FloatingWindow> = self.windows.iter().filter(|window| window.open).collect();
+        nodes.push(Node {
+            id: "desktop".into(),
+            parent: None,
+            role: Role::Desktop,
+            name: if self.locked { "Aether lock screen".into() } else { "Aether desktop".into() },
+            value: Some(if self.locked { "locked".to_string() } else { format!("{} window(s) open", open.len()) }),
+            bounds: Some(screen),
+            states: States::default(),
+            action: None,
+        });
+        if !self.locked {
+            nodes.push(Node {
+                id: "panel".into(),
+                parent: desktop.clone(),
+                role: Role::Panel,
+                name: "Top panel".into(),
+                value: None,
+                bounds: Some(Rect::from_min_size(screen.min, Vec2::new(screen.width(), self.panel_height()))),
+                states: States::default(),
+                action: None,
+            });
+            let (dock, _) = self.dock_layout(screen);
+            nodes.push(Node {
+                id: "dock".into(),
+                parent: desktop.clone(),
+                role: Role::Dock,
+                name: "Dock".into(),
+                value: Some(format!("{} app(s), {} open", self.dock_pinned.len(), open.len())),
+                bounds: Some(dock),
+                states: States::default(),
+                action: None,
+            });
+            let mut ordered = open.clone();
+            ordered.sort_by(|a, b| b.z.cmp(&a.z));
+            for window in ordered {
+                let state = if window.minimized { "minimized" } else if self.active == Some(window.id) { "focused" } else { "open" };
+                nodes.push(Node {
+                    id: format!("window:{}", window.id.key()),
+                    parent: desktop.clone(),
+                    role: Role::Window,
+                    name: self.title_of(window.id),
+                    value: Some(state.into()),
+                    bounds: Some(window.rect),
+                    states: States { focused: self.active == Some(window.id), hidden: window.minimized, ..Default::default() },
+                    action: Some(format!("focus:{}", window.id.key())),
+                });
+            }
+        }
+        if let Some(menu) = &self.menu {
+            let name = match menu.kind {
+                MenuKind::Desktop => "Desktop menu",
+                MenuKind::Dock => "Dock menu",
+                MenuKind::File => "File menu",
+            };
+            nodes.push(Node {
+                id: "menu".into(),
+                parent: desktop.clone(),
+                role: Role::Menu,
+                name: name.into(),
+                value: Some(format!("item {} of the list", menu.focus + 1)),
+                bounds: None,
+                states: States { expanded: true, ..Default::default() },
+                action: None,
+            });
+        }
+        if let Some(dialog) = &self.dialog {
+            nodes.push(Node {
+                id: "dialog".into(),
+                parent: desktop.clone(),
+                role: Role::Dialog,
+                name: dialog.title.clone(),
+                value: Some(dialog.body.clone()),
+                bounds: None,
+                states: States { focused: true, ..Default::default() },
+                action: None,
+            });
+        }
+        if self.palette.open {
+            nodes.push(Node {
+                id: "palette".into(),
+                parent: desktop.clone(),
+                role: Role::Dialog,
+                name: "Command palette".into(),
+                value: Some(self.palette.query.clone()),
+                bounds: None,
+                states: States { expanded: true, ..Default::default() },
+                action: None,
+            });
+        }
+        for (shown, id, name) in [
+            (self.launcher_open, "launcher", "Launcher"),
+            (self.control_open, "control", "Control centre"),
+            (self.notif_open, "notifications", "Notifications"),
+            (self.calendar_open, "calendar", "Calendar"),
+        ] {
+            if shown {
+                nodes.push(Node {
+                    id: id.into(),
+                    parent: desktop.clone(),
+                    role: Role::Panel,
+                    name: name.into(),
+                    value: None,
+                    bounds: None,
+                    states: States { expanded: true, ..Default::default() },
+                    action: None,
+                });
+            }
+        }
+        if let Some((text, _)) = &self.toast {
+            nodes.push(Node {
+                id: "toast".into(),
+                parent: desktop.clone(),
+                role: Role::Status,
+                name: "Message".into(),
+                value: Some(text.clone()),
+                bounds: None,
+                states: States::default(),
+                action: None,
+            });
+        }
+        // Controls painted this frame, under the window or surface that holds them.
+        let (dock_rect, _) = self.dock_layout(screen);
+        let panel_rect = Rect::from_min_size(screen.min, Vec2::new(screen.width(), self.panel_height()));
+        for control in &self.focus.described {
+            // A painted window frame is already a window node above.
+            if control.role == crate::a11y_tree::Role::Window {
+                continue;
+            }
+            let centre = control.bounds.center();
+            let parent = self
+                .windows
+                .iter()
+                .filter(|window| window.open && !window.minimized && window.rect.contains(centre))
+                // The innermost window that holds the control owns it, so a
+                // higher window behind it does not steal its buttons.
+                .min_by(|a, b| (a.rect.width() * a.rect.height()).total_cmp(&(b.rect.width() * b.rect.height())))
+                .map(|window| format!("window:{}", window.id.key()))
+                .or_else(|| dock_rect.contains(centre).then(|| "dock".to_string()))
+                .or_else(|| panel_rect.contains(centre).then(|| "panel".to_string()))
+                .unwrap_or_else(|| "desktop".to_string());
+            nodes.push(Node {
+                id: control.id.clone(),
+                parent: Some(parent),
+                role: control.role,
+                name: control.name.clone(),
+                value: control.value.clone(),
+                bounds: Some(control.bounds),
+                states: control.states,
+                action: control.action.clone(),
+            });
+        }
+        nodes.truncate(300);
+        nodes
     }
 
     /// What changed, and where the shell window is now.
@@ -3456,7 +3636,8 @@ impl ShellCore {
         }
         if self.terminal.busy() {
             ctx.request_repaint_after(Duration::from_millis(60));
-        }        self.palette.tick();
+        }
+        self.palette.tick();
         if self.palette.animating() {
             ctx.request_repaint();
         }
@@ -3622,6 +3803,9 @@ impl ShellCore {
             for cmd in cmds {
                 self.handle(cmd);
             }
+            // The lock screen is a state of the shell too, so the tree is
+            // refreshed here as well and never shows the desktop behind it.
+            self.a11y_tree.refresh(self.a11y_nodes(screen));
             ctx.request_repaint_after(Duration::from_millis(250));
             return;
         }
@@ -3851,6 +4035,35 @@ impl ShellCore {
             self.capture_desktop_frames();
             let snapshot = self.snapshot();
             self.session.save(snapshot);
+        }
+        // The accessibility tree is rebuilt from the frame that was just drawn,
+        // so it always describes the surfaces and controls that are on screen.
+        self.a11y_tree.refresh(self.a11y_nodes(ctx.screen_rect()));
+        if self.a11y_demo {
+            self.draw_a11y_demo(ctx);
+        }
+    }
+
+    /// `--a11y-tree`: print the tree, open an app, print the tree again. The
+    /// second snapshot shows the same code tracking a changed UI.
+    fn draw_a11y_demo(&mut self, ctx: &egui::Context) {
+        ctx.request_repaint();
+        self.a11y_demo_step = self.a11y_demo_step.saturating_add(1);
+        match self.a11y_demo_step {
+            4 => {
+                println!("a11y: snapshot 1 ({} frame(s))", self.frames);
+                print!("{}", self.a11y_tree.json());
+                self.hub.section = crate::screens::hub::Section::Access;
+                self.handle(Cmd::Open(WindowId::Hub));
+            }
+            30 => {
+                println!("a11y: snapshot 2 ({} frame(s))", self.frames);
+                print!("{}", self.a11y_tree.json());
+                let platform = ctx.output(|output| output.accesskit_update.is_some());
+                println!("a11y: platform tree update this frame: {platform} (a screen reader must be attached for the OS to ask)");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            _ => {}
         }
     }
 
@@ -4542,6 +4755,7 @@ impl ShellCore {
         let clock_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_secondary());
         let clock_hit = Rect::from_center_size(clock_rect.center(), clock_rect.size() + Vec2::new(12.0, 12.0));
         let clock_resp = ui.interact(clock_hit.expand(self.hit_pad()), egui::Id::new("panel-clock"), Sense::click());
+        let _ = self.focus.register(clock_resp.id, clock_hit);
         if clock_resp.hovered() {
             painter.rect_filled(clock_hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
             painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_primary());
@@ -4554,6 +4768,26 @@ impl ShellCore {
         let bell = Rect::from_center_size(Pos2::new(right, rect.center().y), Vec2::splat(24.0));
         let bresp = ui.interact(bell.expand(self.hit_pad()), egui::Id::new("panel-notifications"), Sense::click());
         let bfocused = self.focus.register(bresp.id, bell);
+        let unread = self.notices.unread();
+        let bell_state = format!("{unread} unread");
+        self.focus.describe(
+            &bresp,
+            bell,
+            crate::a11y_tree::Role::Button,
+            "Notifications",
+            Some(&bell_state),
+            Some("panel.notifications"),
+            crate::a11y_tree::States { expanded: self.notif_open, ..Default::default() },
+        );
+        self.focus.describe(
+            &clock_resp,
+            clock_hit,
+            crate::a11y_tree::Role::Button,
+            "Calendar",
+            Some(&clock),
+            Some("panel.calendar"),
+            crate::a11y_tree::States { expanded: self.calendar_open, ..Default::default() },
+        );
         if bresp.hovered() || self.notif_open {
             painter.rect_filled(bell, self.theme.radii().component("control"), self.theme.colors.surface(3));
         }
@@ -4670,10 +4904,17 @@ impl ShellCore {
             };
 
             let title_h = 40.0;
-            let window_title = match id {
-                WindowId::Files => format!("Files - {}", self.files.crumb()),
-                other => other.title().to_string(),
-            };
+            let window_title = self.title_of(id);
+            let window_state = if self.windows[index].minimized { "minimized" } else if self.active == Some(id) { "focused" } else { "open" };
+            self.focus.describe(
+                &hit,
+                rect,
+                crate::a11y_tree::Role::Window,
+                &window_title,
+                Some(window_state),
+                Some(&format!("focus:{}", id.key())),
+                crate::a11y_tree::States { focused: self.active == Some(id), ..Default::default() },
+            );
             let title = Rect::from_min_size(rect.min, Vec2::new(rect.width(), title_h));
             let style = glass.style("glass-clear");
             crate::materials::paint(&painter, title, radius, &style);
@@ -4705,6 +4946,8 @@ impl ShellCore {
             ] {
                 let response = ui.interact(r, egui::Id::new(("action", id, slot)), Sense::click());
                 let focused = self.focus.register(response.id, r);
+                let action = if slot == 1 { "window.close" } else { "window.maximize" };
+                self.focus.describe(&response, r, crate::a11y_tree::Role::Button, label, None, Some(action), crate::a11y_tree::States::default());
                 if response.hovered() {
                     painter.rect_filled(r, self.theme.radii().component("control"), self.theme.colors.surface(3));
                 }
@@ -4820,7 +5063,10 @@ impl ShellCore {
             DockSize::Compact => (38.0, 8.0, 8.0, 50.0),
             DockSize::Expanded => (48.0, 12.0, 10.0, 62.0),
         };
-        let count = 4.0;
+        // The dock surface must hold every slot it draws; five pins used to
+        // draw past a four-slot background.
+        let pins = self.dock_pinned.iter().filter(|id| **id != WindowId::FilesTab).count();
+        let count = pins.clamp(4, 5) as f32;
         let vertical = matches!(self.dock_position, DockPosition::Left | DockPosition::Right);
         let length = count * slot + (count - 1.0) * gap + pad * 2.0;
         let panel_h = self.panel_height();
@@ -4944,6 +5190,17 @@ impl ShellCore {
             let base = Rect::from_center_size(center, Vec2::splat(slot));
             let response = ui.interact(base.expand(self.hit_pad()), egui::Id::new(("dock", index)), Sense::click());
             let focused = self.focus.register(response.id, base);
+            let running = self.windows.iter().any(|window| window.id == *id && window.open);
+            let states = crate::a11y_tree::States { checked: running, selected: self.active == Some(*id), ..Default::default() };
+            self.focus.describe(
+                &response,
+                base,
+                crate::a11y_tree::Role::Button,
+                id.title(),
+                Some(if running { "running" } else { "not running" }),
+                Some(&format!("open:{}", id.key())),
+                states,
+            );
             let target = if response.hovered() { 1.0 } else { 0.0 };
             let step = if self.reduced_motion { 1.0 } else { 0.28 };
             self.dock_hover[index] += (target - self.dock_hover[index]).clamp(-step, step);
@@ -5330,6 +5587,10 @@ pub struct Shell {
 impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, args: Args, theme: Theme) -> Self {
         fonts::install(&cc.egui_ctx, &theme.doc.fonts);
+        // Publish the accessibility tree from the first frame, not only after a
+        // screen reader asks for it: the described controls then reach the
+        // operating system as soon as the window is up.
+        cc.egui_ctx.enable_accesskit();
         let core = ShellCore::new(args, theme);
         core.start_clipboard_listener(&cc.egui_ctx);
         Self { core, start: Instant::now(), capture_done: false }

@@ -4,6 +4,7 @@
 
 mod activity;
 mod a11y;
+mod a11y_tree;
 mod app;
 mod audio_center;
 mod automations;
@@ -98,6 +99,8 @@ pub struct Args {
     pub dock_demo: Option<String>,
     /// Demo and QA mode: show the real display list and prove a window move.
     pub display_demo: bool,
+    /// Demo and QA mode: print the accessibility tree before and after an app opens.
+    pub a11y_tree: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -278,6 +281,7 @@ impl Default for Args {
             write_state: false,
             dock_demo: None,
             display_demo: false,
+            a11y_tree: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -409,6 +413,7 @@ fn parse_args() -> Result<Args, String> {
             "--test-organization" => args.test_organization = true,
             "--test-builder" => args.test_builder = true,
             "--display-demo" => args.display_demo = true,
+            "--a11y-tree" => args.a11y_tree = true,
             "--dock-demo" => {
                 args.dock_demo = Some(it.next().ok_or("--dock-demo needs an app key")?.to_string());
             }

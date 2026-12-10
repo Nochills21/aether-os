@@ -6,10 +6,9 @@
 //! already owned by the shell's `Focus` model; this module says how it should
 //! look and behave.
 //!
-//! An accessibility tree for screen readers is not implemented in this build.
-//! Components draw with egui and expose real labels to the developer tools, but
-//! they do not yet publish a platform accessibility tree. That limitation is
-//! stated in the hub instead of claimed as support.
+//! The tree itself is built in `a11y_tree.rs`: every frame it is rebuilt from
+//! the live surfaces and the controls that were painted, published to the
+//! platform through egui's accesskit bridge, and printed by `--a11y-tree`.
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {

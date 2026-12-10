@@ -10,6 +10,7 @@
 extern crate self as aether_shell;
 
 pub mod a11y;
+pub mod a11y_tree;
 pub mod activity;
 pub mod audio_center;
 pub mod automations;

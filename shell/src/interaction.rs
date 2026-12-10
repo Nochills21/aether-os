@@ -58,6 +58,8 @@ struct Harness {
     core: ShellCore,
     screen: Rect,
     time: f64,
+    /// The last frame produced a platform accessibility tree update.
+    accesskit: bool,
 }
 
 impl Harness {
@@ -73,7 +75,7 @@ impl Harness {
         fonts::install(&ctx, &theme.doc.fonts);
         ctx.set_pixels_per_point(ppp);
         core.start_clipboard_listener(&ctx);
-        Self { ctx, core, screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0, size.1)), time: 0.0 }
+        Self { ctx, core, screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0, size.1)), time: 0.0, accesskit: false }
     }
 
     fn frame(&mut self, events: Vec<Event>, modifiers: Modifiers) {
@@ -87,7 +89,8 @@ impl Harness {
             ..Default::default()
         };
         let core = &mut self.core;
-        let _ = self.ctx.run(raw, |ctx| core.draw(ctx));
+        let output = self.ctx.run(raw, |ctx| core.draw(ctx));
+        self.accesskit = output.platform_output.accesskit_update.is_some();
     }
 
     fn settle(&mut self, frames: usize) {
@@ -446,6 +449,133 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
             "the app stayed minimized",
         );
     }
+}
+
+fn a11y_tree(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("a11y-tree"));
+    h.settle(2);
+    let tree = &h.core.a11y_tree;
+    let root = tree.find("desktop");
+    c.truth(
+        "the tree has a desktop root with real bounds",
+        root.is_some_and(|node| node.bounds.is_some() && node.role == crate::a11y_tree::Role::Desktop),
+        format!("{:?}", root.map(|node| node.name.clone())),
+    );
+    c.truth(
+        "the panel and the dock are in the tree",
+        tree.find("panel").is_some_and(|node| node.bounds.is_some()) && tree.find("dock").is_some_and(|node| node.bounds.is_some()),
+        format!("{} nodes", tree.nodes.len()),
+    );
+    let dock_items: Vec<&crate::a11y_tree::Node> = tree.nodes.iter().filter(|node| node.parent.as_deref() == Some("dock")).collect();
+    c.truth(
+        "each dock item is a named control with an action",
+        dock_items.len() >= 4 && dock_items.iter().all(|node| !node.name.is_empty() && node.action.as_ref().is_some_and(|action| action.starts_with("open:"))),
+        format!("{} item(s)", dock_items.len()),
+    );
+
+    // Opening an app adds a window node, and the revision records the change.
+    let before = h.core.a11y_tree.revision;
+    h.core.handle(Cmd::Open(WindowId::Files));
+    h.settle(2);
+    let window = h.core.a11y_tree.find("window:files").cloned();
+    c.truth(
+        "an opened app is a window node with its name, bounds and focus",
+        window.as_ref().is_some_and(|node| node.name.starts_with("Files") && node.states.focused && node.bounds.is_some()),
+        format!("{:?}", window.map(|node| node.name)),
+    );
+    let opened = h.core.a11y_tree.revision;
+    c.truth("the tree revision rises when the UI changes", opened > before, format!("{before} -> {opened}"));
+    h.settle(3);
+    c.truth("the tree revision stays still when nothing changes", h.core.a11y_tree.revision == opened, format!("{} after idle frames", h.core.a11y_tree.revision));
+
+    // Tab moves the focus ring from one named control to another.
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..40 {
+        h.key(Key::Tab, Modifiers::NONE);
+        h.settle(1);
+        if let Some(node) = h.core.a11y_tree.keyboard_focus() {
+            if !seen.contains(&node.id) {
+                seen.push(node.id.clone());
+            }
+        }
+    }
+    c.truth(
+        "Tab moves the focus from one named node to another",
+        seen.len() >= 2,
+        format!("{} focused node(s): {seen:?}", seen.len()),
+    );
+
+    // An overlay appears and disappears.
+    let point = Pos2::new(120.0, h.screen.center().y);
+    h.right_click(point);
+    c.truth(
+        "an open menu is a menu node",
+        h.core.a11y_tree.find("menu").is_some_and(|node| node.states.expanded),
+        "no menu node",
+    );
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(1);
+    c.truth("a closed menu leaves the tree", h.core.a11y_tree.find("menu").is_none(), "the menu node stayed");
+    h.core.handle(Cmd::Toast("Saved".into()));
+    h.settle(1);
+    c.truth(
+        "a message is a status node with its text",
+        h.core.a11y_tree.find("toast").is_some_and(|node| node.value.as_deref() == Some("Saved")),
+        "no status node",
+    );
+
+    // The Hub carries its controls into the tree.
+    h.core.hub.section = crate::screens::hub::Section::Access;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    let hub_window = h.core.a11y_tree.find("window:hub").is_some();
+    let section = h.core.a11y_tree.nodes.iter().find(|node| node.name == "Access" && node.states.checked).is_some();
+    c.truth(
+        "the Hub window and its controls are in the tree",
+        hub_window && section && h.core.a11y_tree.controls().len() > 20,
+        format!("{} control(s)", h.core.a11y_tree.controls().len()),
+    );
+    let inside = h
+        .core
+        .a11y_tree
+        .nodes
+        .iter()
+        .filter(|node| node.parent.as_deref() == Some("window:hub"))
+        .count();
+    c.truth(
+        "Hub controls sit under the Hub window",
+        inside > 10,
+        format!("{inside} child node(s)"),
+    );
+
+    // The platform bridge builds a tree update from the same described nodes.
+    h.ctx.enable_accesskit();
+    h.settle(2);
+    c.truth(
+        "egui builds a platform tree update from the described nodes",
+        h.accesskit,
+        format!("accesskit update: {}", h.accesskit),
+    );
+
+    // Closing and locking change the same tree.
+    h.core.handle(Cmd::Close(WindowId::Hub));
+    h.core.handle(Cmd::Close(WindowId::Files));
+    h.settle(2);
+    c.truth(
+        "a closed app leaves the tree",
+        h.core.a11y_tree.find("window:files").is_none() && h.core.a11y_tree.find("window:hub").is_none(),
+        "a window node stayed",
+    );
+    h.core.handle(Cmd::LockScreen);
+    h.settle(2);
+    c.truth(
+        "the lock screen changes the root and hides the windows",
+        h.core.a11y_tree.find("desktop").is_some_and(|node| node.name == "Aether lock screen")
+            && h.core.a11y_tree.nodes.iter().all(|node| !node.id.starts_with("window:")),
+        format!("{:?}", h.core.a11y_tree.find("desktop").map(|node| node.name.clone())),
+    );
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(1);
 }
 
 fn displays(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
@@ -1143,6 +1273,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         missions(args, theme, &mut c);
         hub(args, theme, &mut c);
         displays(args, theme, &mut c);
+        a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;
         results.lines.extend(c.lines);

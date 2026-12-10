@@ -265,6 +265,8 @@ pub struct Focus {
     pub visible: bool,
     /// Accessibility setting: draw the ring even before the first Tab.
     pub always_visible: bool,
+    /// Controls painted this frame, for the accessibility tree.
+    pub described: Vec<crate::a11y_tree::Described>,
 }
 
 impl Focus {
@@ -287,6 +289,38 @@ impl Focus {
         }
     }
 
+    /// Record a painted control for the accessibility tree, and publish it to
+    /// the platform bridge so a screen reader can focus and activate it. Call
+    /// this after `register`, so the focus ring is already known.
+    pub fn describe(
+        &mut self,
+        response: &Response,
+        rect: Rect,
+        role: crate::a11y_tree::Role,
+        name: &str,
+        value: Option<&str>,
+        action: Option<&str>,
+        mut states: crate::a11y_tree::States,
+    ) {
+        if name.trim().is_empty() || self.described.len() >= 200 {
+            return;
+        }
+        let focused = (self.visible || self.always_visible) && self.order.get(self.index) == Some(&response.id);
+        states.focused = states.focused || focused;
+        let enabled = !states.disabled;
+        let label = name.to_string();
+        response.widget_info(|| egui::WidgetInfo::labeled(role.widget(), enabled, &label));
+        self.described.push(crate::a11y_tree::Described {
+            id: format!("ctl:{}:{:016x}", role.key(), response.id.value()),
+            role,
+            name: label,
+            value: value.map(str::to_string),
+            bounds: rect,
+            states,
+            action: action.map(str::to_string),
+        });
+    }
+
     pub fn register(&mut self, id: egui::Id, rect: Rect) -> bool {
         if self.order.len() < 120 {
             self.order.push(id);
@@ -303,6 +337,7 @@ impl Focus {
 
     pub fn clear_order(&mut self) {
         self.order.clear();
+        self.described.clear();
         if self.index >= 120 {
             self.index = 0;
         }
@@ -467,6 +502,7 @@ pub fn button(
     let width = (galley.size().x + pad_x * 2.0).max(64.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let focused = focus.register(response.id, rect);
+    focus.describe(&response, rect, crate::a11y_tree::Role::Button, label, None, None, crate::a11y_tree::States::default());
     let hovered = response.hovered();
     let pressed = response.is_pointer_button_down_on();
     let (fill, border, color) = match kind {
