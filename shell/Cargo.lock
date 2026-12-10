@@ -38,6 +38,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "toml",
  "windows-sys 0.52.0",

@@ -191,6 +191,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
     let mut hub = std::mem::take(&mut core.hub);
     let sdk_path = core.config_path("sdk.md");
     let report_path = core.config_path("developer-report.md");
+    let repo_path = core.config_path("repository.conf");
     let targets = core.a11y.settings.larger_targets;
     let mut want_always_focus = core.focus.always_visible;
     let mut u = Ui2 { ui, painter, theme: theme.clone(), ty: Type::new(&theme.doc.typ), focus: &mut core.focus, targets };
@@ -1260,6 +1261,46 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 note = if ok { format!("Written to {}", path.display()) } else { "Could not write the SDK docs.".into() };
             }
             cy += 32.0;
+            // A remote repository is trusted only through a verified signature
+            // over the exact index, then a digest check on each package.
+            u.text(Pos2::new(area.left(), cy), "Repository", u.ty.body, true);
+            cy += 22.0;
+            let url_field = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(300.0, 26.0));
+            u.field(url_field, "extrepo-url", "https://host/path", &mut core.extrepo.url);
+            let key_field = Rect::from_min_size(Pos2::new(url_field.right() + 8.0, cy), Vec2::new(300.0, 26.0));
+            u.field(key_field, "extrepo-key", "Signature key (hex, 64 characters)", &mut core.extrepo.key);
+            let fetch = Rect::from_min_size(Pos2::new(key_field.right() + 8.0, cy), Vec2::new(110.0, 26.0));
+            if u.button(fetch, "extrepo-fetch", "Fetch index", false, true) {
+                match core.extrepo.fetch() {
+                    Ok(count) => note = format!("{count} extension(s) verified."),
+                    Err(why) => note = why,
+                }
+                core.extrepo.save(&repo_path);
+                changed = true;
+            }
+            cy += 32.0;
+            u.faint(Pos2::new(area.left(), cy), &core.extrepo.status());
+            cy += 22.0;
+            let remote: Vec<(String, String)> = core
+                .extrepo
+                .index
+                .as_ref()
+                .map(|index| index.entries.iter().map(|entry| (entry.id.clone(), entry.label())).collect())
+                .unwrap_or_default();
+            for (id, label) in remote {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 26.0));
+                u.painter.text(Pos2::new(row.left() + 4.0, row.center().y), Align2::LEFT_CENTER, widgets::ellipsis(&u.painter, &label, u.ty.regular(u.ty.caption), row.width() - 140.0), u.ty.regular(u.ty.caption), theme.colors.text_secondary());
+                let install = Rect::from_center_size(Pos2::new(row.right() - 50.0, row.center().y), Vec2::new(80.0, 22.0));
+                if u.button(install, &format!("extrepo-get-{id}"), "Install", false, true) {
+                    match core.extrepo.install(&id, &mut core.extensions) {
+                        Ok(message) => note = message,
+                        Err(why) => note = why,
+                    }
+                    changed = true;
+                }
+                cy += 26.0;
+            }
+            cy += 8.0;
             let extensions: Vec<(String, String, bool, Vec<String>)> = core
                 .extensions
                 .items()

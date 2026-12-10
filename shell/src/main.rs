@@ -12,6 +12,7 @@ mod clipboard;
 mod devconsole;
 mod displays;
 mod extensions;
+mod extrepo;
 mod fileops;
 mod focus;
 mod health;
@@ -105,6 +106,7 @@ pub struct Args {
     pub test_browser: bool,
     pub test_organization: bool,
     pub test_builder: bool,
+    pub test_clipboard: bool,
     pub test_spaces: bool,
     pub test_security: bool,
     pub test_skills: bool,
@@ -281,6 +283,7 @@ impl Default for Args {
             test_browser: false,
             test_organization: false,
             test_builder: false,
+            test_clipboard: false,
             test_spaces: false,
             test_security: false,
             test_skills: false,
@@ -396,6 +399,7 @@ fn parse_args() -> Result<Args, String> {
             "--test-browser" => args.test_browser = true,
             "--test-organization" => args.test_organization = true,
             "--test-builder" => args.test_builder = true,
+            "--test-clipboard" => args.test_clipboard = true,
             "--test-spaces" => args.test_spaces = true,
             "--test-security" => args.test_security = true,
             "--test-skills" => args.test_skills = true,
@@ -444,7 +448,7 @@ fn parse_args() -> Result<Args, String> {
                     "aether-shell [--screen <name>] [--size WxH] [--mode dark|light] [--scale N]\n\
                      [--borderless] [--capture PATH] [--capture-all DIR] [--audit] [--tokens PATH]\n\
                      screens: desktop files settings monitor assistant store recovery hardware power connect network display-audio dev launcher control-center menus skills\n\
-                     [--test-store] [--test-recovery] [--test-hardware] [--test-power] [--test-connect] [--test-network] [--test-display-audio] [--test-dev] [--test-spaces] [--test-security] [--test-skills] [--test-organization] [--test-builder]"
+                     [--test-store] [--test-recovery] [--test-hardware] [--test-power] [--test-connect] [--test-network] [--test-display-audio] [--test-dev] [--test-spaces] [--test-security] [--test-skills] [--test-organization] [--test-builder] [--test-clipboard]"
                 );
                 std::process::exit(0);
             }
@@ -456,6 +460,9 @@ fn parse_args() -> Result<Args, String> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = parse_args()?;
+    if args.test_clipboard {
+        std::process::exit(clipboard::self_test());
+    }
     if args.test_store {
         std::process::exit(store::self_test());
     }

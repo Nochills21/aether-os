@@ -813,6 +813,71 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
         before + 1,
     );
 
+    // Remote extension repository: real HTTP through curl, a real Ed25519
+    // signature over the index and a real digest check before install.
+    let repo_dir = std::env::temp_dir().join(format!("aether-hub-repo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo_dir);
+    let _ = std::fs::create_dir_all(&repo_dir);
+    let published = {
+        use ed25519_dalek::Signer;
+        use sha2::Digest;
+        let manifest = crate::sdk::Manifest::new("aether.hello", "Hello", "1.0.0")
+            .action("greet", "Say hello", crate::sdk::Primitive::Notify)
+            .render();
+        let digest = hex::encode(<sha2::Sha256 as Digest>::digest(manifest.as_bytes()));
+        let index = crate::extrepo::Index {
+            repo: "Aether Extensions".into(),
+            entries: vec![crate::extrepo::Entry {
+                id: "aether.hello".into(),
+                name: "Hello".into(),
+                version: "1.0.0".into(),
+                file: "hello.aether".into(),
+                sha256: digest,
+            }],
+        };
+        let key = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let written = std::fs::write(repo_dir.join("index.toml"), index.render()).is_ok()
+            && std::fs::write(repo_dir.join("hello.aether"), manifest).is_ok()
+            && std::fs::write(repo_dir.join("index.sig"), hex::encode(key.sign(index.render().as_bytes()).to_bytes())).is_ok();
+        written.then(|| hex::encode(key.verifying_key().to_bytes()))
+    };
+    if let Some(key) = published {
+        if let Ok((url, _server)) = crate::extrepo::testsupport::serve(&repo_dir) {
+            h.core.extrepo.url = url;
+            h.core.extrepo.key = key;
+            h.core.hub.section = crate::screens::hub::Section::Developer;
+            h.settle(2);
+            if let Some(fetch) = h.rect_of(egui::Id::new(("hub", "extrepo-fetch"))) {
+                h.click(fetch.center());
+                h.settle(2);
+            }
+            c.truth(
+                "the Hub fetches a signed repository",
+                h.core.extrepo.index.as_ref().is_some_and(|index| index.entries.len() == 1),
+                format!("{:?}", h.core.extrepo.notice),
+            );
+            if let Some(install) = h.rect_of(egui::Id::new(("hub", "extrepo-get-aether.hello"))) {
+                h.click(install.center());
+                h.settle(2);
+            }
+            c.truth(
+                "the Hub installs a verified package",
+                h.core.extensions.get("aether.hello").is_some(),
+                "the verified package was not installed",
+            );
+            let signed = std::fs::read_to_string(repo_dir.join("index.toml")).unwrap_or_default();
+            let _ = std::fs::write(repo_dir.join("index.toml"), signed.replace("Hello", "Evil"));
+            let tampered = h.core.extrepo.fetch();
+            c.truth(
+                "a changed index is refused",
+                tampered.is_err() && h.core.extrepo.index.is_none(),
+                format!("{tampered:?}"),
+            );
+            h.core.hub.section = crate::screens::hub::Section::Developer;
+            h.settle(1);
+        }
+    }
+
     // Deep file search reads the real disk.
     let dir = std::env::temp_dir().join(format!("aether-hub-files-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);

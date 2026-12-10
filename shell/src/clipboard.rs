@@ -625,9 +625,15 @@ mod platform {
         }
         let status = child.wait().map_err(|error| error.to_string())?;
         if status.success() {
-            Ok(())
-        } else {
-            Err("Windows refused to write the clipboard.".into())
+            return Ok(());
+        }
+        // PowerShell can report a failure while the text did reach the
+        // clipboard, so a read-back decides. A real failure leaves the old
+        // text in place and is still reported.
+        match read_text() {
+            Ok(current) if current.trim_end() == text.trim_end() => Ok(()),
+            Ok(_) => Err("Windows did not keep the clipboard text.".into()),
+            Err(why) => Err(why),
         }
     }
 }
@@ -661,6 +667,81 @@ mod platform {
         let status = child.wait().map_err(|error| error.to_string())?;
         if status.success() { Ok(()) } else { Err("The clipboard tool refused the write.".into()) }
     }
+}
+
+/// `--test-clipboard`: drives the real Windows path once. It writes a probe
+/// string to the clipboard, waits for the system notification to reach the
+/// listener, and reads the queue. The caller must save and restore the person's
+/// clipboard around this call: `scripts/test-clipboard-roundtrip.ps1` does that.
+/// Returns a process exit code.
+pub fn self_test() -> i32 {
+    if !cfg!(windows) {
+        println!("SKIP  clipboard :: this host has no clipboard listener");
+        return 0;
+    }
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    {
+        let mut check = |ok: bool, name: &str, detail: String| {
+            if ok {
+                passed += 1;
+                println!("PASS  clipboard :: {name}");
+            } else {
+                failed += 1;
+                println!("FAIL  clipboard :: {name} ({detail})");
+            }
+        };
+
+        let started = Clipboard::start_listener(|| {});
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        check(
+            started && Clipboard::listener_active(),
+            "the listener starts",
+            "the message-only window did not start".into(),
+        );
+        let _ = Clipboard::drain_platform();
+
+        let marker = format!("aether clipboard probe {}-{}", std::process::id(), now_ms());
+        let written = Clipboard::write_platform(&marker);
+        check(written.is_ok(), "the probe reaches the clipboard", format!("{written:?}"));
+
+        let wait = std::time::Instant::now();
+        let mut captured = Vec::new();
+        while wait.elapsed() < std::time::Duration::from_secs(5) {
+            captured.extend(Clipboard::drain_platform());
+            if captured.iter().any(|text| text.trim() == marker) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let hit = captured.iter().any(|text| text.trim() == marker);
+        check(
+            hit,
+            "the system notification reaches the listener",
+            format!("{} event(s), none matched", captured.len()),
+        );
+
+        let read_back = Clipboard::read_platform().unwrap_or_default();
+        check(
+            read_back.trim() == marker,
+            "the platform reads the probe back",
+            read_back.chars().take(40).collect::<String>(),
+        );
+
+        // What the listener captured goes through the same admission rules as
+        // any other copy: dedupe, the privacy gate and the size cap.
+        let mut history = Clipboard::new();
+        let first = history.admit(&marker, "clipboard");
+        let second = history.admit(&marker, "clipboard");
+        check(
+            first.is_ok() && second.is_ok() && history.len() == 1,
+            "a captured copy lands in history once",
+            format!("{} entry(s)", history.len()),
+        );
+    }
+
+    println!("\nclipboard self-test: {passed} passed, {failed} failed");
+    if failed > 0 { 1 } else { 0 }
 }
 
 #[cfg(test)]

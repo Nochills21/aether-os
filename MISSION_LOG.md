@@ -238,7 +238,7 @@ promote the adapter.
 
 New library modules under `shell/src/`, each with integration tests in
 `shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
-test binaries**; the interaction harness is **249 assertions, 0 failed**.
+test binaries**; the interaction harness is **252 assertions, 0 failed**.
 
 - **M24 command palette** — `palette.rs` (ranked index, recent entries, search
   history, filter, bounded file index) and the palette overlay in `app.rs`.
@@ -339,17 +339,17 @@ them through one executor. Workflows react to events through the same bus.
 | 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, frame series, history, export and delete. Window capture and video recording are refused with a stated reason. |
 | 51 Update center | Implemented | `updates.rs`: real component versions, local manifest check, version compare. Install is refused because there is no signed channel. |
 | 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. |
-| 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. No remote repository. |
+| 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. |
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, master volume, mute. Per-app volume is stated as unsupported on this host. |
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
-suite passes, and the input harness runs 249 assertions. The offscreen renderer
+suite passes, and the input harness runs 252 assertions. The offscreen renderer
 still returns "not implemented" on this Windows host, so the Hub and the desktop
 widgets are not visually verified. Known gaps: no window thumbnails, no video
-recording, no display arrangement changes, no OS accessibility tree, no remote
-extension or update channel.
+recording, no display arrangement changes, no OS accessibility tree, and no
+update channel. The remote extension channel was closed in follow-up 4.
 
 ## Wave 2 follow-up — closing the usable gaps
 
@@ -361,7 +361,7 @@ off), a `clipboard.read` action, a palette command and the `Ctrl+Alt+V` chord th
 opens the Hub on Clipboard. The dock shows a text preview card for a hovered app:
 desktop number and window state, because window pictures are not available here.
 
-Verified: `--test-interactions` runs 249 assertions, including the new clipboard
+Verified: `--test-interactions` runs 252 assertions, including the new clipboard
 chord, the `clipboard.clear` action through the registry, and a deep file search
 that finds a real temp file. Limits: the preview card is text, not a thumbnail;
 clipboard capture is polled, not a native listener, so a copy that exists for less
@@ -373,7 +373,7 @@ The same follow-up adds the application library extras and two actions. The Hub
 Apps section now filters by real categories, shows recents, and creates, fills and
 removes collections; clicking a row moves the library cursor. `session.lock` and
 `updates.check` join the registry, and the sidebar still says the update channel is
-local only. Verified by the input harness (249 assertions), including the
+local only. Verified by the input harness (252 assertions), including the
 collection membership, the lock action and the update check action.
 
 Accessibility settings now reach the shell rather than only the saved file: the
@@ -394,7 +394,7 @@ or when a click lands outside it. Larger targets grew from the Hub to the shell:
 the panel buttons, the dock slots, the notification actions and the clock hit area
 all take an extra 3 px when the setting is on.
 
-Verified: `--test-interactions` runs 249 assertions. The new ones drag a real temp
+Verified: `--test-interactions` runs 252 assertions. The new ones drag a real temp
 file onto a real temp folder and check the file arrived, open the right-click menu
 and use its Rename item, and confirm the shell hit pad changes with the setting.
 Limits: the drag moves items only within the Hub listing (no drag to the desktop or
@@ -418,8 +418,46 @@ encoding to UTF-8.
 
 Verified: `cargo test --lib` runs 137 tests; the new one reads the real
 clipboard through Win32 and through PowerShell and they now agree (they did not
-before the encoding fix). `--test-interactions` runs 249 assertions; two are new:
+before the encoding fix). `--test-interactions` runs 252 assertions; two are new:
 the listener is running, and a repeated copy keeps one entry. Limits: the last
 hop, from a real copy to the notification to the history, was not driven here,
 because a test write would overwrite the user's clipboard. The listener exists
-on Windows only.
+on Windows only. (That last hop was closed in follow-up 4.)
+
+## Wave 2 follow-up 4 — signed extension repository and a real clipboard check
+
+The remaining gap in mission 53 is closed. `extrepo.rs` fetches a repository
+over HTTP through the system `curl` (this build links no TLS client, and only
+http and https are accepted), verifies an Ed25519 signature over the exact
+index bytes, checks each package's SHA-256 against the verified index, and only
+then installs the manifest. The index is a small signed line format:
+`repo=` and one `extension=id|name|version|file|sha256` per package. The Hub
+Developer section takes the repository URL and the hex public key, fetches,
+lists what the index holds, and installs one package; the address and key are
+saved in `repository.conf`.
+
+Refusals are real: a changed index fails the signature, a changed package fails
+the digest, a package whose id differs from the index is refused, and a failed
+fetch drops the old index instead of leaving it looking current. The shipped
+build pins no key and names no repository, because none is published; a person
+enters the key that goes with the URL they trust.
+
+The clipboard work from the last pass now has its end-to-end check.
+`--test-clipboard` starts the listener, writes a probe string, waits for the
+system notification, reads the queue and admits the text to history.
+`scripts/test-clipboard-roundtrip.ps1` saves every clipboard format before the
+check, runs it, restores each format byte for byte and verifies the result. On
+this host it saved and restored 6 formats and the self-test passed 5 of 5.
+
+That check found a bug: PowerShell can report a non-zero code while the text
+did reach the clipboard, so a write is now confirmed by reading the text back
+instead of by the exit code alone. A real failure still reports.
+
+Verified: `cargo test --tests` runs 482 tests, 0 failed, including six new
+`extrepo` tests; two of them fetch from a real local HTTP server, install a
+signed package and refuse a tampered index and a swapped package.
+`--test-interactions` runs 252 assertions; three are new: the Hub fetches a
+signed repository, the Hub installs a verified package, and a changed index is
+refused. Limits: transport needs `curl` on PATH; the update channel is still
+local only; the repository rows and the clipboard card are not visually
+checked, because the offscreen renderer is not implemented on this host.

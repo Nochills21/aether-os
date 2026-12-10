@@ -406,6 +406,7 @@ pub struct ShellCore {
     pub a11y: crate::a11y::Accessibility,
     pub privacy: crate::privacy::Privacy,
     pub extensions: crate::extensions::Extensions,
+    pub extrepo: crate::extrepo::Repository,
     pub console: crate::devconsole::Console,
     pub updates: crate::updates::Updates,
     pub capture: crate::capture_studio::Studio,
@@ -563,6 +564,7 @@ impl ShellCore {
             a11y: crate::a11y::Accessibility::new(),
             privacy: crate::privacy::Privacy::new(),
             extensions: crate::extensions::Extensions::new(PathBuf::from(".")),
+            extrepo: crate::extrepo::Repository::new(),
             console: crate::devconsole::Console::new(),
             updates: crate::updates::Updates::new(PathBuf::from(".")),
             capture: crate::capture_studio::Studio::new(PathBuf::from(".")),
@@ -677,6 +679,7 @@ impl ShellCore {
         core.session = crate::session::Session::start(core.config_path("session.json"), true);
         core.workspace = core.desktops.current;
         core.extensions = crate::extensions::Extensions::new(crate::extensions::default_dir(&core.config_dir));
+        core.extrepo = crate::extrepo::Repository::load(&core.config_path("repository.conf"));
         core.updates = crate::updates::Updates::new(crate::updates::default_source(&core.config_dir));
         core.capture = crate::capture_studio::Studio::new(crate::capture_studio::default_dir(&core.config_dir));
         core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), core.config_dir.join("trash"));
