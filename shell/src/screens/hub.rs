@@ -990,6 +990,27 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 core.volume = if core.audio.muted { 0.0 } else { core.audio.master };
                 changed = true;
             }
+            let quieter = Rect::from_min_size(Pos2::new(mute.right() + 8.0, cy), Vec2::new(30.0, 26.0));
+            if u.button(quieter, "audio-down", "−", false, true) {
+                core.audio.nudge(-0.05);
+                changed = true;
+            }
+            let louder = Rect::from_min_size(Pos2::new(quieter.right() + 4.0, cy), Vec2::new(30.0, 26.0));
+            if u.button(louder, "audio-up", "+", false, true) {
+                core.audio.nudge(0.05);
+                changed = true;
+            }
+            // The one press that writes to the system, so a slider drag never
+            // calls the endpoint on every frame.
+            let apply = Rect::from_min_size(Pos2::new(louder.right() + 8.0, cy), Vec2::new(140.0, 26.0));
+            if u.button(apply, "audio-apply", "Apply to system", false, core.modules.is_on("app.display")) {
+                match core.audio.apply() {
+                    Ok(system) => note = format!("System output is {}%{}", (system.level * 100.0).round() as u32, if system.muted { ", muted" } else { "" }),
+                    Err(why) => note = why,
+                }
+                core.volume = if core.audio.muted { 0.0 } else { core.audio.master };
+                changed = true;
+            }
             cy += 30.0;
             u.faint(Pos2::new(area.left(), cy), &core.audio.status());
         }

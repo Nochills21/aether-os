@@ -1,11 +1,14 @@
 //! Audio center (mission 55).
 //!
 //! Devices come from the platform: `Win32_SoundDevice` on Windows, `pactl` on
-//! Linux with PipeWire or PulseAudio. The shell already owns the master volume
-//! and the mute state; this engine lists devices and keeps a chosen default.
+//! Linux with PipeWire or PulseAudio. The master volume and the mute state are
+//! the real system ones: they are read from the default output endpoint and
+//! written back to it, on Windows through Core Audio (`IAudioEndpointVolume`)
+//! and on Linux through `pactl`. Nothing is stored that the system does not
+//! confirm.
 //!
-//! Per-application volume needs an audio session API that this build does not
-//! call. The surface says so; it does not draw sliders that move nothing.
+//! Per-application volume needs a session API that this build does not call.
+//! The surface says so; it does not draw sliders that move nothing.
 
 use std::collections::BTreeMap;
 
@@ -32,6 +35,51 @@ pub struct Device {
     pub name: String,
     pub direction: Direction,
     pub state: String,
+}
+
+/// The real system level and the mute state, as the system reports them.
+pub fn read() -> Result<SystemLevel, String> {
+    platform::read()
+}
+
+/// Set the master level on the default output and return what it read back.
+pub fn set_level(level: f32) -> Result<SystemLevel, String> {
+    platform::apply(level, platform::read()?.muted)
+}
+
+/// Set the mute state on the default output and return what it read back.
+pub fn set_muted(muted: bool) -> Result<SystemLevel, String> {
+    platform::apply(platform::read()?.level, muted)
+}
+
+/// Set both at once, then read back.
+pub fn apply(level: f32, muted: bool) -> Result<SystemLevel, String> {
+    platform::apply(level, muted)
+}
+
+/// `--audio-demo`: read the real level, set it, mute, then put the exact
+/// previous values back.
+pub fn demo() -> Result<(), String> {
+    let before = read()?;
+    let show = |system: SystemLevel| format!("{}%{}", (system.level * 100.0).round() as u32, if system.muted { ", muted" } else { "" });
+    println!("audio: system before: {}", show(before));
+    let set = set_level(0.37)?;
+    println!("audio: set 37% -> read back {}", show(set));
+    let muted = set_muted(true)?;
+    println!("audio: mute -> read back {}", show(muted));
+    let restored = apply(before.level, before.muted)?;
+    println!("audio: restored -> read back {}", show(restored));
+    if (restored.level - before.level).abs() > 0.02 || restored.muted != before.muted {
+        return Err(format!("the system volume did not come back to {} (it is {})", show(before), show(restored)));
+    }
+    Ok(())
+}
+
+/// The real system level and mute state, as the output endpoint reports them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SystemLevel {
+    pub level: f32,
+    pub muted: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -92,7 +140,26 @@ impl AudioCenter {
             }
         }
         self.last_scan_ms = now_ms();
+        // The level and the mute are the system's, not a stored guess.
+        if let Ok(system) = platform::read() {
+            self.master = system.level;
+            self.muted = system.muted;
+        }
         self.devices.len()
+    }
+
+    /// Write the level and the mute to the default output, then keep what the
+    /// system read back, so the surface never shows a value the system refused.
+    pub fn apply(&mut self) -> Result<SystemLevel, String> {
+        let system = platform::apply(self.master, self.muted)?;
+        self.master = system.level;
+        self.muted = system.muted;
+        self.notice = Some(format!(
+            "System output set to {}%{}",
+            (system.level * 100.0).round() as u32,
+            if system.muted { ", muted" } else { "" }
+        ));
+        Ok(system)
     }
 
     pub fn select_output(&mut self, id: &str) -> bool {
@@ -181,7 +248,7 @@ impl AudioCenter {
 
     pub fn limitations() -> [&'static str; 2] {
         [
-            "Master volume and mute are applied by Aether to its own sound.",
+            "Master volume and mute are applied to the default system output.",
             "Per-application volume needs a session API this build does not call.",
         ]
     }
@@ -218,6 +285,7 @@ fn now_ms() -> u64 {
 #[cfg(windows)]
 mod platform {
     use super::*;
+    use std::ffi::c_void;
     use std::process::{Command, Stdio};
 
     pub fn scan() -> Result<Vec<Device>, String> {
@@ -244,6 +312,112 @@ mod platform {
             }
         }
         Ok(std::mem::take(&mut devices))
+    }
+
+    /// Core Audio ids: the default endpoint enumerator and its volume part.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+
+    const CLSID_ENUMERATOR: Guid =
+        Guid { data1: 0xBCDE0395, data2: 0xE52F, data3: 0x467C, data4: [0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E] };
+    const IID_ENUMERATOR: Guid =
+        Guid { data1: 0xA95664D2, data2: 0x9614, data3: 0x4F35, data4: [0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6] };
+    const IID_VOLUME: Guid =
+        Guid { data1: 0x5CDF2C82, data2: 0x841E, data3: 0x4546, data4: [0x97, 0x22, 0x0C, 0xF7, 0x40, 0x78, 0x22, 0x9A] };
+
+    /// Call one method of a COM object; the vtable pointer is its first field.
+    unsafe fn method<F: Copy>(object: *mut c_void, index: usize) -> F {
+        let vtable = *(object as *const *const usize);
+        std::mem::transmute_copy(&*vtable.add(index))
+    }
+
+    unsafe fn release(object: *mut c_void) {
+        if !object.is_null() {
+            let release: unsafe extern "system" fn(*mut c_void) -> u32 = method(object, 2);
+            release(object);
+        }
+    }
+
+    /// Run `f` with the volume part of the default render endpoint.
+    unsafe fn with_endpoint<T>(f: impl FnOnce(*mut c_void) -> T) -> Result<T, String> {
+        use windows_sys::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
+        let hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        if hr < 0 {
+            return Err(format!("COM did not start (0x{hr:08X})."));
+        }
+        let mut enumerator: *mut c_void = std::ptr::null_mut();
+        let hr = CoCreateInstance(
+            &CLSID_ENUMERATOR as *const Guid as *const windows_sys::core::GUID,
+            std::ptr::null_mut(),
+            CLSCTX_ALL,
+            &IID_ENUMERATOR as *const Guid as *const windows_sys::core::GUID,
+            &mut enumerator,
+        );
+        if hr < 0 || enumerator.is_null() {
+            CoUninitialize();
+            return Err(format!("The audio device list could not be opened (0x{hr:08X})."));
+        }
+        let get_default: unsafe extern "system" fn(*mut c_void, i32, i32, *mut *mut c_void) -> i32 = method(enumerator, 4);
+        let mut device: *mut c_void = std::ptr::null_mut();
+        // eRender = 0, eMultimedia = 1.
+        let hr = get_default(enumerator, 0, 1, &mut device);
+        release(enumerator);
+        if hr < 0 || device.is_null() {
+            CoUninitialize();
+            return Err("Windows reported no default audio output.".into());
+        }
+        let activate: unsafe extern "system" fn(*mut c_void, *const Guid, u32, *const c_void, *mut *mut c_void) -> i32 = method(device, 3);
+        let mut volume: *mut c_void = std::ptr::null_mut();
+        let hr = activate(device, &IID_VOLUME, CLSCTX_ALL, std::ptr::null(), &mut volume);
+        release(device);
+        if hr < 0 || volume.is_null() {
+            CoUninitialize();
+            return Err(format!("The output volume could not be opened (0x{hr:08X})."));
+        }
+        let out = f(volume);
+        release(volume);
+        CoUninitialize();
+        Ok(out)
+    }
+
+    pub fn read() -> Result<SystemLevel, String> {
+        unsafe {
+            let reading = with_endpoint(|volume| {
+                let get_level: unsafe extern "system" fn(*mut c_void, *mut f32) -> i32 = method(volume, 9);
+                let get_mute: unsafe extern "system" fn(*mut c_void, *mut i32) -> i32 = method(volume, 15);
+                let mut level = 0.0f32;
+                let mut muted = 0i32;
+                let a = get_level(volume, &mut level);
+                let b = get_mute(volume, &mut muted);
+                if a < 0 || b < 0 {
+                    None
+                } else {
+                    Some(SystemLevel { level: level.clamp(0.0, 1.0), muted: muted != 0 })
+                }
+            })?;
+            reading.ok_or_else(|| "Windows did not report the master volume.".to_string())
+        }
+    }
+
+    pub fn apply(level: f32, muted: bool) -> Result<SystemLevel, String> {
+        unsafe {
+            let (a, b) = with_endpoint(|volume| {
+                let set_level: unsafe extern "system" fn(*mut c_void, f32, *const c_void) -> i32 = method(volume, 7);
+                let set_mute: unsafe extern "system" fn(*mut c_void, i32, *const c_void) -> i32 = method(volume, 14);
+                (set_level(volume, level.clamp(0.0, 1.0), std::ptr::null()), set_mute(volume, i32::from(muted), std::ptr::null()))
+            })?;
+            if a < 0 || b < 0 {
+                return Err(format!("Windows refused the volume change (0x{a:08X}, 0x{b:08X})."));
+            }
+        }
+        // Read back, so a refusal cannot look like a success.
+        read()
     }
 }
 
@@ -276,6 +450,33 @@ mod platform {
             return Err("pactl is not available in this session.".into());
         }
         Ok(devices)
+    }
+
+    fn pactl(args: &[&str]) -> Result<String, String> {
+        let output = Command::new("pactl").args(args).stdin(Stdio::null()).output().map_err(|error| format!("pactl is not available: {error}"))?;
+        if !output.status.success() {
+            return Err(format!("pactl {args:?} failed."));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    }
+
+    pub fn read() -> Result<SystemLevel, String> {
+        let volume = pactl(&["get-sink-volume", "@DEFAULT_SINK@"])?;
+        let level = volume
+            .split_whitespace()
+            .find_map(|word| word.strip_suffix('%'))
+            .and_then(|number| number.parse::<f32>().ok())
+            .map(|percent| (percent / 100.0).clamp(0.0, 1.0))
+            .ok_or_else(|| "pactl did not report a volume.".to_string())?;
+        let mute = pactl(&["get-sink-mute", "@DEFAULT_SINK@"])?;
+        Ok(SystemLevel { level, muted: mute.to_ascii_lowercase().contains("yes") })
+    }
+
+    pub fn apply(level: f32, muted: bool) -> Result<SystemLevel, String> {
+        let percent = format!("{}%", (level.clamp(0.0, 1.0) * 100.0).round() as u32);
+        pactl(&["set-sink-volume", "@DEFAULT_SINK@", &percent])?;
+        pactl(&["set-sink-mute", "@DEFAULT_SINK@", if muted { "1" } else { "0" }])?;
+        read()
     }
 }
 

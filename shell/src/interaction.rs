@@ -451,6 +451,45 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn audio(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("audio"));
+    h.settle(2);
+    // A real read of the default output: the shown level is the system's.
+    let found = h.core.audio.scan();
+    c.truth("the audio scan reaches the platform", h.core.audio.last_scan_ms > 0, format!("{found} device(s)"));
+    let real = crate::audio_center::read().is_ok() || h.core.audio.error.is_some();
+    c.truth("the audio state comes from the system or states why not", real, format!("{:?}", h.core.audio.error));
+
+    h.core.hub.section = crate::screens::hub::Section::System;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    let drawn = ["audio-scan", "audio-mute", "audio-apply"]
+        .iter()
+        .all(|id| h.rect_of(egui::Id::new(("hub", *id))).is_some());
+    c.truth("the Hub draws the audio rows", drawn, "a row was not drawn");
+    if let Some(row) = h.rect_of(egui::Id::new(("hub", "audio-mute"))) {
+        let before = h.core.audio.muted;
+        h.click(row.center());
+        h.settle(1);
+        c.truth("the mute press changes the shown state once", h.core.audio.muted != before, "the state did not change");
+    } else {
+        c.truth("the mute press changes the shown state once", false, "the row was not drawn");
+    }
+
+    // The audio surface belongs to the display module: with it off, it does
+    // not open and says why.
+    h.core.handle(Cmd::Close(WindowId::DisplayAudio));
+    // Gaming needs the display module, so it goes off first.
+    h.core.modules.disable("app.gaming").ok();
+    h.core.modules.disable("app.display").ok();
+    h.settle(1);
+    h.core.handle(Cmd::Open(WindowId::DisplayAudio));
+    h.settle(1);
+    let closed = !h.core.windows.iter().any(|window| window.id == WindowId::DisplayAudio && window.open);
+    let stated = h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("Display and sound"));
+    c.truth("the module gate keeps the audio window closed", closed && stated, format!("closed {closed}"));
+}
+
 fn console(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("console"));
     h.settle(2);
@@ -1609,6 +1648,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         sdk(args, theme, &mut c);
         extensions(args, theme, &mut c);
         console(args, theme, &mut c);
+        audio(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

@@ -341,7 +341,7 @@ them through one executor. Workflows react to events through the same bus.
 | 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. `--sdk new|check|pack|docs` is the toolchain: it writes a working `.aether` and its note, checks a manifest (refusing one over 256 KiB or with a bad line, naming the reason), reports the actions and permissions and any that are not granted, packs the file with a SHA-256 sidecar, and writes the docs from the live registry. It runs before any window opens, keeps no state, and is gated by the `tool.sdk` module. |
 | 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal, per-extension size in bytes, and lazy loading: the folder is not read at boot, only on the first Find extensions press or the first extension action, once per run, and never while the `tool.extensions` module is off. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. The log records only while the console window is open or a person pins it, and only while the `tool.developer-console` module is on; a closed console formats nothing and holds nothing. Caps: 600 lines, 1 MiB in total, 4096 characters per line with a cut marker; withheld and dropped lines are counted. `--console-demo` prints all of it. |
-| 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, master volume, mute. Per-app volume is stated as unsupported on this host. |
+| 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, and a real master volume and mute: the level and the mute state are read from the default output endpoint and written back to it (Windows Core Audio `IAudioEndpointVolume`, Linux `pactl`), then read again so a refusal cannot look like a success. The Hub has Find audio, mute, −/+, and one Apply press that writes. `--audio-demo` sets 37%, mutes, and puts the exact previous value back. Per-app volume is stated as unsupported on this host. |
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
@@ -965,3 +965,58 @@ a crash keeps no history. The pin keeps at most the same 600 lines and 1 MiB.
 Lines are counted as withheld while recording is off, so the counters grow
 without limit as numbers, not as memory. The panel shows the log for the frame
 after the window opens, because the switch is set at the end of the frame.
+
+## Wave 2 follow-up 13 — the audio center writes the real system volume
+
+Mission 55 listed devices and kept a volume number and a mute flag in its own
+memory. The text said the volume was "applied by Aether to its own sound", which
+was true only in the sense that nothing was applied at all. That gap is closed.
+
+The level and the mute state now come from the default output endpoint and go
+back to it. On Windows the code calls Core Audio directly: `CoCreateInstance`
+with the MMDevice enumerator, `GetDefaultAudioEndpoint(eRender, eMultimedia)`,
+`Activate` with `IAudioEndpointVolume`, then `GetMasterVolumeLevelScalar`,
+`GetMute`, `SetMasterVolumeLevelScalar` and `SetMute`. The interfaces are called
+through their real vtables; no new crate was added, because the COM entry points
+already in `windows-sys` cover it. On Linux the same four operations go through
+`pactl get-sink-volume`, `get-sink-mute`, `set-sink-volume` and `set-sink-mute`.
+Every write is read back, so a refused change cannot look like a success, and
+Find audio replaces the shown level with the system's real one.
+
+The Hub System section has Find audio, Mute, −, + and one Apply press. Only
+Apply writes, so a slider drag or a repeated press never calls the endpoint on
+every frame, and the press follows the `app.display` module.
+
+`--audio-demo` on the release build, on this host:
+
+    audio: system before: 61%
+    audio: set 37% -> read back 37%
+    audio: mute -> read back 37%, muted
+    audio: restored -> read back 61%
+
+So the value came from Windows, the write reached the endpoint, the mute took
+effect, and the exact previous level and mute state came back. The run leaves
+the machine as it found it and fails if it does not.
+
+Memory, `--memory-demo`, release, 1280x700, fresh state:
+
+    before (922c2ee): cold 96.7 MiB, multitasking 111.5 MiB, idle 114.9 MiB, after 10 cycles 115.5 MiB
+    after:            cold 97.1 MiB, multitasking 111.6 MiB, idle 114.9 MiB, after 10 cycles 115.5 MiB
+
+Idle is 114.9 MiB against the 384 MiB target and the tree is 115.5 MiB against
+the 1 GB ceiling. The endpoint is opened only for a read or an apply, which is
+why the idle numbers do not move.
+
+Tests: four new interaction assertions cover the real scan, the state coming
+from the system, the Hub rows, the mute press and the module gate on the audio
+surface. No unit test touches the endpoint, because a unit test must not change
+the sound of the machine it runs on. The suite is 548 tests across 21 binaries,
+0 failed; 345 assertions, 0 failed.
+
+Limits: per-application volume still needs an audio session API this build does
+not call, and the surface says so. Output selection is a saved preference: the
+endpoint used is always the system default, because changing the default device
+needs the undocumented policy interface. The display and audio screen keeps its
+own preview model, so a level set there is applied when the same person presses
+Apply in the Hub. The demo moves the real level for about a second and restores
+it; it fails loudly if the restore does not match.

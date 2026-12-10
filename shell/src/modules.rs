@@ -218,7 +218,7 @@ const OPTIONAL: &[Module] = &[
         window: Some("display"),
         data: "display",
         about: "Displays, the audio devices and the output volume.",
-        profile: "Reads the display list every two seconds for its own window placement.",
+        profile: "Reads the display list every two seconds for its own window placement; the audio level is read on Find audio and written only by Apply.",
     },
     Module {
         id: "app.gaming",

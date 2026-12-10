@@ -113,6 +113,8 @@ pub struct Args {
     pub extensions_demo: bool,
     /// Demo and QA mode: show what the developer console keeps.
     pub console_demo: bool,
+    /// Demo and QA mode: set the system volume, read it back and restore it.
+    pub audio_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -299,6 +301,7 @@ impl Default for Args {
             memory_demo: false,
             extensions_demo: false,
             console_demo: false,
+            audio_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -435,6 +438,7 @@ fn parse_args() -> Result<Args, String> {
             "--memory-demo" => args.memory_demo = true,
             "--extensions-demo" => args.extensions_demo = true,
             "--console-demo" => args.console_demo = true,
+            "--audio-demo" => args.audio_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -663,6 +667,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if summary.failed > 0 {
             return Err(format!("interaction tests failed: {} of {}", summary.failed, summary.passed + summary.failed).into());
         }
+        return Ok(());
+    }
+
+    if args.audio_demo {
+        audio_center::demo()?;
         return Ok(());
     }
 
