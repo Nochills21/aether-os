@@ -340,7 +340,7 @@ them through one executor. Workflows react to events through the same bus.
 | 51 Update center | Implemented | `updates.rs`: real component versions, version compare, and a signed local channel (Ed25519 over the exact manifest, SHA-256 per package, key trusted once in `updates.txt`). Check, fetch into staging, stage to ready and apply with a `.old` backup; a bad signature, a wrong hash, a missing file or a file that cannot be replaced is refused and leaves the install usable. `--update-demo` prints both paths. There is no network channel and no OS installer, and the running program cannot replace itself on Windows, so a shell update for the running binary still needs an installer. |
 | 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. `--sdk new|check|pack|docs` is the toolchain: it writes a working `.aether` and its note, checks a manifest (refusing one over 256 KiB or with a bad line, naming the reason), reports the actions and permissions and any that are not granted, packs the file with a SHA-256 sidecar, and writes the docs from the live registry. It runs before any window opens, keeps no state, and is gated by the `tool.sdk` module. |
 | 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal, per-extension size in bytes, and lazy loading: the folder is not read at boot, only on the first Find extensions press or the first extension action, once per run, and never while the `tool.extensions` module is off. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
-| 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. |
+| 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. The log records only while the console window is open or a person pins it, and only while the `tool.developer-console` module is on; a closed console formats nothing and holds nothing. Caps: 600 lines, 1 MiB in total, 4096 characters per line with a cut marker; withheld and dropped lines are counted. `--console-demo` prints all of it. |
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, master volume, mute. Per-app volume is stated as unsupported on this host. |
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
 
@@ -909,3 +909,59 @@ appears after a restart or a second Find extensions press only if the first scan
 failed. Extension state (enabled, grants) is still memory only: it is not saved,
 so a restart needs Start and consent again. An extension action still maps to
 the eight primitives; no extension code runs.
+
+## Wave 2 follow-up 12 — the console records only while it is open
+
+Mission 54 had a bounded log, filters, export and redaction, but it wrote a line
+for every action and event from the first frame, whether or not anyone had ever
+opened it. That is work and memory for a feature nobody asked for, so it moved
+behind two gates.
+
+`Console::set_capture(on)` is the switch. `ShellCore` sets it every frame to
+"module on and (window open or pinned)". With recording off, `log` returns
+before it formats, redacts or stores anything, and counts the line in
+`withheld`. Closing the console clears the kept lines and the byte count, so it
+gives the memory back instead of holding a stale log. A "Keep console
+recording" button in the Hub Developer section pins it when a person wants the
+history of a closed window.
+
+The bounds are now real numbers, not just a line count: 600 lines, 1 MiB of
+messages in total, and 4096 characters per line with a "… [cut]" marker. The
+log reports lines, held bytes, dropped lines and withheld lines, and the export
+carries the same figures.
+
+`--console-demo` on the release build:
+
+    console: caps 600 line(s), 1048576 byte(s), 4096 character(s) per line
+    console: recording false
+    console: 10000 line(s) while off: kept 0, 0 byte(s) held, 10000 withheld
+    console: 10000 line(s) while on: kept 600, 28200 byte(s) held, 9400 dropped
+    console: one 100000-character line: kept 4103 character(s) with the cut marker
+    console: a secret line is stored as "token= [redacted]"
+    console: after closing: kept 0, 0 byte(s) held, withheld 10000
+
+The console module now owns the Dev window, so turning it off in Modules closes
+and refuses that window, and nothing is recorded while it is off.
+
+Memory, `--memory-demo`, release, 1280x700, fresh state:
+
+    before (69b75e5): cold 97.3 MiB, multitasking 111.6 MiB, idle 114.6 MiB, after 10 cycles 115.2 MiB
+    after:            cold 96.7 MiB, multitasking 111.5 MiB, idle 114.9 MiB, after 10 cycles 115.5 MiB
+
+Idle is 114.9 MiB against the 384 MiB target and the tree is 115.5 MiB against
+the 1 GB ceiling. The difference is inside the run to run noise of the
+allocator. What changed is that a closed console adds nothing to the process, no
+matter how many actions run.
+
+Tests: two new `devconsole` unit tests cover the refused write and the release
+on close, and the per-line cut with the byte cap; four existing tests now turn
+recording on first, which is the real contract. Seven new interaction assertions
+cover the closed console, a withheld line, recording on the first open, a kept
+action, the release on close, the pin and the module gate. The suite is 548
+tests across 21 binaries, 0 failed; 340 assertions, 0 failed.
+
+Limits: the console is a memory log, not a file; nothing is written to disk, so
+a crash keeps no history. The pin keeps at most the same 600 lines and 1 MiB.
+Lines are counted as withheld while recording is off, so the counters grow
+without limit as numbers, not as memory. The panel shows the log for the frame
+after the window opens, because the switch is set at the end of the frame.

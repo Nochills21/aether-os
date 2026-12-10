@@ -451,6 +451,54 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn console(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("console"));
+    h.settle(2);
+    // With the window closed, a logged action is refused at the door.
+    c.truth("the console does not record while it is closed", !h.core.console.capturing(), "recording was on");
+    let _ = h.core.run_action("notify", vec![("title".into(), "Hidden".into())]);
+    h.settle(1);
+    c.truth(
+        "a line for a closed console is withheld",
+        h.core.console.lines().is_empty() && h.core.console.withheld() > 0,
+        format!("{} line(s), {} withheld", h.core.console.lines().len(), h.core.console.withheld()),
+    );
+
+    // Open it: recording starts and a real action is kept.
+    h.core.handle(Cmd::Open(WindowId::Dev));
+    h.settle(2);
+    c.truth("opening the console turns recording on", h.core.console.capturing(), "recording stayed off");
+    let _ = h.core.run_action("notify", vec![("title".into(), "Seen".into())]);
+    h.settle(1);
+    c.truth("an action is kept while the console is open", !h.core.console.lines().is_empty(), "no line was kept");
+
+    // Close it: lines and bytes are released.
+    h.core.handle(Cmd::Close(WindowId::Dev));
+    h.settle(2);
+    c.truth(
+        "closing the console releases its lines and bytes",
+        !h.core.console.capturing() && h.core.console.lines().is_empty() && h.core.console.bytes() == 0,
+        format!("{} line(s), {} byte(s)", h.core.console.lines().len(), h.core.console.bytes()),
+    );
+
+    // A pin keeps it recording with the window closed.
+    h.core.console_pin = true;
+    h.settle(2);
+    c.truth("a pinned console records with the window closed", h.core.console.capturing(), "the pin did not take");
+    h.core.console_pin = false;
+    h.settle(1);
+
+    // With the module off, the window does not open.
+    h.core.modules.disable("tool.developer-console").ok();
+    h.core.handle(Cmd::Open(WindowId::Dev));
+    h.settle(2);
+    c.truth(
+        "the module gate keeps the console closed",
+        !h.core.windows.iter().any(|window| window.id == WindowId::Dev && window.open) && !h.core.console.capturing(),
+        "the window opened",
+    );
+}
+
 fn extensions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("extensions"));
     h.settle(2);
@@ -1560,6 +1608,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         modules(args, theme, &mut c);
         sdk(args, theme, &mut c);
         extensions(args, theme, &mut c);
+        console(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

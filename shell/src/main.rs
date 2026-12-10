@@ -111,6 +111,8 @@ pub struct Args {
     pub memory_demo: bool,
     /// Demo and QA mode: show that extensions are read only when asked.
     pub extensions_demo: bool,
+    /// Demo and QA mode: show what the developer console keeps.
+    pub console_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -296,6 +298,7 @@ impl Default for Args {
             update_demo: false,
             memory_demo: false,
             extensions_demo: false,
+            console_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -431,6 +434,7 @@ fn parse_args() -> Result<Args, String> {
             "--update-demo" => args.update_demo = true,
             "--memory-demo" => args.memory_demo = true,
             "--extensions-demo" => args.extensions_demo = true,
+            "--console-demo" => args.console_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -659,6 +663,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if summary.failed > 0 {
             return Err(format!("interaction tests failed: {} of {}", summary.failed, summary.passed + summary.failed).into());
         }
+        return Ok(());
+    }
+
+    if args.console_demo {
+        devconsole::demo()?;
         return Ok(());
     }
 

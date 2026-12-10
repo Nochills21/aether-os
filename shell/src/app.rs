@@ -457,6 +457,8 @@ pub struct ShellCore {
     /// The accessibility tree of the last frame.
     pub a11y_tree: crate::a11y_tree::Tree,
     pub modules: crate::modules::Manager,
+    /// Keep the developer log while its window is closed.
+    pub console_pin: bool,
     /// `--memory-demo`: read this process and its children at each phase.
     pub memory_demo: bool,
     pub memory_step: usize,
@@ -640,6 +642,7 @@ impl ShellCore {
             display_demo_step: 0,
             a11y_tree: crate::a11y_tree::Tree::new(),
             modules: crate::modules::Manager::new(PathBuf::new()),
+            console_pin: false,
             memory_demo: false,
             memory_step: 0,
             memory_started: Instant::now(),
@@ -4130,6 +4133,11 @@ impl ShellCore {
             let snapshot = self.snapshot();
             self.session.save(snapshot);
         }
+        // The developer console records only while its window is open or a
+        // person pinned it, and only while its module is on. Closed means no
+        // line is formatted, kept or held.
+        let dev_open = self.windows.iter().any(|window| window.id == WindowId::Dev && window.open);
+        self.console.set_capture(self.modules.is_on("tool.developer-console") && (self.console_pin || dev_open));
         // The accessibility tree is rebuilt from the frame that was just drawn,
         // so it always describes the surfaces and controls that are on screen.
         self.a11y_tree.refresh(self.a11y_nodes(ctx.screen_rect()));

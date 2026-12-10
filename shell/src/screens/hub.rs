@@ -1413,6 +1413,23 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 note = "The SDK module is off. Turn it on in Modules to write the docs.".into();
             }
             cy += 32.0;
+            // The developer log records only while its window is open, or while
+            // a person pins it. A closed console holds nothing.
+            let pin = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(190.0, 26.0));
+            if u.button(pin, "dev-pin", if core.console_pin { "Recording while closed" } else { "Keep console recording" }, core.console_pin, ext_on) {
+                core.console_pin = !core.console_pin;
+                changed = true;
+            }
+            u.faint(
+                Pos2::new(area.left() + 200.0, cy + 7.0),
+                &format!(
+                    "{} · {} byte(s) held · recording {}",
+                    core.console.status(),
+                    core.console.bytes(),
+                    if core.console.capturing() { "on" } else { "off" }
+                ),
+            );
+            cy += 32.0;
             // A remote repository is trusted only through a verified signature
             // over the exact index, then a digest check on each package.
             u.text(Pos2::new(area.left(), cy), "Repository", u.ty.body, true);

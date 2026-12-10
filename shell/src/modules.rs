@@ -455,10 +455,10 @@ const OPTIONAL: &[Module] = &[
         core: false,
         needs: &[],
         permissions: &[],
-        window: None,
+        window: Some("dev"),
         data: "logs",
         about: "Log lines, the action list, the event bus and diagnostics.",
-        profile: "Keeps a bounded log. No scan.",
+        profile: "Records only while its window is open or you pin it. Closed, it keeps nothing.",
     },
     Module {
         id: "tool.intel",

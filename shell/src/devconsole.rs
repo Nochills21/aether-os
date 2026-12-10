@@ -41,6 +41,13 @@ impl LogLine {
     }
 }
 
+/// The most lines the console keeps.
+pub const MAX_LINES: usize = 600;
+/// The most characters a single line keeps; the rest is cut with a marker.
+pub const MAX_LINE: usize = 4096;
+/// The most bytes the whole log keeps.
+pub const MAX_BYTES: usize = 1024 * 1024;
+
 #[derive(Clone, Debug)]
 pub struct Console {
     lines: VecDeque<LogLine>,
@@ -49,6 +56,13 @@ pub struct Console {
     pub target: String,
     pub notice: Option<String>,
     dropped: u64,
+    /// True while the console is open or pinned. Off means every line is
+    /// dropped at the door, so a closed console holds nothing.
+    capturing: bool,
+    /// Lines that were refused because recording was off.
+    withheld: u64,
+    /// Bytes held by the messages that are kept.
+    bytes: usize,
 }
 
 impl Default for Console {
@@ -59,13 +73,64 @@ impl Default for Console {
 
 impl Console {
     pub fn new() -> Self {
-        Self { lines: VecDeque::new(), query: String::new(), level: None, target: String::new(), notice: None, dropped: 0 }
+        Self {
+            lines: VecDeque::new(),
+            query: String::new(),
+            level: None,
+            target: String::new(),
+            notice: None,
+            dropped: 0,
+            capturing: false,
+            withheld: 0,
+            bytes: 0,
+        }
+    }
+
+    /// Turn recording on or off. Off returns the held memory to the system:
+    /// the log is cleared, so a closed console keeps no line and no string.
+    pub fn set_capture(&mut self, on: bool) {
+        if on == self.capturing {
+            return;
+        }
+        self.capturing = on;
+        if !on {
+            self.lines.clear();
+            self.bytes = 0;
+            self.dropped = 0;
+        }
+    }
+
+    pub fn capturing(&self) -> bool {
+        self.capturing
+    }
+
+    /// Lines refused because recording was off.
+    pub fn withheld(&self) -> u64 {
+        self.withheld
+    }
+
+    /// Bytes held by the kept messages.
+    pub fn bytes(&self) -> usize {
+        self.bytes
     }
 
     pub fn log(&mut self, level: Level, target: &str, message: &str) {
-        self.lines.push_front(LogLine { at_ms: now_ms(), level, target: target.into(), message: redact(message) });
-        while self.lines.len() > 600 {
-            self.lines.pop_back();
+        // With recording off, nothing is formatted, redacted or kept.
+        if !self.capturing {
+            self.withheld += 1;
+            return;
+        }
+        let mut text = redact(message);
+        if text.chars().count() > MAX_LINE {
+            text = text.chars().take(MAX_LINE).collect::<String>() + "… [cut]";
+        }
+        let size = text.len() + target.len();
+        self.bytes += size;
+        self.lines.push_front(LogLine { at_ms: now_ms(), level, target: target.into(), message: text });
+        while self.lines.len() > MAX_LINES || (self.bytes > MAX_BYTES && self.lines.len() > 1) {
+            if let Some(old) = self.lines.pop_back() {
+                self.bytes = self.bytes.saturating_sub(old.message.len() + old.target.len());
+            }
             self.dropped += 1;
         }
     }
@@ -93,6 +158,7 @@ impl Console {
     pub fn clear(&mut self) -> usize {
         let count = self.lines.len();
         self.lines.clear();
+        self.bytes = 0;
         count
     }
 
@@ -150,7 +216,17 @@ impl Console {
             ("Listeners".into(), format!("{}", intel.bus.subscriptions().len())),
             ("Action calls".into(), format!("{}", intel.calls())),
             ("Last error".into(), intel.last_error().unwrap_or("none").to_string()),
-            ("Log".into(), format!("{} lines, {} dropped", self.lines.len(), self.dropped)),
+            (
+                "Log".into(),
+                format!(
+                    "{} lines, {} kept bytes, {} dropped, {} withheld (recording {})",
+                    self.lines.len(),
+                    self.bytes,
+                    self.dropped,
+                    self.withheld,
+                    if self.capturing { "on" } else { "off" }
+                ),
+            ),
             ("Platform".into(), std::env::consts::OS.to_string()),
         ]
     }
@@ -213,10 +289,92 @@ fn clock(ms: u64) -> String {
     format!("{:02}:{:02}:{:02}", seconds / 3600, (seconds / 60) % 60, seconds % 60)
 }
 
+/// `--console-demo`: log while recording is off, on and off again, and print
+/// what the console really keeps.
+pub fn demo() -> Result<(), String> {
+    let mut console = Console::new();
+    println!("console: caps {} line(s), {} byte(s), {} character(s) per line", MAX_LINES, MAX_BYTES, MAX_LINE);
+    println!("console: recording {}", console.capturing());
+    for index in 0..10_000 {
+        console.info("shell", &format!("action {index} ran while the console was closed"));
+    }
+    println!(
+        "console: 10000 line(s) while off: kept {}, {} byte(s) held, {} withheld",
+        console.lines().len(),
+        console.bytes(),
+        console.withheld()
+    );
+    console.set_capture(true);
+    for index in 0..10_000 {
+        console.info("shell", &format!("action {index} ran while the console was open"));
+    }
+    println!(
+        "console: 10000 line(s) while on: kept {}, {} byte(s) held, {} dropped",
+        console.lines().len(),
+        console.bytes(),
+        console.dropped()
+    );
+    console.set_capture(false);
+    console.set_capture(true);
+    let long = "x".repeat(100_000);
+    console.warn("test", &long);
+    let kept = console.lines().front().map(|line| line.message.chars().count()).unwrap_or(0);
+    println!("console: one 100000-character line: kept {kept} character(s) with the cut marker");
+    console.error("terminal", "token=abcd1234 and password=hunter2");
+    let line = console.lines().front().map(|line| line.message.clone()).unwrap_or_default();
+    println!("console: a secret line is stored as {line:?}");
+    if line.contains("abcd1234") || line.contains("hunter2") {
+        return Err("a secret survived the console".into());
+    }
+    console.set_capture(false);
+    println!(
+        "console: after closing: kept {}, {} byte(s) held, withheld {}",
+        console.lines().len(),
+        console.bytes(),
+        console.withheld()
+    );
+    if console.lines().len() != 0 || console.bytes() != 0 {
+        return Err("the closed console still holds lines".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::intel::ActionSpec;
+
+    #[test]
+    fn recording_off_keeps_nothing_and_off_again_releases_it() {
+        let mut console = Console::new();
+        assert!(!console.capturing());
+        for _ in 0..100 {
+            console.info("shell", "hidden");
+        }
+        assert_eq!(console.lines().len(), 0);
+        assert_eq!(console.bytes(), 0);
+        assert_eq!(console.withheld(), 100);
+        console.set_capture(true);
+        console.info("shell", "shown");
+        assert_eq!(console.lines().len(), 1);
+        assert!(console.bytes() > 0);
+        console.set_capture(false);
+        assert_eq!(console.lines().len(), 0, "a closed console keeps no line");
+        assert_eq!(console.bytes(), 0, "a closed console keeps no byte");
+    }
+
+    #[test]
+    fn a_long_line_is_cut_and_the_log_stays_under_its_byte_cap() {
+        let mut console = Console::new();
+        console.set_capture(true);
+        console.warn("test", &"y".repeat(MAX_LINE * 4));
+        assert!(console.lines().front().unwrap().message.chars().count() <= MAX_LINE + 8);
+        for _ in 0..2_000 {
+            console.info("test", &"z".repeat(MAX_LINE));
+        }
+        assert!(console.lines().len() <= MAX_LINES);
+        assert!(console.bytes() <= MAX_BYTES, "{} bytes are held", console.bytes());
+    }
 
     #[test]
     fn secrets_never_survive_redaction() {
@@ -232,6 +390,7 @@ mod tests {
     #[test]
     fn logs_filter_by_level_target_and_text() {
         let mut console = Console::new();
+        console.set_capture(true);
         console.info("shell", "opened files");
         console.warn("network", "link is slow");
         console.error("terminal", "command failed");
@@ -251,6 +410,7 @@ mod tests {
     #[test]
     fn the_log_is_bounded_and_reports_drops() {
         let mut console = Console::new();
+        console.set_capture(true);
         for index in 0..650 {
             console.info("test", &format!("line {index}"));
         }
@@ -264,6 +424,7 @@ mod tests {
         let mut intel = Intel::new();
         intel.register(ActionSpec::new("app.open", "Open", "apps")).unwrap();
         let mut console = Console::new();
+        console.set_capture(true);
         console.info("shell", "password=secret123");
         let report = console.export(&intel);
         assert!(report.contains("app.open"));
@@ -275,6 +436,7 @@ mod tests {
     #[test]
     fn messages_are_redacted_on_the_way_in() {
         let mut console = Console::new();
+        console.set_capture(true);
         console.error("terminal", "token=abcd1234");
         assert!(!console.lines()[0].message.contains("abcd1234"));
         assert!(console.status().contains("1 error"));
