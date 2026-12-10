@@ -101,6 +101,8 @@ pub struct Args {
     pub display_demo: bool,
     /// Demo and QA mode: print the accessibility tree before and after an app opens.
     pub a11y_tree: bool,
+    /// Demo and QA mode: run the update channel against fixture packages.
+    pub update_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -282,6 +284,7 @@ impl Default for Args {
             dock_demo: None,
             display_demo: false,
             a11y_tree: false,
+            update_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -414,6 +417,7 @@ fn parse_args() -> Result<Args, String> {
             "--test-builder" => args.test_builder = true,
             "--display-demo" => args.display_demo = true,
             "--a11y-tree" => args.a11y_tree = true,
+            "--update-demo" => args.update_demo = true,
             "--dock-demo" => {
                 args.dock_demo = Some(it.next().ok_or("--dock-demo needs an app key")?.to_string());
             }
@@ -630,6 +634,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if summary.failed > 0 {
             return Err(format!("interaction tests failed: {} of {}", summary.failed, summary.passed + summary.failed).into());
         }
+        return Ok(());
+    }
+
+    if args.update_demo {
+        let root = std::env::temp_dir().join(format!("aether-update-demo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        let result = updates::demo(&root);
+        let _ = std::fs::remove_dir_all(&root);
+        result?;
         return Ok(());
     }
 

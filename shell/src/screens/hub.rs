@@ -1287,6 +1287,35 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             }
             cy += 32.0;
             u.faint(Pos2::new(area.left(), cy), &core.updates.status());
+            cy += 22.0;
+            // The signed channel: trust the key once, then fetch, stage, apply.
+            let trust = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(140.0, 26.0));
+            if u.button(trust, "upd-trust", "Trust channel key", false, core.updates.source.exists()) {
+                cmds.push(Cmd::UpdatesTrust);
+            }
+            let fetch = Rect::from_min_size(Pos2::new(trust.right() + 8.0, cy), Vec2::new(88.0, 26.0));
+            if u.button(fetch, "upd-fetch", "Fetch", false, core.updates.trusted.is_some()) {
+                cmds.push(Cmd::UpdatesFetch);
+            }
+            cy += 32.0;
+            let install = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));
+            if u.button(install, "upd-install", "Install", false, core.updates.trusted.is_some()) {
+                cmds.push(Cmd::UpdatesInstall);
+            }
+            let apply = Rect::from_min_size(Pos2::new(install.right() + 8.0, cy), Vec2::new(88.0, 26.0));
+            if u.button(apply, "upd-apply", "Apply", false, core.updates.pending().is_some()) {
+                cmds.push(Cmd::UpdatesApply(None));
+            }
+            cy += 30.0;
+            if let Some(pending) = core.updates.pending() {
+                u.faint(Pos2::new(area.left(), cy), &format!("{} is ready to install.", pending.version));
+                cy += 18.0;
+            }
+            if let Some(version) = core.updates.applied.clone() {
+                u.faint(Pos2::new(area.left(), cy), &format!("{version} was put in place. The old file is kept as .old."));
+                cy += 18.0;
+            }
+            u.faint(Pos2::new(area.left(), cy), "Verify and stage first; Apply replaces the file and keeps the old one.");
         }
         Section::Developer => {
             let discover = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));

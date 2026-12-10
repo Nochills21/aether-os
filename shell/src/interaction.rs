@@ -451,6 +451,115 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn updates(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("updates"));
+    h.settle(2);
+    let toast = |h: &Harness| format!("{:?}", h.core.toast.as_ref().map(|(text, _)| text.clone()));
+    let dir = std::env::temp_dir().join(format!("aether-interaction-updates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let channel = dir.join("channel");
+    let install = dir.join("install");
+    let publish = |where_: &std::path::Path| {
+        crate::updates::fixture::publish(where_, &[("Aether shell", "99.0.0", "A newer build", "aether-shell.exe", b"new build")])
+    };
+    c.truth("a channel is published for the test", publish(&channel).is_ok(), "publish failed");
+    c.truth("an install folder exists", std::fs::create_dir_all(&install).is_ok(), "mkdir failed");
+    let _ = std::fs::write(install.join("aether-shell.exe"), b"old build");
+    h.core.updates = crate::updates::Updates::with_store(channel.clone(), dir.join("store"));
+
+    // A channel whose key was never accepted does not reach the disk.
+    h.core.handle(Cmd::UpdatesFetch);
+    c.truth("an untrusted channel is not fetched", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("not trusted")), toast(&h));
+    c.truth(
+        "a refused fetch stages nothing",
+        !dir.join("store").join("staging").join("99.0.0").exists(),
+        "a staging folder stayed",
+    );
+
+    // Trusting the key is one press.
+    h.core.handle(Cmd::UpdatesTrust);
+    c.eq("the channel key is trusted", h.core.updates.trusted.clone(), Some(crate::updates::fixture::key_hex()));
+    c.truth("the trusted key is stated", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("trusted")), toast(&h));
+
+    // Fetch verifies the signature and the hash, and copies the package.
+    h.core.handle(Cmd::UpdatesFetch);
+    c.truth("a trusted channel is fetched", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("staged")), toast(&h));
+    c.truth(
+        "the staged file holds the package bytes",
+        std::fs::read_to_string(dir.join("store").join("staging").join("99.0.0").join("aether-shell.exe")).is_ok_and(|text| text == "new build"),
+        "the staged file is missing or wrong",
+    );
+
+    // Install moves it to ready and records the pending version.
+    h.core.handle(Cmd::UpdatesInstall);
+    c.eq("the update is ready to install", h.core.updates.pending().map(|pending| pending.version), Some("99.0.0".to_string()));
+    c.truth("the ready state is stated", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("ready to install")), toast(&h));
+
+    // Apply puts the file in place and keeps the old one.
+    h.core.handle(Cmd::UpdatesApply(Some(install.clone())));
+    c.truth(
+        "applying replaces the file",
+        std::fs::read_to_string(install.join("aether-shell.exe")).is_ok_and(|text| text == "new build"),
+        "the file was not replaced",
+    );
+    c.truth(
+        "the previous file is kept",
+        std::fs::read_to_string(install.join("aether-shell.exe.old")).is_ok_and(|text| text == "old build"),
+        "no .old file was kept",
+    );
+    c.eq("the applied version is recorded", h.core.updates.applied.clone(), Some("99.0.0".to_string()));
+    c.truth("the applied update is stated", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("in place")), toast(&h));
+    let state = h.core.updates.render();
+    c.truth("the trusted key and the applied version are saved", state.contains("K|") && state.contains("A|99.0.0"), state.clone());
+
+    // A second apply has nothing to do and changes nothing.
+    h.core.handle(Cmd::UpdatesApply(Some(install.clone())));
+    c.truth("a second apply is refused", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("No update")), toast(&h));
+    c.truth(
+        "a refused apply keeps the file",
+        std::fs::read_to_string(install.join("aether-shell.exe")).is_ok_and(|text| text == "new build"),
+        "the file changed",
+    );
+
+    // A package changed after signing is refused, and the install stays as it was.
+    let bad = dir.join("bad");
+    let _ = publish(&bad);
+    let _ = std::fs::write(bad.join("aether-shell.exe"), b"tampered");
+    h.core.updates = crate::updates::Updates::with_store(bad, dir.join("store-bad"));
+    h.core.handle(Cmd::UpdatesTrust);
+    h.core.handle(Cmd::UpdatesFetch);
+    c.truth("a tampered package is refused", h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("SHA-256")), toast(&h));
+    c.truth("a refused package is not ready", h.core.updates.pending().is_none(), "a pending update stayed");
+    c.truth(
+        "the install is unchanged after a refused package",
+        std::fs::read_to_string(install.join("aether-shell.exe")).is_ok_and(|text| text == "new build"),
+        "the installed file changed",
+    );
+
+    // The Hub draws the four steps and its Install press runs the same code.
+    h.core.updates = crate::updates::Updates::with_store(channel, dir.join("store"));
+    h.core.updates.trust_channel().ok();
+    h.core.hub.section = crate::screens::hub::Section::Studio;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    let probe: Vec<String> = ["upd-check", "upd-trust", "upd-fetch", "upd-install", "upd-apply"]
+        .iter()
+        .map(|id| format!("{id}={}", h.rect_of(egui::Id::new(("hub", *id))).is_some()))
+        .collect();
+    let drawn = ["upd-trust", "upd-fetch", "upd-install", "upd-apply"]
+        .iter()
+        .all(|id| h.rect_of(egui::Id::new(("hub", *id))).is_some());
+    c.truth("the Hub draws the update steps", drawn, probe.join(" "));
+    if let Some(row) = h.rect_of(egui::Id::new(("hub", "upd-install"))) {
+        h.click(row.center());
+        h.settle(1);
+        c.eq("the Hub install press readies the update", h.core.updates.pending().map(|pending| pending.version), Some("99.0.0".to_string()));
+    } else {
+        c.truth("the Hub install press readies the update", false, "the row was not drawn");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn a11y_tree(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("a11y-tree"));
     h.settle(2);
@@ -1273,6 +1382,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         missions(args, theme, &mut c);
         hub(args, theme, &mut c);
         displays(args, theme, &mut c);
+        updates(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

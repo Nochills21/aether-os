@@ -337,6 +337,15 @@ pub enum Cmd {
     DisplaysDetected(Vec<crate::displays::Display>),
     /// Put the shell window on this display.
     DisplaysMoveTo(String),
+    /// Accept the update channel key.
+    UpdatesTrust,
+    /// Verify and stage the update from the channel.
+    UpdatesFetch,
+    /// Move a staged update to ready.
+    UpdatesInstall,
+    /// Put the ready update in the install folder. `None` means the folder the
+    /// program runs from.
+    UpdatesApply(Option<PathBuf>),
     QuitDialog,
     Confirm,
     CancelDialog,
@@ -734,6 +743,8 @@ impl ShellCore {
         core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), core.config_dir.join("trash"));
         core.init_intel();
         core.load_extras();
+        // Staging and the trust record live beside the channel, not in it.
+        core.updates.set_store(core.config_dir.join("updates-store"));
         // One real scan at boot: it names the home display before the first frame.
         core.displays.scan();
         core.display_demo = args.display_demo;
@@ -2339,6 +2350,39 @@ impl ShellCore {
                 }
             }
             Cmd::DisplaysDetected(found) => self.apply_displays(found, false),
+            Cmd::UpdatesTrust => match self.updates.trust_channel() {
+                Ok(key) => {
+                    self.toast = Some((format!("Channel key {} is trusted.", &key[..8]), Instant::now()));
+                    self.save_extras();
+                }
+                Err(why) => self.toast = Some((why, Instant::now())),
+            },
+            Cmd::UpdatesFetch => match self.updates.fetch() {
+                Ok(staged) => self.toast = Some((format!("{} {} verified and staged ({} bytes).", self.updates.source.display(), staged.version, staged.bytes), Instant::now())),
+                Err(why) => self.toast = Some((why, Instant::now())),
+            },
+            Cmd::UpdatesInstall => {
+                let result = self.updates.fetch().and_then(|staged| self.updates.promote(&staged));
+                match result {
+                    Ok(pending) => {
+                        self.toast = Some((format!("{} is ready to install.", pending.version), Instant::now()));
+                        self.save_extras();
+                    }
+                    Err(why) => self.toast = Some((why, Instant::now())),
+                }
+            }
+            Cmd::UpdatesApply(target) => {
+                let dir = target
+                    .or_else(|| std::env::current_exe().ok().and_then(|exe| exe.parent().map(|parent| parent.to_path_buf())))
+                    .unwrap_or_else(|| self.config_dir.clone());
+                match self.updates.apply(&dir) {
+                    Ok(version) => {
+                        self.toast = Some((format!("{version} is in place. Restart when it is convenient."), Instant::now()));
+                        self.save_extras();
+                    }
+                    Err(why) => self.toast = Some((why, Instant::now())),
+                }
+            }
             Cmd::DisplaysMoveTo(id) => {
                 if self.displays.set_home(&id) {
                     let want = self.window_rect.map(|rect| (rect.2, rect.3)).unwrap_or(self.args.size);

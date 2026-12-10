@@ -337,7 +337,7 @@ them through one executor. Workflows react to events through the same bus.
 | 48 Security and privacy | Implemented | `privacy.rs`: permission rows come from the action registry, toggles revoke grants, sensitive actions warn. No score is shown. |
 | 49 App Center | Implemented | Reuses `store.rs` for install and remove with real package commands and progress; compatibility text stays generic. |
 | 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, single-window capture through `PrintWindow` with a real window list, frame series, history, export and delete. Video recording is still refused: this build writes PNG frames, not a video container. |
-| 51 Update center | Implemented | `updates.rs`: real component versions, local manifest check, version compare. Install is refused because there is no signed channel. |
+| 51 Update center | Implemented | `updates.rs`: real component versions, version compare, and a signed local channel (Ed25519 over the exact manifest, SHA-256 per package, key trusted once in `updates.txt`). Check, fetch into staging, stage to ready and apply with a `.old` backup; a bad signature, a wrong hash, a missing file or a file that cannot be replaced is refused and leaves the install usable. `--update-demo` prints both paths. There is no network channel and no OS installer, and the running program cannot replace itself on Windows, so a shell update for the running binary still needs an installer. |
 | 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. |
 | 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. |
@@ -504,8 +504,12 @@ Remaining open Wave 2 rows, with the specific missing piece:
   `--a11y-tree` and published through egui's accesskit bridge. The operating
   system asks for it only while a screen reader is attached, so a live
   screen-reader session is not measured on this host.
-- **51 Update install.** No signed release artifact and no installer exist for
-  this build, so there is nothing to install from a channel.
+- **51 Update install.** Closed in follow-up 9 for the file work: a signed
+  local channel is checked, verified, staged and applied with a `.old` backup,
+  and every refusal leaves the install usable. It still has no network channel
+  and no OS installer, and it cannot replace the running program on Windows, so
+  a new build of the shell itself still reaches the disk through the installer
+  that this project does not have.
 
 ## Wave 2 follow-up 6 — live dock thumbnails
 
@@ -656,3 +660,62 @@ that describe themselves. Lists painted inside an app body (Files rows, the
 Store grid, terminal output) are not described yet, so a screen reader can read
 the window frame for those apps but not their rows. Text inside a window is not
 exposed as a label node.
+
+## Wave 2 follow-up 9 — a signed update channel that keeps the install usable
+
+Mission 51 refused the install because "there is no signed channel". That was
+true. The channel is now a folder: `update-manifest.txt` lists packages as
+`name|version|note|file|sha256`, `channel.sig` is an Ed25519 signature over
+those exact bytes, and `channel.key` names the key. A person trusts that key
+once with the Hub's "Trust channel key"; it is stored as `K|<hex>` in
+`updates.txt`, and a channel that names another key is refused. This is the rule
+the extension repository already uses.
+
+The install has four reported steps. Check reads the manifest and compares
+versions. Fetch verifies the signature against the trusted key, reads every
+package, compares its SHA-256 and copies it into
+`<config>/updates-store/staging/<version>`. Stage moves it to `ready/` and
+writes `pending.txt`. Apply writes `<install>/<file>.new`, moves the current
+file to `.old`, renames the new file into place, drops the pending record and
+writes `applied.txt` with the time, version and file. A failed rename puts the
+old file back, removes the new one and reports the reason, so no half-written
+file is left behind. The Hub Studio section has the four buttons and states the
+ready version and the last applied one.
+
+`--update-demo` builds three channels in a temp folder with the real publisher
+helper and runs the real code against them. Its output on the release build:
+
+    update-demo: channel key 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61
+    update-demo: untrusted check says "1 newer component(s) in the local source."
+    update-demo: untrusted fetch refused: The channel key is not trusted yet.
+    update-demo: altered payload check says "1 newer component(s) in the local source."
+    update-demo: altered payload fetch refused: aether-shell.exe does not match its SHA-256; nothing was staged.
+    update-demo: staging for 99.0.0 after refusal: absent
+    update-demo: install after refusal says "old build"
+    update-demo: altered manifest fetch refused: The channel signature does not match the trusted key; nothing was fetched.
+    update-demo: install after that refusal says "old build"
+    update-demo: check says "1 newer component(s) in the local source." with 1 newer component(s)
+    update-demo: fetch staged 16 byte(s) for 99.0.2 in ...\store\good\staging\99.0.2
+    update-demo: stage made 99.0.2 ready as aether-shell.exe
+    update-demo: apply put 99.0.2 in place
+    update-demo: install now says "new build 99.0.2"
+    update-demo: previous file kept as aether-shell.exe.old: true
+    update-demo: a second apply refused: No update is ready to install.
+    update-demo: install after the second apply says "new build 99.0.2"
+
+The interaction suite drives the same commands through the app's handler: 22
+assertions cover the refusal before the key is trusted, the trust press, the
+staged bytes, the ready state, the replaced file with its `.old` copy, the
+recorded version, the saved `K|` and `A|` lines, a second apply with nothing
+pending, a package altered after signing, the install staying as it was after
+that refusal, the Hub rows and the Hub's Install press.
+
+Limits, stated plainly: the channel is a folder on this disk, not a network
+source, because this build has no TLS client and no published release channel.
+The QA publisher key in `updates::fixture` is a test key, not a vendor signing
+key; a release job would sign with a key that this repository does not hold.
+Windows locks a running program, so `apply` refuses to replace the program that
+is running and says so; a new build of the shell itself still needs the OS
+installer that this project does not have. Apply to any other install folder is
+proven above. `cargo test --tests` runs 516 tests, 0 failed, including five new
+`updates` tests. `--test-interactions` runs 307 assertions, 0 failed.
