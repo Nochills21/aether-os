@@ -451,6 +451,78 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn modules(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("modules"));
+    h.settle(2);
+    let toast = |h: &Harness| format!("{:?}", h.core.toast.as_ref().map(|(text, _)| text.clone()));
+    let open = |h: &Harness, id: WindowId| h.core.windows.iter().any(|window| window.id == id && window.open);
+
+    // An app turned off does not open, and the reason is stated.
+    let off = h.core.modules.disable("app.files");
+    c.truth("an optional module can be turned off", off.is_ok(), format!("{off:?}"));
+    h.core.handle(Cmd::Open(WindowId::Files));
+    h.settle(1);
+    c.truth("a module that is off does not open", !open(&h, WindowId::Files), "the window opened");
+    c.truth(
+        "the refusal names the module",
+        h.core.toast.as_ref().is_some_and(|(text, _)| text.contains("Files is off")),
+        toast(&h),
+    );
+
+    // It opens again once it is on.
+    c.truth("a module can be turned on again", h.core.modules.enable("app.files").is_ok(), "enable failed");
+    h.core.handle(Cmd::Open(WindowId::Files));
+    h.settle(1);
+    c.truth("the module opens when it is on", open(&h, WindowId::Files), "the window did not open");
+
+    // The core is protected, and a needed module names who needs it.
+    let core = h.core.modules.disable("core.desktop");
+    c.truth("the core cannot be turned off", core.unwrap_err().contains("part of the core"), "the core was turned off");
+    let needed = h.core.modules.disable("app.connect");
+    c.truth(
+        "a needed module names its dependants",
+        needed.as_ref().is_err_and(|why| why.contains("Network") && why.contains("Organization")),
+        format!("{needed:?}"),
+    );
+    // A module whose dependency is off refuses to come on.
+    h.core.modules.disable("app.builder").ok();
+    h.core.modules.disable("app.organization").ok();
+    h.core.modules.disable("app.network").ok();
+    h.core.modules.disable("app.connect").ok();
+    let blocked = h.core.modules.enable("app.network");
+    c.truth(
+        "a module with an off dependency is refused",
+        blocked.as_ref().is_err_and(|why| why.contains("app.connect")),
+        format!("{blocked:?}"),
+    );
+
+    // The Hub shows the rows and its button turns a module off.
+    let rows = h.core.modules.rows(&h.core.config_dir);
+    c.truth("the module rows carry real sizes and versions", rows.iter().all(|row| !row.version.is_empty()), "a row was empty");
+    c.truth("the summary counts the modules", h.core.modules.summary().contains("modules on"), h.core.modules.summary());
+    h.core.hub.section = crate::screens::hub::Section::Modules;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    if let Some(row) = h.rect_of(egui::Id::new(("hub", "mod-app.files"))) {
+        h.click(row.center());
+        h.settle(1);
+        c.truth("the Hub turns a module off", !h.core.modules.is_on("app.files"), "the module stayed on");
+        c.truth("the off state is saved", h.core.modules.render().contains("off|app.files"), h.core.modules.render());
+        h.click(row.center());
+        h.settle(1);
+        c.truth("the Hub turns it back on", h.core.modules.is_on("app.files"), "the module stayed off");
+    } else {
+        c.truth("the Hub turns a module off", false, "the row was not drawn");
+    }
+    // The saved text comes back.
+    let dir = std::env::temp_dir().join(format!("aether-interaction-modules-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).ok();
+    std::fs::write(dir.join("modules.txt"), "off|app.browser\n").ok();
+    let back = crate::modules::Manager::load(&dir.join("modules.txt"));
+    c.truth("the off list survives a restart", !back.is_on("app.browser") && back.is_on("app.files"), "the state did not come back");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn updates(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("updates"));
     h.settle(2);
@@ -1383,6 +1455,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         hub(args, theme, &mut c);
         displays(args, theme, &mut c);
         updates(args, theme, &mut c);
+        modules(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

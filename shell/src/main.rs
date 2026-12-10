@@ -25,6 +25,8 @@ mod profiles;
 mod sdk;
 mod theme_studio;
 mod updates;
+mod memory;
+mod modules;
 mod widgets_system;
 mod capture;
 mod interaction;
@@ -103,6 +105,8 @@ pub struct Args {
     pub a11y_tree: bool,
     /// Demo and QA mode: run the update channel against fixture packages.
     pub update_demo: bool,
+    /// Demo and QA mode: print the real memory of the process and its children.
+    pub memory_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -285,6 +289,7 @@ impl Default for Args {
             display_demo: false,
             a11y_tree: false,
             update_demo: false,
+            memory_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -418,6 +423,7 @@ fn parse_args() -> Result<Args, String> {
             "--display-demo" => args.display_demo = true,
             "--a11y-tree" => args.a11y_tree = true,
             "--update-demo" => args.update_demo = true,
+            "--memory-demo" => args.memory_demo = true,
             "--dock-demo" => {
                 args.dock_demo = Some(it.next().ok_or("--dock-demo needs an app key")?.to_string());
             }

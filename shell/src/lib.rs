@@ -19,6 +19,8 @@ pub mod capture_studio;
 pub mod clipboard;
 pub mod devconsole;
 pub mod displays;
+pub mod memory;
+pub mod modules;
 pub mod fileops;
 pub mod focus;
 pub mod health;

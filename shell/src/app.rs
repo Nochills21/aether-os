@@ -456,6 +456,15 @@ pub struct ShellCore {
     pub display_demo_step: u8,
     /// The accessibility tree of the last frame.
     pub a11y_tree: crate::a11y_tree::Tree,
+    pub modules: crate::modules::Manager,
+    /// `--memory-demo`: read this process and its children at each phase.
+    pub memory_demo: bool,
+    pub memory_step: usize,
+    pub memory_started: Instant,
+    pub memory_tick: Instant,
+    pub memory_cycles: u32,
+    pub memory_idle: Option<u64>,
+    pub memory_meter: crate::memory::Meter,
     /// Demo and QA mode: print the tree, open an app, print it again.
     pub a11y_demo: bool,
     pub a11y_demo_step: u8,
@@ -630,6 +639,14 @@ impl ShellCore {
             display_demo: false,
             display_demo_step: 0,
             a11y_tree: crate::a11y_tree::Tree::new(),
+            modules: crate::modules::Manager::new(PathBuf::new()),
+            memory_demo: false,
+            memory_step: 0,
+            memory_started: Instant::now(),
+            memory_tick: Instant::now(),
+            memory_cycles: 0,
+            memory_idle: None,
+            memory_meter: crate::memory::Meter::new(),
             a11y_demo: false,
             a11y_demo_step: 0,
             groups_open: false,
@@ -749,6 +766,8 @@ impl ShellCore {
         core.displays.scan();
         core.display_demo = args.display_demo;
         core.a11y_demo = args.a11y_tree;
+        core.memory_demo = args.memory_demo;
+        core.memory_started = Instant::now();
         core.restore_session();
         core.dock_demo = args.dock_demo.as_deref().and_then(WindowId::from_key);
         if let Some(id) = core.dock_demo {
@@ -894,6 +913,13 @@ impl ShellCore {
     }
 
     pub fn open(&mut self, id: WindowId) {
+        // A module that a person turned off does not open.
+        if let Some(module) = crate::modules::Manager::owner(id.key()) {
+            if !self.modules.is_on(module.id) {
+                self.toast = Some((format!("{} is off. Turn it on in the Hub Modules section.", module.name), Instant::now()));
+                return;
+            }
+        }
         let workspace = self.workspace;
         if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
             w.open = true;
@@ -1605,7 +1631,7 @@ impl ShellCore {
 
     fn load_extras(&mut self) {
         let names = [
-            "focus.txt", "automations.txt", "clipboard.txt", "library.txt", "profiles.txt", "a11y.txt", "privacy.txt", "widgets.txt", "themes.txt", "audio.txt", "displays.txt", "updates.txt", "permissions.txt",
+            "focus.txt", "automations.txt", "clipboard.txt", "library.txt", "profiles.txt", "a11y.txt", "privacy.txt", "widgets.txt", "themes.txt", "audio.txt", "displays.txt", "updates.txt", "permissions.txt", "modules.txt",
         ];
         let mut files = std::collections::BTreeMap::new();
         for name in names {
@@ -1627,6 +1653,7 @@ impl ShellCore {
         self.audio = crate::audio_center::AudioCenter::parse(&text("audio.txt"));
         self.displays = crate::displays::Displays::parse(&text("displays.txt"));
         self.updates = crate::updates::Updates::parse(self.updates.source.clone(), &text("updates.txt"));
+        self.modules = crate::modules::Manager::parse(&self.config_dir, &text("modules.txt"));
         self.intel.parse_grants(&text("permissions.txt"));
         let pins = text("dock-pins.txt");
         if !pins.trim().is_empty() {
@@ -1665,6 +1692,7 @@ impl ShellCore {
             ("themes.txt", self.theme_studio.render()),
             ("audio.txt", self.audio.render()),
             ("displays.txt", self.displays.render()),
+            ("modules.txt", self.modules.render()),
             ("updates.txt", self.updates.render()),
             ("permissions.txt", self.intel.render()),
             ("dock-pins.txt", self.dock_pinned.iter().map(|id| id.key()).collect::<Vec<_>>().join("
@@ -4086,6 +4114,97 @@ impl ShellCore {
         if self.a11y_demo {
             self.draw_a11y_demo(ctx);
         }
+        if self.memory_demo {
+            self.draw_memory_demo(ctx);
+        }
+    }
+
+    /// `--memory-demo`: read the real numbers at cold start, while three apps
+    /// and the Hub are open, after closing them, and after ten open/close
+    /// cycles. This process is the whole of Aether unless the terminal runs a
+    /// shell, so the children are counted too.
+    fn draw_memory_demo(&mut self, ctx: &egui::Context) {
+        ctx.request_repaint();
+        self.memory_meter.take();
+        let elapsed = self.memory_started.elapsed().as_secs_f64();
+        match self.memory_step {
+            0 if elapsed > 1.0 => {
+                self.memory_step = 1;
+                println!("memory: metric {}", crate::memory::metric());
+                println!(
+                    "memory: modules: {} · shared binary {} · config {}",
+                    self.modules.summary(),
+                    crate::memory::mib(crate::modules::binary_bytes()),
+                    self.config_dir.display()
+                );
+                self.print_memory("cold start", crate::memory::IDLE_BUDGET);
+                for id in [WindowId::Files, WindowId::Terminal, WindowId::Hub] {
+                    self.open(id);
+                }
+            }
+            1 if elapsed > 4.0 => {
+                self.memory_step = 2;
+                self.print_memory("multitasking: Files, Terminal and Hub open", crate::memory::MULTITASK_BUDGET);
+                for id in [WindowId::Files, WindowId::Terminal, WindowId::Hub] {
+                    self.handle(Cmd::Close(id));
+                }
+            }
+            2 if elapsed > 7.0 => {
+                self.memory_step = 3;
+                self.print_memory("idle after closing them", crate::memory::IDLE_TARGET);
+                self.memory_idle = self.memory_meter.latest().map(|sample| sample.working_set);
+            }
+            3 => {
+                if self.memory_cycles < 10 && self.memory_tick.elapsed().as_millis() > 250 {
+                    self.memory_tick = Instant::now();
+                    self.memory_cycles += 1;
+                    if self.memory_cycles % 2 == 1 {
+                        for id in [WindowId::Files, WindowId::Hub] {
+                            self.open(id);
+                        }
+                    } else {
+                        for id in [WindowId::Files, WindowId::Hub] {
+                            self.handle(Cmd::Close(id));
+                        }
+                    }
+                }
+                if self.memory_cycles >= 10 && elapsed > 10.5 {
+                    self.memory_step = 4;
+                    let now = self.memory_meter.latest().map(|sample| sample.working_set).unwrap_or(0);
+                    let idle = self.memory_idle.unwrap_or(now);
+                    println!(
+                        "memory: after 10 open/close cycles: {} ({} from idle)",
+                        crate::memory::mib(now),
+                        crate::memory::signed(now, idle)
+                    );
+                    self.print_memory("settled after the cycles", crate::memory::IDLE_TARGET);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn print_memory(&self, label: &str, budget: u64) {
+        let Some(sample) = self.memory_meter.latest() else {
+            println!("memory: {label}: the platform refused a reading");
+            return;
+        };
+        let children = crate::memory::children();
+        let child_bytes: u64 = children.iter().map(|child| child.working_set).sum();
+        let total = sample.working_set + child_bytes;
+        let verdict = self.memory_meter.verdict(total, budget);
+        println!(
+            "memory: {label}: {} working set, {} private, peak {}; {} child process(es) {}, total {} (budget {}: {})",
+            crate::memory::mib(sample.working_set),
+            crate::memory::mib(sample.private),
+            crate::memory::mib(sample.peak),
+            children.len(),
+            crate::memory::mib(child_bytes),
+            crate::memory::mib(total),
+            crate::memory::mib(budget),
+            verdict
+        );
     }
 
     /// `--a11y-tree`: print the tree, open an app, print the tree again. The

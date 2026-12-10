@@ -24,11 +24,12 @@ pub enum Section {
     Look,
     Access,
     Studio,
+    Modules,
     Developer,
 }
 
 impl Section {
-    pub const ALL: [Section; 11] = [
+    pub const ALL: [Section; 12] = [
         Section::Home,
         Section::Files,
         Section::Clipboard,
@@ -39,6 +40,7 @@ impl Section {
         Section::Look,
         Section::Access,
         Section::Studio,
+        Section::Modules,
         Section::Developer,
     ];
     pub fn label(self) -> &'static str {
@@ -53,6 +55,7 @@ impl Section {
             Section::Look => "Look",
             Section::Access => "Access",
             Section::Studio => "Studio",
+            Section::Modules => "Modules",
             Section::Developer => "Developer",
         }
     }
@@ -68,6 +71,7 @@ impl Section {
             Section::Look => "Themes, widgets and visual profiles.",
             Section::Access => "Type, contrast, motion and permissions.",
             Section::Studio => "Captures, backups and updates.",
+            Section::Modules => "Turn features on and off. The core stays on.",
             Section::Developer => "Actions, events, extensions and the SDK.",
         }
     }
@@ -1316,6 +1320,62 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 cy += 18.0;
             }
             u.faint(Pos2::new(area.left(), cy), "Verify and stage first; Apply replaces the file and keeps the old one.");
+        }
+        Section::Modules => {
+            let rows = core.modules.rows(&core.config_dir);
+            let binary = crate::health::human_size(crate::modules::binary_bytes());
+            u.faint(
+                Pos2::new(area.left(), cy),
+                &format!("{} · the code is one shared binary of {binary}; optional modules add no separate file in this build.", core.modules.summary()),
+            );
+            let top = cy + 20.0;
+            let per = (rows.len() + 1) / 2;
+            let column = (area.width() - 24.0) / 2.0;
+            for (index, row) in rows.iter().enumerate() {
+                let x = area.left() + (index / per) as f32 * (column + 24.0);
+                let y = top + (index % per) as f32 * 26.0;
+                let name = Rect::from_min_size(Pos2::new(x, y), Vec2::new(column - 62.0, 24.0));
+                let picked = core.modules.selected.as_deref() == Some(row.id.as_str());
+                if u.chip(name, &format!("mod-sel-{}", row.id), &row.name, picked) {
+                    core.modules.selected = Some(row.id.clone());
+                }
+                let toggle = Rect::from_min_size(Pos2::new(x + column - 56.0, y), Vec2::new(52.0, 22.0));
+                let label = if row.core { "Core" } else if row.on { "On" } else { "Off" };
+                if u.button(toggle, &format!("mod-{}", row.id), label, row.on && !row.core, true) {
+                    let result = if row.on { core.modules.disable(&row.id) } else { core.modules.enable(&row.id) };
+                    match result {
+                        Ok(text) => {
+                            note = text;
+                            if row.on {
+                                if let Some(window) = crate::modules::find(&row.id).and_then(|module| module.window).and_then(crate::app::WindowId::from_key) {
+                                    cmds.push(Cmd::Close(window));
+                                }
+                            }
+                        }
+                        Err(why) => note = why,
+                    }
+                    changed = true;
+                }
+            }
+            let selected = core.modules.selected.clone().and_then(|id| crate::modules::find(&id));
+            let bottom = area.bottom() - 86.0;
+            if let Some(module) = selected {
+                u.text(Pos2::new(area.left(), bottom), &format!("{} {}", module.name, module.version), u.ty.body, true);
+                u.faint(Pos2::new(area.left(), bottom + 18.0), module.about);
+                u.faint(
+                    Pos2::new(area.left(), bottom + 34.0),
+                    &format!(
+                        "{} · needs {} · permissions {} · data {}",
+                        if core.modules.is_on(module.id) { "on" } else { "off" },
+                        if module.needs.is_empty() { "nothing".to_string() } else { module.needs.join(", ") },
+                        if module.permissions.is_empty() { "none".to_string() } else { module.permissions.join(", ") },
+                        crate::health::human_size(crate::modules::dir_bytes(&core.config_dir.join(module.data)))
+                    ),
+                );
+                u.faint(Pos2::new(area.left(), bottom + 50.0), module.profile);
+            } else {
+                u.faint(Pos2::new(area.left(), bottom), "Pick a module to see its size, needs and permissions.");
+            }
         }
         Section::Developer => {
             let discover = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));

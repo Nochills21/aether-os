@@ -719,3 +719,74 @@ is running and says so; a new build of the shell itself still needs the OS
 installer that this project does not have. Apply to any other install folder is
 proven above. `cargo test --tests` runs 516 tests, 0 failed, including five new
 `updates` tests. `--test-interactions` runs 307 assertions, 0 failed.
+
+## Lightweight directive — measured memory and the module manager
+
+The directive sets a 384 MiB idle target, a 512 MiB idle budget, a 768 MiB
+multitasking budget and a 1 GB ceiling for all Aether-owned processes. The rule
+that comes before any number is: measure first, name the metric, and report what
+is found.
+
+What this build is: one Rust program with the egui paint loop on glow. There is
+no daemon, no service, no helper process of its own and no runtime framework.
+The release binary is 15.8 MiB, stripped, with thin LTO. A terminal starts one
+child shell only while a command runs; nothing else spawns a process.
+
+`memory.rs` reads this process and its children from the operating system, and
+`--memory-demo` prints four phases. The metric is named on the first line:
+`GetProcessMemoryInfo WorkingSetSize` (resident) and `PagefileUsage` (private
+bytes). On this host (Windows, release build, 1280x700 window, fresh state):
+
+    memory: metric GetProcessMemoryInfo WorkingSetSize (resident) and PrivateUsage (private bytes)
+    memory: modules: 36 of 36 modules on, 0 turned off · shared binary 15.8 MiB · config ...\mem52
+    memory: cold start: 96.4 MiB working set, 176.3 MiB private, peak 159.5 MiB; 1 child process(es) 6.1 MiB, total 102.5 MiB (budget 512.0 MiB: within budget)
+    memory: multitasking: Files, Terminal and Hub open: 111.5 MiB working set, 170.2 MiB private, peak 159.5 MiB; 0 child process(es) 0.0 MiB, total 111.5 MiB (budget 768.0 MiB: within budget)
+    memory: idle after closing them: 114.5 MiB working set, 170.2 MiB private, peak 159.5 MiB; 0 child process(es) 0.0 MiB, total 114.5 MiB (budget 384.0 MiB: within budget)
+    memory: after 10 open/close cycles: 115.0 MiB (+0.5 MiB from idle)
+    memory: settled after the cycles: 115.0 MiB working set, 170.2 MiB private, peak 159.5 MiB; 0 child process(es) 0.0 MiB, total 115.0 MiB (budget 384.0 MiB: within budget)
+
+So idle is 114.5 MiB against a 384 MiB target, and the whole process tree is
+115.0 MiB against a 1 GB ceiling. Ten open/close cycles add 0.5 MiB and then
+settle, which is the allocator keeping a small block, not a per-open leak. The
+one or two child processes in the cold-start line are the console helpers that
+started the probe; they exit and are counted, not hidden.
+
+The Module Manager is `modules.rs`, with rows in a new Hub Modules section.
+36 modules: 6 in the core (desktop, window manager, input, rendering, Hub and
+settings) and 30 optional (Files, Terminal, Timeline, Monitor, Store, Browser,
+Connect, Network, Display, Gaming, Hardware, Power, Recovery, Spaces, Assistant,
+Skills, Organization, Builder, Theme Studio, Widgets, Automations, Capture,
+Extensions, Updates, Accessibility, Profiles, Focus, SDK, Developer console,
+Intelligence). Each row has an identifier, a version, the modules it needs, the
+permissions it uses, the folder that holds its data, a sentence about when it
+does work, an on/off state, the real size of its data folder and the file that
+holds its saved state.
+
+The core cannot be turned off: a press says it is part of the core and the
+desktop needs it to start. A module that another enabled module needs is refused
+with the dependants named ("Connect is needed by Network, Organization"), and a
+module whose dependency is off refuses to come on and names the dependency. An
+app that is off does not open: the window press says so. The off list is saved
+in `modules.txt` and comes back after a restart.
+
+Measured effect of turning 28 optional modules off (same probe, same host, only
+the saved list differs):
+
+    memory: modules: 8 of 36 modules on, 28 turned off · shared binary 15.8 MiB
+    memory: idle after closing them: 114.8 MiB working set ... total 114.8 MiB
+
+That is no change, and the reason is the design: a feature already does nothing
+until it is used, so switching it off stops its work (its window cannot open,
+its section is not drawn) but cannot free code that is linked into the one
+binary. This build therefore has no per-module uninstall: the installed size of
+a module is the shared binary, and a real uninstall needs separate module
+artifacts that this build does not produce. That is the honest limit, not a
+claim of savings.
+
+Limits for the directive: the numbers above are one host, a warm file cache and
+a fresh state folder; cold-start wall time is not measured here, only memory.
+There is no memory-pressure handler that clears caches on demand. Modules ship
+inside one binary, so "installed size" and "uninstall" work at the level of
+state and work, not of separate files. `cargo test --tests` runs 534 tests, 0
+failed, including six new `modules` tests and three new `memory` tests.
+`--test-interactions` runs 321 assertions, 0 failed, 14 of them new.
