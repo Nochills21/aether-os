@@ -1211,6 +1211,30 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 u.faint(Pos2::new(area.left(), cy + 16.0), &note);
             }
             cy += 40.0;
+            // One real window at a time, so the studio never photographs the
+            // whole desktop when a person asked for one app.
+            let find = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(120.0, 26.0));
+            if u.button(find, "cap-windows", "Find windows", false, true) {
+                let count = core.capture.refresh_windows();
+                note = if count == 0 { "No window list is available here.".into() } else { format!("{count} window(s) found.") };
+                changed = true;
+            }
+            cy += 32.0;
+            let windows: Vec<(isize, String)> = core.capture.windows.iter().take(4).map(|window| (window.handle, window.title.clone())).collect();
+            for (handle, title) in windows {
+                let row = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(area.width(), 26.0));
+                u.painter.text(Pos2::new(row.left() + 4.0, row.center().y), Align2::LEFT_CENTER, widgets::ellipsis(&u.painter, &title, u.ty.regular(u.ty.caption), row.width() - 150.0), u.ty.regular(u.ty.caption), theme.colors.text_secondary());
+                let take = Rect::from_center_size(Pos2::new(row.right() - 44.0, row.center().y), Vec2::new(72.0, 22.0));
+                if u.button(take, &format!("cap-win-{handle}"), "Capture", false, true) {
+                    match core.capture.capture_window(handle, &title) {
+                        Ok(shot) => hub.picked_shot = shot.id,
+                        Err(why) => note = why,
+                    }
+                    changed = true;
+                }
+                cy += 26.0;
+            }
+            cy += 8.0;
             u.text(Pos2::new(area.left(), cy), "Captures", u.ty.body, true);
             cy += 22.0;
             let shots: Vec<(u64, String, String)> = core.capture.shots().iter().take(4).map(|shot| (shot.id, shot.kind.label().to_string(), format!("{} · {}×{}", crate::health::human_size(shot.bytes), shot.width, shot.height))).collect();

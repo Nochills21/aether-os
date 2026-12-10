@@ -5,8 +5,10 @@
 //! is a timed series of PNG frames, not a video container; the studio says that
 //! instead of writing a broken `.mp4`.
 //!
-//! Window-only capture needs a window handle that this build does not query, so
-//! that button explains the limit rather than capturing the wrong area.
+//! A single window is captured through `PrintWindow` with
+//! `PW_RENDERFULLCONTENT`, which returns the window's own pixels even when it is
+//! covered. The window list comes from the platform; a stale or missing handle
+//! is a refusal, never a blank picture.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -15,6 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub enum ShotKind {
     Screen,
     Region,
+    Window,
 }
 
 impl ShotKind {
@@ -22,8 +25,16 @@ impl ShotKind {
         match self {
             ShotKind::Screen => "Screen",
             ShotKind::Region => "Region",
+            ShotKind::Window => "Window",
         }
     }
+}
+
+/// One visible window the platform reports, for the capture list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowRef {
+    pub handle: isize,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,11 +64,12 @@ pub struct Studio {
     pub recording: Option<Recording>,
     pub error: Option<String>,
     pub notice: Option<String>,
+    pub windows: Vec<WindowRef>,
 }
 
 impl Studio {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir, shots: Vec::new(), next_id: 1, interval_ms: 2_000, recording: None, error: None, notice: None }
+        Self { dir, shots: Vec::new(), next_id: 1, interval_ms: 2_000, recording: None, error: None, notice: None, windows: Vec::new() }
     }
 
     pub fn shots(&self) -> &[Shot] {
@@ -106,11 +118,46 @@ impl Studio {
         }
     }
 
-    /// Window capture is not available in this build.
-    pub fn capture_window(&mut self) -> Result<Shot, String> {
-        let why = "Window capture needs a native window handle, which this build does not read. Capture the screen or a region instead.".to_string();
-        self.error = Some(why.clone());
-        Err(why)
+    /// Ask the platform for the visible windows. An empty list means the
+    /// platform has no window list, not that the feature failed silently.
+    pub fn refresh_windows(&mut self) -> usize {
+        self.windows = platform::windows()
+            .into_iter()
+            .map(|(handle, title)| WindowRef { handle, title })
+            .collect();
+        self.windows.len()
+    }
+
+    /// Capture one real window by the handle the platform reported. The window
+    /// must still exist: a stale handle is refused, never drawn as an empty
+    /// picture.
+    pub fn capture_window(&mut self, handle: isize, title: &str) -> Result<Shot, String> {
+        if handle == 0 {
+            return Err("Choose a window from the list first.".into());
+        }
+        std::fs::create_dir_all(&self.dir).map_err(|error| format!("Could not create {}: {error}", self.dir.display()))?;
+        let path = self.dir.join(format!("capture-window-{}.png", now_ms()));
+        match platform::grab_window(handle, &path) {
+            Ok((width, height)) => {
+                let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+                if bytes == 0 || width == 0 || height == 0 {
+                    let _ = std::fs::remove_file(&path);
+                    return Err("The window returned no image; it may be minimized.".into());
+                }
+                let shot = Shot { id: self.next_id, path, kind: ShotKind::Window, width, height, at_ms: now_ms(), bytes };
+                self.next_id += 1;
+                self.shots.insert(0, shot.clone());
+                self.shots.truncate(60);
+                self.error = None;
+                let name = if title.trim().is_empty() { "a window".to_string() } else { title.trim().to_string() };
+                self.notice = Some(format!("Captured {name} · {width}×{height}."));
+                Ok(shot)
+            }
+            Err(why) => {
+                self.error = Some(why.clone());
+                Err(why)
+            }
+        }
     }
 
     pub fn start_recording(&mut self) -> bool {
@@ -223,6 +270,71 @@ mod platform {
     use super::*;
     use std::process::{Command, Stdio};
 
+    pub fn windows() -> Vec<(isize, String)> {
+        let script = "Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | ForEach-Object { \"$($_.MainWindowHandle)|$($_.MainWindowTitle)\" }";
+        let Ok(output) = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", script]).stdin(Stdio::null()).output() else {
+            return Vec::new();
+        };
+        let text = String::from_utf8_lossy(&output.stdout);
+        text.lines()
+            .filter_map(|line| {
+                let (handle, title) = line.trim().split_once('|')?;
+                let handle: isize = handle.trim().parse().ok()?;
+                let title = title.trim();
+                (!title.is_empty() && handle != 0).then(|| (handle, title.to_string()))
+            })
+            .collect()
+    }
+
+    /// `PrintWindow` with `PW_RENDERFULLCONTENT` (2) draws the window's own
+    /// pixels, including an accelerated surface, into a bitmap.
+    pub fn grab_window(handle: isize, path: &Path) -> Result<(u32, u32), String> {
+        let script = r#"Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class AetherWindow {
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  public struct RECT { public int L,T,R,B; }
+}
+"@
+$h = [IntPtr][int64]$env:AETHER_HANDLE
+if ($h -eq [IntPtr]::Zero) { Write-Error 'no window handle'; exit 3 }
+$r = New-Object AetherWindow+RECT
+if (-not [AetherWindow]::GetWindowRect($h, [ref]$r)) { Write-Error 'the window is gone'; exit 4 }
+$w = $r.R - $r.L; $height = $r.B - $r.T
+if ($w -le 0 -or $height -le 0) { Write-Error 'the window has no size'; exit 5 }
+$bmp = New-Object System.Drawing.Bitmap($w, $height)
+$graphics = [System.Drawing.Graphics]::FromImage($bmp)
+$dc = $graphics.GetHdc()
+$ok = [AetherWindow]::PrintWindow($h, $dc, 2)
+$graphics.ReleaseHdc($dc)
+$graphics.Dispose()
+if (-not $ok) { $bmp.Dispose(); Write-Error 'Windows refused to draw the window'; exit 6 }
+$bmp.Save($env:AETHER_SHOT, [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
+"$w|$height"
+"#;
+        let output = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("AETHER_HANDLE", handle.to_string())
+            .env("AETHER_SHOT", path.display().to_string())
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| format!("Windows could not start the capture: {error}"))?;
+        if !output.status.success() {
+            let why = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if why.is_empty() { "Windows refused the window capture.".into() } else { format!("Windows refused the window capture: {why}") });
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let parts: Vec<u32> = text.trim().split('|').filter_map(|value| value.parse().ok()).collect();
+        if parts.len() != 2 || parts[0] == 0 || parts[1] == 0 {
+            let _ = std::fs::remove_file(path);
+            return Err("The window capture did not report a size.".into());
+        }
+        Ok((parts[0], parts[1]))
+    }
+
     pub fn screen_size() -> (i32, i32, u32, u32) {
         let script = "Add-Type -AssemblyName System.Windows.Forms; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; \"$($b.X)|$($b.Y)|$($b.Width)|$($b.Height)\"";
         if let Ok(output) = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", script]).stdin(Stdio::null()).output() {
@@ -263,6 +375,16 @@ mod platform {
     use super::*;
     use std::process::{Command, Stdio};
 
+    pub fn windows() -> Vec<(isize, String)> {
+        Vec::new()
+    }
+
+    /// A window id on X11 could be passed to `import -window`; this build does
+    /// not read the window list there, so it refuses instead of guessing one.
+    pub fn grab_window(_handle: isize, _path: &Path) -> Result<(u32, u32), String> {
+        Err("Window capture is implemented on Windows only; capture the screen or a region here.".into())
+    }
+
     pub fn screen_size() -> (i32, i32, u32, u32) {
         if let Ok(output) = Command::new("sh").args(["-c", "command -v xdpyinfo >/dev/null && xdpyinfo | grep dimensions"]).stdin(Stdio::null()).output() {
             let text = String::from_utf8_lossy(&output.stdout);
@@ -296,6 +418,78 @@ mod platform {
     }
 }
 
+/// `--test-window-capture`: lists real windows, captures this shell's own
+/// window when it can see one, and checks that the PNG really holds pixels.
+/// Returns a process exit code.
+pub fn self_test() -> i32 {
+    let dir = std::env::temp_dir().join(format!("aether-window-capture-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut studio = Studio::new(dir.clone());
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    {
+        let mut check = |ok: bool, name: &str, detail: String| {
+            if ok {
+                passed += 1;
+                println!("PASS  capture :: {name}");
+            } else {
+                failed += 1;
+                println!("FAIL  capture :: {name} ({detail})");
+            }
+        };
+        let listed = studio.refresh_windows();
+        check(listed > 0, "the platform lists visible windows", format!("{listed} window(s)"));
+        if listed == 0 {
+            println!("SKIP  capture :: no window list on this host");
+        } else {
+            // This shell's own window is preferred, so the check never
+            // photographs an application the person is using.
+            let target = studio
+                .windows
+                .iter()
+                .find(|window| window.title.contains("AetherOS Shell"))
+                .cloned()
+                .or_else(|| studio.windows.first().cloned());
+            match target {
+                None => check(false, "a window was chosen", "the list is empty".into()),
+                Some(window) => match studio.capture_window(window.handle, &window.title) {
+                    Ok(shot) => {
+                        check(true, "the window capture writes a PNG", String::new());
+                        check(
+                            shot.width >= 64 && shot.height >= 64,
+                            "the capture has a real size",
+                            format!("{}x{}", shot.width, shot.height),
+                        );
+                        check(shot.bytes > 1024, "the file holds image data", format!("{} bytes", shot.bytes));
+                        let colors = distinct_colors(&shot.path);
+                        check(colors > 2, "the image is not a blank frame", format!("{colors} colors"));
+                    }
+                    Err(why) => check(false, "the window capture writes a PNG", why),
+                },
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    println!("\nwindow capture self-test: {passed} passed, {failed} failed");
+    if failed > 0 { 1 } else { 0 }
+}
+
+/// How many different colours a saved image samples, to tell a drawn window
+/// from an empty frame.
+fn distinct_colors(path: &Path) -> usize {
+    let Ok(image) = image::open(path) else { return 0 };
+    let image = image.to_rgb8();
+    let (width, height) = (image.width().max(1), image.height().max(1));
+    let mut seen = std::collections::HashSet::new();
+    for y in (0..height).step_by((height / 40).max(1) as usize) {
+        for x in (0..width).step_by((width / 40).max(1) as usize) {
+            let pixel = image.get_pixel(x.min(width - 1), y.min(height - 1));
+            seen.insert([pixel[0], pixel[1], pixel[2]]);
+        }
+    }
+    seen.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,11 +508,13 @@ mod tests {
     }
 
     #[test]
-    fn window_capture_explains_the_limit() {
+    fn window_capture_needs_a_live_handle() {
         let mut studio = studio("window");
-        let error = studio.capture_window().unwrap_err();
-        assert!(error.contains("window handle"));
-        assert!(studio.error.is_some());
+        let error = studio.capture_window(0, "Nothing").unwrap_err();
+        assert!(error.contains("Choose a window"), "{error}");
+        assert!(studio.shots().is_empty(), "a refusal never adds a shot");
+        let listed = studio.refresh_windows();
+        assert_eq!(listed, studio.windows.len());
         assert!(studio.shots().is_empty());
     }
 

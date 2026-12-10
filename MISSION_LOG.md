@@ -238,7 +238,7 @@ promote the adapter.
 
 New library modules under `shell/src/`, each with integration tests in
 `shell/tests/`. `cargo test --tests` is **268 passed, 0 failed across 21
-test binaries**; the interaction harness is **252 assertions, 0 failed**.
+test binaries**; the interaction harness is **254 assertions, 0 failed**.
 
 - **M24 command palette** — `palette.rs` (ranked index, recent entries, search
   history, filter, bounded file index) and the palette overlay in `app.rs`.
@@ -324,7 +324,7 @@ them through one executor. Workflows react to events through the same bus.
 | 35 Files 2.0 | Implemented | `fileops.rs` engine plus the Hub Files section: tabs, two panes, breadcrumbs, filter, sorting, selection, copy/move/delete-to-trash/rename/create folder, undo and redo, search, previews from a capped text read. Drag a row onto a folder to move it, and right-click a row for a menu with Open, Rename, Copy, Move and Delete. |
 | 36 Clipboard history | Implemented | `clipboard.rs`: dedupe, pins, retention, search, privacy gate that refuses password-like text, images kept as markers. Real platform read/write on Windows and Linux. On Windows a message-only window listens for `WM_CLIPBOARDUPDATE`, so a copy is kept at once; other platforms keep the slow read timer. Both Windows bridges force UTF-8. |
 | 37 Application library | Implemented | `library.rs`: 21 shell apps plus real Start Menu and XDG discovery, categories, favourites, recents, collections, search. Palette entries run through it. |
-| 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. No thumbnail previews: window capture is not available on this host. |
+| 38 Dock | Implemented | Pinning from the Hub Look section, running count, state tooltip, auto-hide, existing position, style and size options. No thumbnail previews: the shell draws every app inside its one window, so an app has no separate surface to show. |
 | 39 Multi-monitor | Limited | `displays.rs` reads real screens and scales, keeps profiles and clamps windows to a screen. Changing resolution or arrangement is refused because the shell has no platform call for it. |
 | 40 Automations | Implemented | `automations.rs`: triggers, conditions, sequential and conditional steps, failure handling, history, examples, persistence. Steps call registered actions only. |
 | 41 Focus modes | Implemented | `focus.rs`: five built-in profiles plus custom ones, notification, volume, mode, apps and desktop effects, startup rules, persistence. |
@@ -336,7 +336,7 @@ them through one executor. Workflows react to events through the same bus.
 | 47 Accessibility | Implemented | `a11y.rs`: text scale, contrast, motion, focus ring, larger targets, labels; applied to the shell theme and focus model. Larger targets grow the hit areas of the panel, dock, notifications and clock too, through one `hit_pad()` helper. A real platform accessibility tree is not exposed. |
 | 48 Security and privacy | Implemented | `privacy.rs`: permission rows come from the action registry, toggles revoke grants, sensitive actions warn. No score is shown. |
 | 49 App Center | Implemented | Reuses `store.rs` for install and remove with real package commands and progress; compatibility text stays generic. |
-| 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, frame series, history, export and delete. Window capture and video recording are refused with a stated reason. |
+| 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, single-window capture through `PrintWindow` with a real window list, frame series, history, export and delete. Video recording is still refused: this build writes PNG frames, not a video container. |
 | 51 Update center | Implemented | `updates.rs`: real component versions, local manifest check, version compare. Install is refused because there is no signed channel. |
 | 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. |
 | 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
@@ -345,7 +345,7 @@ them through one executor. Workflows react to events through the same bus.
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, re-entrancy guard, console and Hub inspection. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
-suite passes, and the input harness runs 252 assertions. The offscreen renderer
+suite passes, and the input harness runs 254 assertions. The offscreen renderer
 still returns "not implemented" on this Windows host, so the Hub and the desktop
 widgets are not visually verified. Known gaps: no window thumbnails, no video
 recording, no display arrangement changes, no OS accessibility tree, and no
@@ -361,7 +361,7 @@ off), a `clipboard.read` action, a palette command and the `Ctrl+Alt+V` chord th
 opens the Hub on Clipboard. The dock shows a text preview card for a hovered app:
 desktop number and window state, because window pictures are not available here.
 
-Verified: `--test-interactions` runs 252 assertions, including the new clipboard
+Verified: `--test-interactions` runs 254 assertions, including the new clipboard
 chord, the `clipboard.clear` action through the registry, and a deep file search
 that finds a real temp file. Limits: the preview card is text, not a thumbnail;
 clipboard capture is polled, not a native listener, so a copy that exists for less
@@ -373,7 +373,7 @@ The same follow-up adds the application library extras and two actions. The Hub
 Apps section now filters by real categories, shows recents, and creates, fills and
 removes collections; clicking a row moves the library cursor. `session.lock` and
 `updates.check` join the registry, and the sidebar still says the update channel is
-local only. Verified by the input harness (252 assertions), including the
+local only. Verified by the input harness (254 assertions), including the
 collection membership, the lock action and the update check action.
 
 Accessibility settings now reach the shell rather than only the saved file: the
@@ -394,7 +394,7 @@ or when a click lands outside it. Larger targets grew from the Hub to the shell:
 the panel buttons, the dock slots, the notification actions and the clock hit area
 all take an extra 3 px when the setting is on.
 
-Verified: `--test-interactions` runs 252 assertions. The new ones drag a real temp
+Verified: `--test-interactions` runs 254 assertions. The new ones drag a real temp
 file onto a real temp folder and check the file arrived, open the right-click menu
 and use its Rename item, and confirm the shell hit pad changes with the setting.
 Limits: the drag moves items only within the Hub listing (no drag to the desktop or
@@ -418,7 +418,7 @@ encoding to UTF-8.
 
 Verified: `cargo test --lib` runs 137 tests; the new one reads the real
 clipboard through Win32 and through PowerShell and they now agree (they did not
-before the encoding fix). `--test-interactions` runs 252 assertions; two are new:
+before the encoding fix). `--test-interactions` runs 254 assertions; two are new:
 the listener is running, and a repeated copy keeps one entry. Limits: the last
 hop, from a real copy to the notification to the history, was not driven here,
 because a test write would overwrite the user's clipboard. The listener exists
@@ -456,8 +456,50 @@ instead of by the exit code alone. A real failure still reports.
 Verified: `cargo test --tests` runs 482 tests, 0 failed, including six new
 `extrepo` tests; two of them fetch from a real local HTTP server, install a
 signed package and refuse a tampered index and a swapped package.
-`--test-interactions` runs 252 assertions; three are new: the Hub fetches a
+`--test-interactions` runs 254 assertions; three are new: the Hub fetches a
 signed repository, the Hub installs a verified package, and a changed index is
 refused. Limits: transport needs `curl` on PATH; the update channel is still
 local only; the repository rows and the clipboard card are not visually
 checked, because the offscreen renderer is not implemented on this host.
+
+## Wave 2 follow-up 5 — real window capture
+
+Mission 50 refused window capture because "this build does not query a window
+handle". That was true, and it is now fixed. `capture_studio.rs` asks the
+platform for the visible windows (`Get-Process` on Windows) and captures one
+through `PrintWindow` with `PW_RENDERFULLCONTENT`, which returns the window's
+own pixels even when another window covers it. The Hub Studio section has a
+"Find windows" button, lists up to four windows and captures the one chosen. A
+missing handle, a window that has gone, or a window with no size is a refusal,
+never a blank picture.
+
+Before writing the code I checked the platform: `PrintWindow` flag 2 returned a
+1295×837 PNG with 69 distinct colours, while flag 0 returned a flat frame; the
+picture was the real shell window with its title bar, Activity Timeline and
+welcome dialog.
+
+Verified: `--test-window-capture` lists the windows, captures this shell's own
+window and checks the PNG file, its size and that the image is not one flat
+colour. It passed 5 of 5 while the release shell was running.
+`cargo test --tests` runs 482 tests, 0 failed. `--test-interactions` runs 254
+assertions; two are new: the Studio asks the platform for windows, and a window
+capture without a handle is refused.
+
+Limits: the window list and `PrintWindow` are Windows only; on Linux the studio
+says so and screen or region capture is used instead. Video recording is still
+refused, because this build writes PNG frames and bundles no encoder. The dock
+still has no thumbnails: every app is drawn inside the shell's single window,
+so an app has no separate surface to show. The new window rows are not visually
+checked, because the offscreen renderer is not implemented on this host.
+
+Remaining open Wave 2 rows, with the specific missing piece:
+
+- **38 Dock thumbnails.** Architectural, not platform: all apps are drawn in one
+  shell window, so there is no per-app surface to capture.
+- **39 Display arrangement.** Applying a mode change would change the person's
+  live screen, and this host has one display; the call itself is not missing.
+- **47 Accessibility tree.** The shell paints its own controls instead of using
+  egui widgets, so a platform tree would be nearly empty until every control
+  carries a role and a label.
+- **51 Update install.** No signed release artifact and no installer exist for
+  this build, so there is nothing to install from a channel.

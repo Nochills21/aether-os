@@ -878,6 +878,25 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
         }
     }
 
+    // The Studio lists real windows and captures one at a time.
+    h.core.hub.section = crate::screens::hub::Section::Studio;
+    h.settle(1);
+    if let Some(find) = h.rect_of(egui::Id::new(("hub", "cap-windows"))) {
+        h.click(find.center());
+        h.settle(2);
+    }
+    c.truth(
+        "the Studio asks the platform for windows",
+        h.core.capture.windows.iter().all(|window| window.handle != 0 && !window.title.is_empty()),
+        format!("{} window(s)", h.core.capture.windows.len()),
+    );
+    let refused = h.core.capture.capture_window(0, "nothing");
+    c.truth(
+        "a window capture without a handle is refused",
+        refused.is_err() && h.core.capture.shots().is_empty(),
+        format!("{refused:?}"),
+    );
+
     // Deep file search reads the real disk.
     let dir = std::env::temp_dir().join(format!("aether-hub-files-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
