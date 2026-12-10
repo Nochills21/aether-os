@@ -265,6 +265,47 @@ pub fn documentation(intel: &Intel) -> String {
     out
 }
 
+/// The `--sdk` command line. It runs before any window opens and returns at
+/// once. Nothing is kept between calls.
+pub fn run(args: &[String]) -> Result<(), String> {
+    let verb = args.first().map(String::as_str).unwrap_or("");
+    let intel = Intel::new();
+    match verb {
+        "new" => {
+            let dir = args.get(1).ok_or("--sdk new needs a folder.")?;
+            let id = args.get(2).ok_or("--sdk new needs an id, such as example.notes.")?;
+            let name = args.get(3).map(String::as_str).unwrap_or(id);
+            let path = tool::scaffold(Path::new(dir), id, name)?;
+            println!("sdk: new wrote {} and {id}.md", path.display());
+        }
+        "check" => {
+            let path = args.get(1).ok_or("--sdk check needs a manifest file.")?;
+            let report = tool::check(Path::new(path), &intel)?;
+            println!("sdk: check {}", report.text());
+            for action in &report.actions {
+                println!("sdk: action ext.{}.{} maps to a shell primitive", report.id, action);
+            }
+            if !report.missing.is_empty() {
+                return Err(format!("sdk: {} permission(s) are not granted.", report.missing.len()));
+            }
+        }
+        "pack" => {
+            let path = args.get(1).ok_or("--sdk pack needs a manifest file.")?;
+            let out = args.get(2).ok_or("--sdk pack needs an output folder.")?;
+            let (target, digest) = tool::pack(Path::new(path), Path::new(out))?;
+            println!("sdk: pack wrote {} (sha256 {digest})", target.display());
+        }
+        "docs" => {
+            let path = args.get(1).ok_or("--sdk docs needs a file to write.")?;
+            let text = documentation(&intel);
+            std::fs::write(path, &text).map_err(|error| format!("The docs could not be written: {error}"))?;
+            println!("sdk: docs wrote {} ({} byte(s))", path, text.len());
+        }
+        other => return Err(format!("--sdk takes new, check, pack or docs; got {other:?}.")),
+    }
+    Ok(())
+}
+
 /// A working manifest used by the tests and the documentation page.
 pub fn example_manifest() -> Manifest {
     Manifest {
@@ -276,9 +317,134 @@ pub fn example_manifest() -> Manifest {
     }
 }
 
+/// The developer toolchain: create, check and pack an extension.
+///
+/// It holds no state and starts nothing. Each call reads one file, reports and
+/// returns, so the SDK costs nothing while nobody uses it. A manifest larger
+/// than [`MAX_MANIFEST`] is refused before it is read whole.
+pub mod tool {
+    use super::*;
+    use sha2::{Digest, Sha256};
+    use std::path::{Path, PathBuf};
+
+    /// The largest manifest this build will read.
+    pub const MAX_MANIFEST: u64 = 256 * 1024;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Report {
+        pub id: String,
+        pub name: String,
+        pub version: String,
+        pub api: u32,
+        pub actions: Vec<String>,
+        pub permissions: Vec<String>,
+        /// Permissions the manifest asks for that are not granted.
+        pub missing: Vec<String>,
+        pub file: PathBuf,
+        pub bytes: u64,
+    }
+
+    impl Report {
+        pub fn text(&self) -> String {
+            format!(
+                "{} {} api {}: {} action(s), {} permission(s){}; {} byte(s) in {}",
+                self.id,
+                self.version,
+                self.api,
+                self.actions.len(),
+                self.permissions.len(),
+                if self.missing.is_empty() {
+                    ", all granted".to_string()
+                } else {
+                    format!(", NOT granted: {}", self.missing.join(", "))
+                },
+                self.bytes,
+                self.file.display()
+            )
+        }
+    }
+
+    /// Write a working `.aether` file and a short note beside it. The note and
+    /// the manifest are plain text, so a person can read everything.
+    pub fn scaffold(dir: &Path, id: &str, name: &str) -> Result<PathBuf, String> {
+        let manifest = Manifest::new(id, name, "1.0.0")
+            .action("note", &format!("Send a note from {name}"), Primitive::Notify)
+            .permission(Permission::Notifications)
+            .event("theme.*");
+        manifest.validate()?;
+        let path = extension_file(dir, id);
+        if path.exists() {
+            return Err(format!("{} already exists.", path.display()));
+        }
+        std::fs::create_dir_all(dir).map_err(|error| format!("The folder could not be made: {error}"))?;
+        std::fs::write(&path, manifest.render()).map_err(|error| format!("The manifest could not be written: {error}"))?;
+        let note = format!(
+            "# {name}\n\nThis extension is one text file, `{id}.aether`. It declares actions that map to\nprimitives the shell already implements, so permissions and argument checks\napply as they do for built-in actions.\n\nCheck it:\n\n    aether-shell --sdk check {}\n\nPack it:\n\n    aether-shell --sdk pack {} <folder>\n\nThe received `.aether` file is what a person installs from the Hub Developer\nsection.\n",
+            path.display(),
+            path.display()
+        );
+        let note_path = dir.join(format!("{id}.md"));
+        std::fs::write(&note_path, note).map_err(|error| format!("The note could not be written: {error}"))?;
+        Ok(path)
+    }
+
+    /// Read one manifest within the size limit, and report what it will do.
+    pub fn check(path: &Path, intel: &Intel) -> Result<Report, String> {
+        let meta = std::fs::metadata(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        if meta.len() > MAX_MANIFEST {
+            return Err(format!(
+                "{} is {} byte(s); a manifest is limited to {} byte(s).",
+                path.display(),
+                meta.len(),
+                MAX_MANIFEST
+            ));
+        }
+        let bytes = std::fs::read(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        let text = String::from_utf8(bytes.clone()).map_err(|_| "A manifest is text, not binary.".to_string())?;
+        let manifest = Manifest::parse(&text)?;
+        let missing = manifest
+            .permissions
+            .iter()
+            .filter(|permission| !intel.grants.has(**permission))
+            .map(|permission| permission.key().to_string())
+            .collect();
+        Ok(Report {
+            id: manifest.id.clone(),
+            name: manifest.name.clone(),
+            version: manifest.version.clone(),
+            api: manifest.api,
+            actions: manifest.actions.iter().map(|action| format!("{} ({})", action.name, action.primitive.key())).collect(),
+            permissions: manifest.permissions.iter().map(|permission| permission.key().to_string()).collect(),
+            missing,
+            file: path.to_path_buf(),
+            bytes: meta.len(),
+        })
+    }
+
+    /// Copy a checked manifest into a folder with its SHA-256, so the receiver
+    /// can prove the file did not change.
+    pub fn pack(path: &Path, out: &Path) -> Result<(PathBuf, String), String> {
+        let intel = Intel::new();
+        let report = check(path, &intel)?;
+        if !report.missing.is_empty() {
+            return Err(format!("{} asks for permissions this build does not grant: {}.", report.name, report.missing.join(", ")));
+        }
+        let bytes = std::fs::read(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        std::fs::create_dir_all(out).map_err(|error| format!("The output folder could not be made: {error}"))?;
+        let target = out.join(format!("{}.aether", report.id));
+        std::fs::write(&target, &bytes).map_err(|error| format!("The package could not be written: {error}"))?;
+        let digest = hex::encode(Sha256::digest(&bytes));
+        // `sha256sum` reads this format, so a receiver can check it by hand.
+        std::fs::write(out.join(format!("{}.aether.sha256", report.id)), format!("{digest}  {}.aether\n", report.id))
+            .map_err(|error| format!("The checksum could not be written: {error}"))?;
+        Ok((target, digest))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::tool;
 
     #[test]
     fn manifests_parse_render_and_validate() {
@@ -336,6 +502,68 @@ mod tests {
         assert!(manifest.check_grants(&intel).is_ok());
         intel.grants.revoke(Permission::Notifications);
         assert!(manifest.check_grants(&intel).unwrap_err().contains("Notifications"));
+    }
+
+    #[test]
+    fn scaffold_check_and_pack_work_on_a_real_file() {
+        let dir = std::env::temp_dir().join(format!("aether-sdk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = tool::scaffold(&dir.join("src"), "example.notes", "Notes helper").unwrap();
+        assert!(path.exists());
+        assert!(dir.join("src").join("example.notes.md").exists());
+        // A second scaffold does not overwrite the file.
+        assert!(tool::scaffold(&dir.join("src"), "example.notes", "Notes helper").unwrap_err().contains("already exists"));
+        let intel = Intel::new();
+        let report = tool::check(&path, &intel).unwrap();
+        assert_eq!(report.actions.len(), 1, "{}", report.text());
+        assert!(report.missing.is_empty(), "{}", report.text());
+        let (packed, digest) = tool::pack(&path, &dir.join("out")).unwrap();
+        assert_eq!(packed.file_name().unwrap().to_string_lossy(), "example.notes.aether");
+        let bytes = std::fs::read(&packed).unwrap();
+        use sha2::Digest;
+        assert_eq!(digest, hex::encode(sha2::Sha256::digest(&bytes)));
+        let sidecar = std::fs::read_to_string(dir.join("out").join("example.notes.aether.sha256")).unwrap();
+        assert!(sidecar.contains(&digest) && sidecar.contains("example.notes.aether"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_manifest_over_the_limit_is_refused_before_it_is_read() {
+        let dir = std::env::temp_dir().join(format!("aether-sdk-big-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("big.aether");
+        std::fs::write(&path, vec![b'#'; tool::MAX_MANIFEST as usize + 1]).unwrap();
+        let why = tool::check(&path, &Intel::new()).unwrap_err();
+        assert!(why.contains("limited to"), "{why}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_manifest_is_named_at_its_line() {
+        let dir = std::env::temp_dir().join(format!("aether-sdk-bad-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("bad.aether");
+        std::fs::write(&path, "id=example.bad\nname=Bad\nversion=1.0.0\napi=1\naction=a|A|nope\n").unwrap();
+        let why = tool::check(&path, &Intel::new()).unwrap_err();
+        assert!(why.contains("primitive"), "{why}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_command_line_writes_real_files() {
+        let dir = std::env::temp_dir().join(format!("aether-sdk-cli-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.to_string_lossy().to_string();
+        assert!(run(&["new".into(), folder.clone(), "example.cli".into(), "CLI helper".into()]).is_ok());
+        let file = dir.join("example.cli.aether").to_string_lossy().to_string();
+        assert!(run(&["check".into(), file.clone()]).is_ok());
+        let docs = dir.join("sdk.md").to_string_lossy().to_string();
+        assert!(run(&["docs".into(), docs.clone()]).is_ok());
+        assert!(std::fs::read_to_string(&docs).unwrap().contains("Aether SDK"));
+        let pack = run(&["pack".into(), file.clone(), dir.join("out").to_string_lossy().to_string()]);
+        assert!(pack.is_ok(), "{pack:?}");
+        assert!(run(&["nope".into()]).unwrap_err().contains("new, check, pack or docs"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

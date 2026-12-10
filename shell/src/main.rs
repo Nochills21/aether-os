@@ -99,6 +99,8 @@ pub struct Args {
     pub write_state: bool,
     /// Demo and QA mode: open this app and keep its dock card on screen.
     pub dock_demo: Option<String>,
+    /// `--sdk <verb> ...`: the developer toolchain, then exit.
+    pub sdk: Vec<String>,
     /// Demo and QA mode: show the real display list and prove a window move.
     pub display_demo: bool,
     /// Demo and QA mode: print the accessibility tree before and after an app opens.
@@ -286,6 +288,7 @@ impl Default for Args {
             glass_status: false,
             write_state: false,
             dock_demo: None,
+            sdk: Vec::new(),
             display_demo: false,
             a11y_tree: false,
             update_demo: false,
@@ -424,6 +427,12 @@ fn parse_args() -> Result<Args, String> {
             "--a11y-tree" => args.a11y_tree = true,
             "--update-demo" => args.update_demo = true,
             "--memory-demo" => args.memory_demo = true,
+            "--sdk" => {
+                // Everything after the verb belongs to the SDK, which runs
+                // before any window opens and keeps nothing.
+                let verb = it.next().ok_or("--sdk needs a verb: new, check, pack or docs")?;
+                args.sdk = std::iter::once(verb).chain(it.by_ref()).collect();
+            }
             "--dock-demo" => {
                 args.dock_demo = Some(it.next().ok_or("--dock-demo needs an app key")?.to_string());
             }
@@ -489,6 +498,12 @@ fn parse_args() -> Result<Args, String> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = parse_args()?;
+    // The SDK toolchain touches the disk and returns; it opens no window and
+    // loads no theme, tokens or state.
+    if !args.sdk.is_empty() {
+        sdk::run(&args.sdk)?;
+        return Ok(());
+    }
     if args.test_clipboard {
         std::process::exit(clipboard::self_test());
     }

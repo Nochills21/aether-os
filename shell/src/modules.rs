@@ -445,8 +445,8 @@ const OPTIONAL: &[Module] = &[
         permissions: &[],
         window: None,
         data: "sdk",
-        about: "The manifest format, the primitives and the developer docs.",
-        profile: "Text only. Nothing runs.",
+        about: "The manifest format, the primitives, the docs and the check and pack tools.",
+        profile: "Runs only when `--sdk` is called or the docs press is used. No state between calls.",
     },
     Module {
         id: "tool.developer-console",

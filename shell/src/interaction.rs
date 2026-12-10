@@ -451,6 +451,60 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+fn sdk(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("sdk"));
+    h.settle(2);
+    let docs = h.core.config_path("sdk.md");
+    let _ = std::fs::remove_file(&docs);
+    h.core.hub.section = crate::screens::hub::Section::Developer;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+
+    // With the SDK module off, the docs press does nothing.
+    h.core.modules.disable("tool.sdk").ok();
+    if let Some(row) = h.rect_of(egui::Id::new(("hub", "sdk-docs"))) {
+        h.click(row.center());
+        h.settle(1);
+        c.truth("the SDK docs are not written while the module is off", !docs.exists(), "a file was written");
+    } else {
+        c.truth("the SDK docs are not written while the module is off", false, "the row was not drawn");
+    }
+
+    // With it on, the same press writes the live documentation.
+    h.core.modules.enable("tool.sdk").ok();
+    h.settle(1);
+    if let Some(row) = h.rect_of(egui::Id::new(("hub", "sdk-docs"))) {
+        h.click(row.center());
+        h.settle(1);
+        let text = std::fs::read_to_string(&docs).unwrap_or_default();
+        c.truth("the SDK docs are written when the module is on", text.contains("Aether SDK"), format!("{} byte(s)", text.len()));
+        c.truth("the docs name the live registered actions", text.contains("Registered actions") && text.contains("app.open"), "the registry section is missing");
+    } else {
+        c.truth("the SDK docs are written when the module is on", false, "the row was not drawn");
+    }
+
+    // The toolchain writes a real manifest, checks it and packs it.
+    let dir = std::env::temp_dir().join(format!("aether-interaction-sdk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    match crate::sdk::tool::scaffold(&dir, "example.notes", "Notes helper") {
+        Ok(path) => {
+            let report = crate::sdk::tool::check(&path, &h.core.intel);
+            c.truth(
+                "a scaffolded extension passes its own check",
+                report.as_ref().is_ok_and(|report| report.actions.len() == 1 && report.missing.is_empty()),
+                format!("{report:?}"),
+            );
+            let packed = crate::sdk::tool::pack(&path, &dir.join("out"));
+            let ok = packed.as_ref().is_ok_and(|(target, digest)| {
+                target.exists() && digest.len() == 64 && dir.join("out").join("example.notes.aether.sha256").exists()
+            });
+            c.truth("the pack writes the package and its checksum", ok, format!("{packed:?}"));
+        }
+        Err(why) => c.truth("a scaffolded extension passes its own check", false, why),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn modules(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("modules"));
     h.settle(2);
@@ -1456,6 +1510,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         displays(args, theme, &mut c);
         updates(args, theme, &mut c);
         modules(args, theme, &mut c);
+        sdk(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

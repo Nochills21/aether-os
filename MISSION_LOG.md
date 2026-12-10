@@ -338,7 +338,7 @@ them through one executor. Workflows react to events through the same bus.
 | 49 App Center | Implemented | Reuses `store.rs` for install and remove with real package commands and progress; compatibility text stays generic. |
 | 50 Capture studio | Implemented | `capture_studio.rs`: real Windows and Linux screen grabs, PNG files, region, single-window capture through `PrintWindow` with a real window list, frame series, history, export and delete. Video recording is still refused: this build writes PNG frames, not a video container. |
 | 51 Update center | Implemented | `updates.rs`: real component versions, version compare, and a signed local channel (Ed25519 over the exact manifest, SHA-256 per package, key trusted once in `updates.txt`). Check, fetch into staging, stage to ready and apply with a `.old` backup; a bad signature, a wrong hash, a missing file or a file that cannot be replaced is refused and leaves the install usable. `--update-demo` prints both paths. There is no network channel and no OS installer, and the running program cannot replace itself on Windows, so a shell update for the running binary still needs an installer. |
-| 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. |
+| 52 SDK | Implemented | `sdk.rs`: versioned manifest text format, eight primitives, permission list, generated developer docs, example. `--sdk new|check|pack|docs` is the toolchain: it writes a working `.aether` and its note, checks a manifest (refusing one over 256 KiB or with a bad line, naming the reason), reports the actions and permissions and any that are not granted, packs the file with a SHA-256 sidecar, and writes the docs from the live registry. It runs before any window opens, keeps no state, and is gated by the `tool.sdk` module. |
 | 53 Extensions | Implemented | `extensions.rs`: discovery of `.aether` files, enable with consent, action and event registration, error isolation, removal. `extrepo.rs` adds a remote repository: `curl` fetch, an Ed25519 signature over the exact index, a SHA-256 check on each package, and install only after both verify. This build pins no repository key, so the Hub takes the URL and the key. |
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. |
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, master volume, mute. Per-app volume is stated as unsupported on this host. |
@@ -790,3 +790,60 @@ inside one binary, so "installed size" and "uninstall" work at the level of
 state and work, not of separate files. `cargo test --tests` runs 534 tests, 0
 failed, including six new `modules` tests and three new `memory` tests.
 `--test-interactions` runs 321 assertions, 0 failed, 14 of them new.
+
+## Wave 2 follow-up 10 — the SDK as a toolchain, not a format
+
+Mission 52 shipped the manifest format, the eight primitives and the docs text,
+but a developer had no way to make, test or package an extension. That is what
+this pass adds: `--sdk` with four verbs. It runs before any window opens, loads
+no theme, tokens or state and returns at once, so it costs nothing while nobody
+calls it.
+
+    sdk: new wrote ...\sdk53\example.notes.aether and example.notes.md
+    sdk: check example.notes 1.0.0 api 1: 1 action(s), 1 permission(s), all granted; 143 byte(s) in ...\example.notes.aether
+    sdk: action ext.example.notes.note (notify) maps to a shell primitive
+    sdk: pack wrote ...\sdk53\out\example.notes.aether (sha256 9bf6d5f9acfa83474855a304a7e57d4237a58ec474ad07e22f4def02fe66e688)
+    sdk: docs wrote ...\sdk53\sdk.md (2025 byte(s))
+
+- `new <folder> <id> [name]` writes a working `.aether` file and a short note
+  beside it. A second run refuses to overwrite the file.
+- `check <file>` reads one file, refuses one over 256 KiB before reading it,
+  reports the id, version, API, each action with its primitive, each permission
+  and any that the shell does not grant, and exits non-zero when one is missing.
+  A broken line is named with its reason ("is not a primitive").
+- `pack <file> <folder>` copies the checked file to `<id>.aether` and writes
+  `<id>.aether.sha256` in the `sha256sum` format, so a receiver can check it by
+  hand. It refuses a manifest that asks for a permission this build does not
+  grant.
+- `docs <file>` writes the developer page from the live action registry, so the
+  docs cannot drift from what the build offers.
+
+The Hub Developer "Write SDK docs" press now follows the same rule as the rest
+of the manager: it is disabled while the `tool.sdk` module is off, and the note
+says why. With the module on, the press writes the page and the page names the
+live `app.open` action.
+
+Resource use: the toolchain keeps no state and holds no cache; each verb reads
+at most one 256 KiB file and returns. Measured with `--memory-demo` on the
+release build before this pass (commit 24810f7) and after it, same host, fresh
+state, 1280x700:
+
+    before: cold 96.4 MiB, multitasking 111.5 MiB, idle 114.5 MiB, after 10 cycles 115.0 MiB
+    after:  cold 96.7 MiB, multitasking 112.0 MiB, idle 115.1 MiB, after 10 cycles 115.9 MiB
+
+Idle stays at 115.1 MiB against the 384 MiB target, and the process tree is
+115.9 MiB against the 1 GB ceiling. The 0.6 MiB difference is inside the run to
+run noise of the allocator; the feature adds no process, no thread and no timer.
+
+Tests: four new `sdk` unit tests cover the scaffold, check and pack round trip,
+the size limit, a broken manifest and the command line writing real files. Five
+new interaction assertions cover the refused docs press, the written page, the
+live registry section, the scaffold check and the pack with its checksum. The
+suite is 542 tests across 21 binaries, 0 failed; 326 assertions, 0 failed.
+
+Limits: an extension still cannot call arbitrary code. It declares actions that
+map to the eight shell primitives, and that set is unchanged by this pass. Pack
+copies and checksums one text file; there is no multi-file bundle, no version
+range check and no install-from-package command, because the Hub Developer
+section already installs a `.aether` file. The docs page is written on demand,
+never held in memory between presses.

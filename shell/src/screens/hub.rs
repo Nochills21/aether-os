@@ -1390,11 +1390,16 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 changed = true;
             }
             let docs = Rect::from_min_size(Pos2::new(example.right() + 8.0, cy), Vec2::new(150.0, 26.0));
-            if u.button(docs, "sdk-docs", "Write SDK docs", false, true) {
+            // The SDK is a module: with it off, the docs press is refused.
+            let sdk_on = core.modules.is_on("tool.sdk");
+            if u.button(docs, "sdk-docs", "Write SDK docs", false, sdk_on) {
                 let text = crate::sdk::documentation(&core.intel);
                 let path = sdk_path.clone();
                 let ok = std::fs::write(&path, text).is_ok();
                 note = if ok { format!("Written to {}", path.display()) } else { "Could not write the SDK docs.".into() };
+            }
+            if !sdk_on {
+                note = "The SDK module is off. Turn it on in Modules to write the docs.".into();
             }
             cy += 32.0;
             // A remote repository is trusted only through a verified signature
