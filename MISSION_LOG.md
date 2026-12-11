@@ -345,6 +345,7 @@ them through one executor. Workflows react to events through the same bus.
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, a re-entrancy guard that refuses a publish while workflows run, console and Hub inspection. Every action call reads its claimed effect back from the shell and fails when the shell does not show it. The `tool.intel` module gates every call, and the Hub hides the quick actions and says the layer is off. `--intel-demo` runs all of this on the release build. |
 | 57 Observability | Implemented | `observability.rs`: one source for uptime, frame time, command time, this process's memory and a bounded trace ring of 256 records. The Hub Home row and panel print the same `Report::lines()` the demo prints, and the memory line is a real `WorkingSetSize` reading or "Memory unavailable: <why>; no number is shown". The `tool.observability` module gates collection: off, no frame, action or event is recorded and the report is one sentence. `--observability-demo` draws 90 real frames through an egui context, times two real actions, fills the ring to its cap and exercises the fallback path. |
 | 58 Broad hardware compatibility | Implemented in this build; no physical machine tested | `hardware_compat.rs` is the compatibility database: 24 component rows across Intel/AMD CPUs, Intel/AMD/NVIDIA graphics, Intel/MediaTek/Realtek/Broadcom Wi-Fi, Ethernet, audio, USB, Bluetooth, input, webcams, NVMe/SATA and printers, each with its upstream driver, firmware package and a level. VERIFIED is structural: a row returns VERIFIED only when it holds a physical-machine `TestRecord`, and none exists, so every surface prints "0 verified". The Hardware window shows each device's level, a summary, and `Export report`, which writes `hardware-report.txt` (system, firmware, devices, diagnostics, temperatures, problems, untested vendors). fwupd is detected; Check is read-only; Write needs a confirmation and refuses without it. UEFI and legacy BIOS boot come from `--bootloader "syslinux grub-efi"` with a `nomodeset` failsafe entry. Docs: `docs/AETHER_HARDWARE_COMPAT.md`, `docs/HARDWARE_TEST_MATRIX.md` (every slot NOT TESTED). `--compat-demo` prints the database and exports a real report. |
+| 59 G8 plan synthesis | Planned — not started | The log's largest open gap is G8: "Zen-Lite has no web engine; voice, screen control and model-driven planning absent". The local llama.cpp runtime and Qwen2.5-1.5B model are present and verified, so planning is the one part that can be built here; the engine, voice models and COSMIC portal are not. This row covers plan synthesis only: a goal becomes JSON tool calls from the local model, validated into `Step`s, gated by grants and single-use approval, with duplicate suppression and verification receipts. Acceptance notes are below the row table. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
 suite passes, and the input harness runs 254 assertions. The offscreen renderer
@@ -1485,3 +1486,53 @@ number was invented.
 The script fails with a usage error without a row or phase, rejects an unknown
 phase, refuses a missing binary, and fails when any phase line is absent from
 the demo output.
+
+## Row 59 — acceptance notes, written before the build
+
+**Numbering.** Row 57 is Observability (table above, commit `386590e`) and row
+58 is hardware compatibility (`d5b25c4`). The next free row is 59, so the gap is
+written there. Nothing existing is renumbered.
+
+**Gap, quoted from the log.** "Screen control and voice (not implemented — COSMIC
+portal has no RemoteDesktop interface; whisper.cpp + Piper not bundled)" and
+"multi-step plans (planner validates/executes but plan *synthesis* from a model
+is not implemented)". The roadmap names the same set as G8. Planning is chosen
+because its runtime is already on this host and verified; the other three need
+an engine, bundled models or a portal this host does not have, so they stay
+blocked and are not part of this row.
+
+**Deliverable.** A synthesis path next to `Planner.plan_from_actions` that asks
+the loopback model for a plan and returns only validated steps. The model gets
+the tool catalogue and a grammar-constrained response format; it never gets a
+free-form command line. No shell execution, screen control or file write becomes
+a tool because of this row.
+
+**Acceptance (each must be shown, not asserted).**
+
+1. A goal plus a fake inference client produces typed `Step`s in order, and the
+   plan names every tool it used.
+2. An unknown tool, a tool with a missing grant, malformed JSON or a model that
+   is not reachable is refused with the reason; no partial plan runs, and no
+   step is invented to fill the gap.
+3. A consequential step still stops for single-use approval; a destructive tool
+   is refused in an autonomous plan; a retried step is suppressed as a duplicate.
+4. Every executed step records a receipt whose `verified` field comes from
+   reading the effect back, and a refusal cannot look like success.
+5. The loopback guard stays active: no request leaves 127.0.0.1, and a host in a
+   model response is not obeyed.
+6. Tests run in the normal gate: `python -m unittest discover -s ai/tests -t
+   ai/tests` passes with new deterministic cases, and the existing real-runtime
+   case is still skipped when no daemon is present. A live model run is evidence
+   only if it happens; it is never assumed.
+7. `docs/AETHER_AI_TESTS.md` gains a plan-synthesis row that says which parts are
+   unit-tested, which ran against the real runtime, and which are not run here.
+8. No claim about voice, screen control or a web engine moves: all three stay
+   listed as not implemented in the row and the docs.
+
+**Not in this row.** Bundling whisper/Piper, a Zen-Lite engine, the COSMIC
+RemoteDesktop portal, and any change to the approval policy or tool registry.
+If a later row needs those, it gets its own row and its own blocked reason.
+
+**Evidence to record when built.** The sample goal, the model's raw plan, the
+validated steps, each refusal case with its message, the test count before and
+after, and the exact command that produced them.
