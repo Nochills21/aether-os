@@ -46,6 +46,7 @@ mod groups;
 mod management;
 mod network;
 mod notifications;
+mod observability;
 mod palette;
 mod session;
 mod shortcuts;
@@ -117,6 +118,8 @@ pub struct Args {
     pub audio_demo: bool,
     /// Demo and QA mode: run the intelligence layer and print what it did.
     pub intel_demo: bool,
+    /// Demo and QA mode: print uptime, frame time, command time, memory and the trace.
+    pub observability_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -305,6 +308,7 @@ impl Default for Args {
             console_demo: false,
             audio_demo: false,
             intel_demo: false,
+            observability_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -443,6 +447,7 @@ fn parse_args() -> Result<Args, String> {
             "--console-demo" => args.console_demo = true,
             "--audio-demo" => args.audio_demo = true,
             "--intel-demo" => args.intel_demo = true,
+            "--observability-demo" => args.observability_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -601,6 +606,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.intel_demo {
         let mut core = app::ShellCore::new(args.clone(), theme.clone());
         core.demo_intel()?;
+        return Ok(());
+    }
+
+    if args.observability_demo {
+        let mut core = app::ShellCore::new(args.clone(), theme.clone());
+        core.demo_observability()?;
         return Ok(());
     }
 

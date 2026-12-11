@@ -415,6 +415,8 @@ pub struct ShellCore {
     pub library: crate::library::Library,
     pub files2: crate::fileops::Files2,
     pub health: crate::health::Health,
+    /// Uptime, frame time, command time, memory and the trace (mission 57).
+    pub obs: crate::observability::Observability,
     pub theme_studio: crate::theme_studio::Studio,
     pub widgets: crate::widgets_system::Widgets,
     pub profiles: crate::profiles::Profiles,
@@ -612,6 +614,7 @@ impl ShellCore {
             library: crate::library::Library::new(),
             files2: crate::fileops::Files2::new(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::temp_dir().join("aether-trash")),
             health: crate::health::Health::new(),
+            obs: crate::observability::Observability::new(),
             theme_studio: crate::theme_studio::Studio::new(theme.clone()),
             widgets: crate::widgets_system::Widgets::new(),
             profiles: crate::profiles::Profiles::new(),
@@ -1542,6 +1545,22 @@ impl ShellCore {
     }
 
     pub fn run_action(&mut self, id: &str, pairs: Vec<(String, String)>) -> Result<String, String> {
+        // Time the call from the caller's side, and keep what it did, but only
+        // while the observability module is on.
+        let started = Instant::now();
+        let outcome = self.run_action_inner(id, pairs);
+        if self.modules.is_on("tool.observability") {
+            let micros = started.elapsed().as_micros() as u64;
+            self.obs.note_command(id, micros, outcome.is_ok());
+            match &outcome {
+                Ok(value) => self.obs.trace("action", format!("{id} -> {value}")),
+                Err(why) => self.obs.trace("refused", format!("{id}: {why}")),
+            }
+        }
+        outcome
+    }
+
+    fn run_action_inner(&mut self, id: &str, pairs: Vec<(String, String)>) -> Result<String, String> {
         // The switch in Modules is real: with the layer off, nothing runs.
         if !self.modules.is_on("tool.intel") {
             let why = "The intelligence layer is off. Turn it on in Modules.".to_string();
@@ -1656,6 +1675,78 @@ impl ShellCore {
         Ok(())
     }
 
+    /// The report the Hub shows and the demo prints: the same text from the
+    /// same source, or the one sentence that says the module is off.
+    pub fn observability_lines(&self) -> Vec<String> {
+        if !self.modules.is_on("tool.observability") {
+            return vec![crate::observability::OFF_LINE.to_string()];
+        }
+        self.obs.report().lines()
+    }
+
+    /// `--observability-demo`: draw real frames, run real actions, and print
+    /// the report the Hub prints, including the memory fallback path.
+    pub fn demo_observability(&mut self) -> Result<(), String> {
+        let mut failures = 0u32;
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx, &self.theme.doc.fonts);
+        for _ in 0..90 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                ..Default::default()
+            };
+            let core = &mut *self;
+            let _ = ctx.run(input, |ctx| core.draw(ctx));
+        }
+
+        let report = self.obs.report();
+        for line in self.observability_lines() {
+            println!("obs: {line}");
+        }
+        obs_line(&mut failures, !report.uptime.is_zero(), format!("uptime {} is measured from the run", crate::observability::uptime_text(report.uptime)));
+        obs_line(&mut failures, report.frames + 1 == 90, format!("{} frame(s) recorded; the first draw only starts the clock", report.frames));
+        obs_line(&mut failures, matches!((report.p50, report.p95), (Some(p50), Some(p95)) if p95 >= p50), format!("p50 {:?} µs, p95 {:?} µs, worst {:?} µs", report.p50, report.p95, report.worst));
+
+        let _ = self.run_action("notify", vec![("title".into(), "Observed".into()), ("body".into(), "a measured call".into())]);
+        let refused_now = self.run_action("nope", Vec::new()).is_err();
+        let report = self.obs.report();
+        obs_line(&mut failures, report.commands == 2 && report.refused == 1 && refused_now, format!("commands: {} ({} refused), slowest {:?}", report.commands, report.refused, report.slowest));
+        obs_line(&mut failures, report.trace_len >= 2 && report.trace.first().is_some_and(|line| line.contains("refused nope")), format!("{} trace record(s), newest: {:?}", report.trace_len, report.trace.first()));
+
+        // The rings hold their cap and drop the oldest.
+        for index in 0..crate::observability::TRACE_CAP + 10 {
+            self.obs.trace("probe", format!("line {index}"));
+        }
+        let kept = self.obs.trace_len();
+        obs_line(&mut failures, kept == crate::observability::TRACE_CAP, format!("{} traces kept (cap {})", kept, crate::observability::TRACE_CAP));
+
+        // A refused memory probe says so instead of inventing a number.
+        self.obs.fail_memory("simulated: the platform probe refused");
+        let fallback = self.obs.report().memory_line();
+        println!("obs: {fallback}");
+        obs_line(&mut failures, fallback.contains("unavailable") && !fallback.contains("MiB"), "the fallback names the failure and shows no figure".into());
+        std::thread::sleep(Duration::from_millis(1_050));
+        self.obs.sample_memory_if_due();
+        let recovered = self.obs.report();
+        obs_line(&mut failures, recovered.memory.is_some_and(|bytes| bytes > 0), format!("a later real reading: {}", recovered.memory_line()));
+
+        // The module gate is real both ways.
+        let before = self.obs.report().commands;
+        self.modules.disable("tool.observability").ok();
+        let off = self.observability_lines();
+        let _ = self.run_action("hub.open", Vec::new());
+        let after = self.obs.report().commands;
+        obs_line(&mut failures, after == before && off == vec![crate::observability::OFF_LINE.to_string()], format!("module off -> \"{}\", commands {before} -> {after}", off.join(" / ")));
+        self.modules.enable("tool.observability").ok();
+        let on = self.observability_lines();
+        obs_line(&mut failures, on.first().is_some_and(|line| line.starts_with("Uptime")), format!("module on -> {}", on.first().cloned().unwrap_or_default()));
+
+        if failures > 0 {
+            return Err(format!("observability: {failures} check(s) failed"));
+        }
+        Ok(())
+    }
+
     /// Read an action's claimed effect back from the shell's own state. `None`
     /// means the effect is not observable here (a palette, a lock), so there is
     /// nothing to check rather than a silent pass.
@@ -1704,8 +1795,11 @@ impl ShellCore {
         for (key, value) in pairs {
             payload.insert((*key).to_string(), (*value).to_string());
         }
-        self.intel.bus.publish(topic, "shell", payload.clone());
+        let reached = self.intel.bus.publish(topic, "shell", payload.clone());
         self.console.info("event", topic);
+        if self.modules.is_on("tool.observability") {
+            self.obs.trace("event", format!("{topic} reached {reached} listener(s)"));
+        }
         if self.automation_busy {
             // A workflow started a topic while workflows run: the bus records
             // it, and the emitter refuses to start another round.
@@ -3783,6 +3877,11 @@ impl ShellCore {
 
     pub fn draw(&mut self, ctx: &egui::Context) {
         self.frames += 1;
+        // Frame time and memory come from the running shell, not from a timer.
+        if self.modules.is_on("tool.observability") {
+            self.obs.tick_frame();
+            self.obs.sample_memory_if_due();
+        }
         let ty = self.fonts();
         // Terminal sessions stream on their own threads; drain them every frame.
         self.terminal.poll();
@@ -5953,6 +6052,16 @@ fn intel_line(failures: &mut u32, held: bool, text: String) {
         println!("intel: {text}");
     } else {
         println!("intel: FAIL {text}");
+        *failures += 1;
+    }
+}
+
+/// One line of the `--observability-demo` report.
+fn obs_line(failures: &mut u32, held: bool, text: String) {
+    if held {
+        println!("obs: {text}");
+    } else {
+        println!("obs: FAIL {text}");
         *failures += 1;
     }
 }

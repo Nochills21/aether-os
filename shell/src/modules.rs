@@ -472,6 +472,18 @@ const OPTIONAL: &[Module] = &[
         about: "The action registry and the event bus.",
         profile: "Gates every action call. Off, the registry is read only and no action runs. Event driven: the bus has no idle loop.",
     },
+    Module {
+        id: "tool.observability",
+        name: "Observability",
+        version: "0.7.0",
+        core: false,
+        needs: &[],
+        permissions: &[],
+        window: None,
+        data: "metrics",
+        about: "Uptime, frame time, command time, this process's memory and a bounded trace.",
+        profile: "Measures only while it is on: one memory read a second, and a record per frame, action and event. Off, it keeps nothing.",
+    },
 ];
 
 /// Every module in this build, core first.

@@ -530,6 +530,40 @@ fn intel_layer(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker
     c.truth("the Hub hides quick actions when the layer is off", hidden, "an action button was drawn");
 }
 
+fn observability(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("observability"));
+    h.settle(4);
+    let report = h.core.obs.report();
+    c.truth("real draws are timed", report.frames >= 3 && !report.uptime.is_zero(), format!("{} frame(s), uptime {:?}", report.frames, report.uptime));
+    c.truth("frame percentiles come from those draws", matches!((report.p50, report.p95), (Some(p50), Some(p95)) if p95 >= p50), format!("p50 {:?} p95 {:?}", report.p50, report.p95));
+
+    // A real action is counted, timed and traced.
+    let _ = h.core.run_action("notify", vec![("title".into(), "Timed".into())]);
+    let report = h.core.obs.report();
+    c.truth("an action is timed and traced", report.commands == 1 && report.trace_len >= 1, format!("{} command(s), {} trace(s)", report.commands, report.trace_len));
+
+    // Memory is a real reading or an explicit failure, never a number on failure.
+    let memory = h.core.obs.report().memory_line();
+    let honest = memory.contains("MiB") != memory.contains("unavailable");
+    c.truth("memory is a real figure or says it is unavailable", honest, memory.clone());
+
+    // The switch is real: off, nothing is measured and the lines say so.
+    h.core.modules.disable("tool.observability").ok();
+    let before = h.core.obs.report().commands;
+    let off = h.core.observability_lines();
+    let _ = h.core.handle(Cmd::IntelExec("hub.open".into(), Vec::new()));
+    h.settle(2);
+    let after = h.core.obs.report().commands;
+    c.truth(
+        "the module switch stops every metric",
+        after == before && off == vec![crate::observability::OFF_LINE.to_string()],
+        format!("commands {before} -> {after}, lines {off:?}"),
+    );
+    h.core.modules.enable("tool.observability").ok();
+    let on = h.core.observability_lines();
+    c.truth("the report returns when the module is on", on.first().is_some_and(|line| line.starts_with("Uptime")), on.first().cloned().unwrap_or_default());
+}
+
 fn console(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("console"));
     h.settle(2);
@@ -1690,6 +1724,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         console(args, theme, &mut c);
         audio(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
+        observability(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

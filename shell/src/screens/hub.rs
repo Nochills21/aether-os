@@ -201,6 +201,14 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
     let report_path = core.config_path("developer-report.md");
     let repo_path = core.config_path("repository.conf");
     let targets = core.a11y.settings.larger_targets;
+    // The same report the demo prints; read before the UI borrows `focus`.
+    let obs_on = core.modules.is_on("tool.observability");
+    let obs_lines = core.observability_lines();
+    let obs_summary = match core.obs.report().p95 {
+        Some(p95) if obs_on => format!("p95 {} · {} frame(s)", crate::observability::micros_text(p95), core.obs.frames_len()),
+        _ if obs_on => "No frame measured yet".into(),
+        _ => "Off".into(),
+    };
     let mut want_always_focus = core.focus.always_visible;
     let mut u = Ui2 { ui, painter, theme: theme.clone(), ty: Type::new(&theme.doc.typ), focus: &mut core.focus, targets };
     let mut changed = false;
@@ -230,11 +238,12 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
 
     match hub.section {
         Section::Home => {
-            let rows: [(String, String); 4] = [
+            let rows: [(String, String); 5] = [
                 ("Focus".into(), core.focus_profiles.active().map(|profile| profile.name.clone()).unwrap_or_else(|| "No profile".into())),
                 ("Extensions".into(), core.extensions.status()),
                 ("Health".into(), core.health.status()),
                 ("Actions".into(), if core.modules.is_on("tool.intel") { format!("{} registered · {} calls", core.intel.actions().len(), core.intel.calls()) } else { "Layer off".into() }),
+                ("Observability".into(), obs_summary.clone()),
             ];
             for (label, value) in rows {
                 u.text(Pos2::new(area.left(), cy), &label, u.ty.body, true);
@@ -277,6 +286,16 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                     x = area.left();
                     cy += 34.0;
                 }
+            }
+            // Uptime, frame time, memory, commands and the newest trace, from
+            // the one report the demo also prints.
+            cy += 44.0;
+            for line in obs_lines.iter().take(4) {
+                if cy + 14.0 > area.bottom() {
+                    break;
+                }
+                u.faint(Pos2::new(area.left(), cy), line);
+                cy += 19.0;
             }
         }
         Section::Files => {

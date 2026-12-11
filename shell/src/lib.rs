@@ -36,6 +36,7 @@ pub mod widgets_system;
 pub mod browser;
 pub mod groups;
 pub mod notifications;
+pub mod observability;
 pub mod palette;
 pub mod session;
 pub mod shortcuts;

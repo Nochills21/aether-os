@@ -343,6 +343,7 @@ them through one executor. Workflows react to events through the same bus.
 | 54 Developer console | Implemented | `devconsole.rs`: bounded log with levels and topics, filters, action list, bus inspection, diagnostics, export, aggressive redaction. The log records only while the console window is open or a person pins it, and only while the `tool.developer-console` module is on; a closed console formats nothing and holds nothing. Caps: 600 lines, 1 MiB in total, 4096 characters per line with a cut marker; withheld and dropped lines are counted. `--console-demo` prints all of it. |
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, and a real master volume and mute: the level and the mute state are read from the default output endpoint and written back to it (Windows Core Audio `IAudioEndpointVolume`, Linux `pactl`), then read again so a refusal cannot look like a success. The Hub has Find audio, mute, −/+, and one Apply press that writes. `--audio-demo` sets 37%, mutes, and puts the exact previous value back. Per-app volume is stated as unsupported on this host. |
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, a re-entrancy guard that refuses a publish while workflows run, console and Hub inspection. Every action call reads its claimed effect back from the shell and fails when the shell does not show it. The `tool.intel` module gates every call, and the Hub hides the quick actions and says the layer is off. `--intel-demo` runs all of this on the release build. |
+| 57 Observability | Implemented | `observability.rs`: one source for uptime, frame time, command time, this process's memory and a bounded trace ring of 256 records. The Hub Home row and panel print the same `Report::lines()` the demo prints, and the memory line is a real `WorkingSetSize` reading or "Memory unavailable: <why>; no number is shown". The `tool.observability` module gates collection: off, no frame, action or event is recorded and the report is one sentence. `--observability-demo` draws 90 real frames through an egui context, times two real actions, fills the ring to its cap and exercises the fallback path. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
 suite passes, and the input harness runs 254 assertions. The offscreen renderer
@@ -1098,3 +1099,78 @@ code returns `None` there, not a silent pass. The bus keeps no payload history
 on disk, so the console shows the last 400 events of this session only. A
 workflow that publishes a topic is refused, not queued: the event is recorded
 and does not run anything.
+
+## Wave 2 follow-up 15 — row 57, observability
+
+The queue ended at mission 56. Row 57 was asked for, so it was written and
+built: one place that answers how long this run has been up, how long a frame
+took, how long a call took, how much memory this process holds, and what it just
+did.
+
+**One source.** `observability.rs` holds an `Observability` value: an `Instant`
+from startup for uptime, a 240-entry ring of real frame times, a 64-entry ring
+of action calls, and a 256-entry trace ring. `Report::lines()` formats all of
+it once; the Hub Home row and panel and `--observability-demo` print that same
+text, and `ShellCore::observability_lines()` is the only reader.
+
+**A fallback says so.** The memory figure is `memory::sample()` — the same
+`GetProcessMemoryInfo` reading the memory directive uses, labelled
+`WorkingSetSize`. When the platform refuses it, `memory_line()` returns "Memory
+unavailable: <why>; no number is shown" and holds no figure. A test asserts the
+fallback line contains no `MiB`.
+
+**The module switch is real.** `tool.observability` is in Modules with a
+profile. Off, `draw` records no frame, `run_action` records no command or trace,
+`emit` records no event, and the Hub shows "Off" and the one off sentence. On,
+recording resumes from that point; nothing is replayed.
+
+**Frame time is measured from real draws.** The demo builds an `egui::Context`,
+installs the theme fonts, and calls the same `ShellCore::draw` the window uses
+90 times, then reports the percentiles of the 89 samples it kept. The first draw
+only starts the clock, and it is the slow one: it loads the font atlas.
+
+`--observability-demo`, release build, on this host:
+
+    obs: Uptime 1s · 89 frame(s) measured
+    obs: Frame time p50 460 µs · p95 871 µs · worst 287.9 ms
+    obs: Memory 24.2 MiB resident (WorkingSetSize)
+    obs: Commands 0 (0 refused) · none yet
+    obs: 89 frame(s) recorded; the first draw only starts the clock
+    obs: p50 Some(460) µs, p95 Some(871) µs, worst Some(287900) µs
+    obs: commands: 2 (1 refused), slowest Some(("notify", 1984))
+    obs: 3 trace record(s), newest: Some("1s refused nope: \"nope\" is not a registered action.")
+    obs: 256 traces kept (cap 256)
+    obs: Memory unavailable: simulated: the platform probe refused; no number is shown
+    obs: the fallback names the failure and shows no figure
+    obs: a later real reading: Memory 25.3 MiB resident (WorkingSetSize)
+    obs: module off -> "The observability module is off; nothing is measured.", commands 2 -> 2
+    obs: module on -> Uptime 2s · 89 frame(s) measured
+
+The demo exits non-zero when a line does not hold. Three traces, not two, because
+`notify` also emits an event; the ring records actions, refusals and events.
+
+Memory, `--memory-demo`, release, 1280x700, fresh state:
+
+    cold 92.5 MiB · multitasking 103.5 MiB · idle 108.3 MiB · settled 111.8 MiB
+
+Idle is 108.3 MiB against the 384 MiB target and 111.8 MiB against the 1 GB
+ceiling. The module adds no idle work: it reads memory once a second and appends
+to three arrays that stop at their cap.
+
+Tests: six unit tests cover the percentiles from real samples, the caps and the
+oldest-first drop, the memory fallback with no figure, the command tally and the
+slowest call, trace text cutting, and the time text. Six interaction assertions
+cover real draws being timed, the percentiles, a real action being timed and
+traced, an honest memory line, the module switch both ways, and the report
+returning. The suite is 562 tests across 21 binaries, 0 failed; 356 assertions,
+0 failed. The module appears twice in the test total because the file is built
+into both the library and the binary, as every shared module is.
+
+Limits: the trace and both rings live in memory only, so a restart starts empty.
+Frame time is the CPU time of `draw`, not the display's presentation interval.
+Memory is this process alone, not its children. The worst frame is the first
+draw and stays in the window until 240 frames push it out, which is four seconds
+at 60 Hz. The trace records actions, refusals and events, not every widget
+change. `Cmd::Undo` in `app.rs` is still a dead command with a TODO: nothing
+constructs it, and it was left alone because wiring a desktop undo to the Files
+journal would claim an undo the desktop does not have.
