@@ -73,8 +73,9 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 356 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 360 synthetic-input assertions
 shell/target/release/aether-shell.exe --observability-demo # uptime, frame and command time, memory, trace
+shell/target/release/aether-shell.exe --compat-demo      # compatibility levels and an exported hardware report
 python tests/test_interactions.py   # fails when an interaction assertion regresses
 python tests/test_design_renders.py # 5 layout-proof tests -> OK
 bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS
@@ -178,8 +179,8 @@ CI gate covers it.
 
 | Count | Measured from |
 | --- | --- |
-| 562 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
-| 356 synthetic-input assertions | `aether-shell --test-interactions` |
+| 574 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
+| 360 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |
@@ -188,7 +189,7 @@ CI gate covers it.
 | 195 design lint checks | `scripts/lint-design.sh` |
 | 23 specifications, 108 paths | `scripts/check-roadmap.py` |
 | 143 AI tests, 141 passed, 2 skipped | `ai/tests` suite |
-| 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 80 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
+| 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 88 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
 
 The checker also fails when a quoted count is deleted, and when a measured
 value is not stated in any document. Counts may not be removed to pass it.

@@ -344,6 +344,7 @@ them through one executor. Workflows react to events through the same bus.
 | 55 Audio center | Implemented | `audio_center.rs`: device scan on Windows and Linux, output selection, and a real master volume and mute: the level and the mute state are read from the default output endpoint and written back to it (Windows Core Audio `IAudioEndpointVolume`, Linux `pactl`), then read again so a refusal cannot look like a success. The Hub has Find audio, mute, −/+, and one Apply press that writes. `--audio-demo` sets 37%, mutes, and puts the exact previous value back. Per-app volume is stated as unsupported on this host. |
 | 56 Intelligence Layer | Implemented | Action registry with argument checks, grants, event bus with topic globs, duplicate subscription refusal, a re-entrancy guard that refuses a publish while workflows run, console and Hub inspection. Every action call reads its claimed effect back from the shell and fails when the shell does not show it. The `tool.intel` module gates every call, and the Hub hides the quick actions and says the layer is off. `--intel-demo` runs all of this on the release build. |
 | 57 Observability | Implemented | `observability.rs`: one source for uptime, frame time, command time, this process's memory and a bounded trace ring of 256 records. The Hub Home row and panel print the same `Report::lines()` the demo prints, and the memory line is a real `WorkingSetSize` reading or "Memory unavailable: <why>; no number is shown". The `tool.observability` module gates collection: off, no frame, action or event is recorded and the report is one sentence. `--observability-demo` draws 90 real frames through an egui context, times two real actions, fills the ring to its cap and exercises the fallback path. |
+| 58 Broad hardware compatibility | Implemented in this build; no physical machine tested | `hardware_compat.rs` is the compatibility database: 24 component rows across Intel/AMD CPUs, Intel/AMD/NVIDIA graphics, Intel/MediaTek/Realtek/Broadcom Wi-Fi, Ethernet, audio, USB, Bluetooth, input, webcams, NVMe/SATA and printers, each with its upstream driver, firmware package and a level. VERIFIED is structural: a row returns VERIFIED only when it holds a physical-machine `TestRecord`, and none exists, so every surface prints "0 verified". The Hardware window shows each device's level, a summary, and `Export report`, which writes `hardware-report.txt` (system, firmware, devices, diagnostics, temperatures, problems, untested vendors). fwupd is detected; Check is read-only; Write needs a confirmation and refuses without it. UEFI and legacy BIOS boot come from `--bootloader "syslinux grub-efi"` with a `nomodeset` failsafe entry. Docs: `docs/AETHER_HARDWARE_COMPAT.md`, `docs/HARDWARE_TEST_MATRIX.md` (every slot NOT TESTED). `--compat-demo` prints the database and exports a real report. |
 
 Checkpoints: build passes, `cargo test --lib` runs 136 engine tests, the full
 suite passes, and the input harness runs 254 assertions. The offscreen renderer
@@ -1174,3 +1175,94 @@ at 60 Hz. The trace records actions, refusals and events, not every widget
 change. `Cmd::Undo` in `app.rs` is still a dead command with a TODO: nothing
 constructs it, and it was left alone because wiring a desktop undo to the Files
 journal would claim an undo the desktop does not have.
+
+## Wave 2 follow-up 16 — broad hardware compatibility
+
+Mission 58 asks for a release that works across the major PC and laptop vendors,
+with honest levels and no universal-compatibility claim. The parts that can be
+built and tested without the physical machines were built; the physical runs are
+listed as untested, because they are.
+
+**The database is code, and VERIFIED is structural.** `hardware_compat.rs` holds
+24 component rows: Intel and AMD CPUs, Intel/AMD/NVIDIA graphics, Intel, MediaTek,
+Realtek and Broadcom Wi-Fi, Ethernet, audio, USB, Bluetooth, touchpads,
+keyboards, webcams, NVMe and SATA, printers, fingerprint readers and keyboard
+backlight. Each row names its upstream driver, firmware package, level and
+reason. `Entry::effective_level` returns VERIFIED only when the row carries a
+`TestRecord` from a physical machine. No row has one, so the verified count is
+zero everywhere, and a unit test fails if a verified count ever appears without
+a record.
+
+**No hardcoded machine.** Lookup matches a driver strongly, then a device name,
+then a vendor, so an Intel Wi-Fi card does not match the Intel processor row just
+because the vendor is Intel. The first version did exactly that; the test caught
+it and the scoring fixed it.
+
+**The Hardware window shows it.** Every device row carries its level, the
+overview prints the counts and the rule, and an **Export report** button writes
+`hardware-report.txt`: kernel, distribution, board, BIOS, package manager,
+firmware state, every device with driver and level, diagnostics, temperatures,
+problems and the nine untested vendors. That file is the first step of the
+diagnostic collection guide.
+
+**Firmware.** fwupd is detected with `fwupdmgr --version`; when it is absent the
+window says so and offers nothing. **Check** runs
+`fwupdmgr get-updates --no-reboot-check`, read-only. **Write…** opens a
+confirmation dialog, and the engine refuses `firmware_update(false)` before any
+command runs. A test proves no `fwupdmgr update` command is issued without
+approval. Only signed LVFS offers are written.
+
+**Boot and recovery were already in the build config, and are now documented.**
+`build/live/auto/config` sets `--bootloader "syslinux grub-efi"` with
+`--binary-images iso-hybrid`, so one image boots on UEFI and on legacy BIOS. The
+failsafe entry carries `nomodeset noapic noapm nodma nomce nolapic nosmp
+nosplash vga=normal`, which is the fallback graphics path when a driver fails.
+The live session boots without install. Missing hardware does not stop the
+desktop: the empty-host fixture has no bus, no sensors and no package manager,
+and the shell still draws.
+
+**Docs.** `docs/AETHER_HARDWARE_COMPAT.md` is the compatibility contract: target,
+levels, every component with driver and firmware, vendor coverage, boot and
+recovery, firmware policy, driver rules, diagnostic collection and the limits.
+`docs/HARDWARE_TEST_MATRIX.md` lists test slots per vendor and family, separate
+VM rows for boot and regression only, and the core functions each physical run
+must check. Every slot is NOT TESTED. `docs/AETHER_HARDWARE.md` gained the
+levels, the export and the firmware section.
+
+`--compat-demo`, release build, on this host:
+
+    compat: 24 row(s): 18 compatible, 6 partial, 0 unsupported, 0 verified
+    compat: rule: VERIFIED needs a recorded run on that machine. An upstream driver alone is COMPATIBLE, not VERIFIED.
+    compat: Compatibility: 0 verified · 1 compatible · 0 partial · 0 unsupported · 1 not in the database.
+    compat: Dell (Latitude, XPS, Inspiron, Precision): not tested
+    ... HP, Lenovo, ASUS, Acer, MSI, Framework, System76 and custom desktop: not tested
+    compat: report C:\Users\zaidt\AppData\Local\Temp\aether-hardware-report.txt · 55 line(s) · 2482 byte(s)
+    compat: | Kernel: 3.6.10-5a1665c8.x86_64
+    compat: devices read: 2 · firmware: fwupd not installed
+
+The demo exits non-zero when a verified row exists without a record or the
+export is incomplete. This host is Windows with Git Bash, so the kernel line is
+Git Bash's `uname`, and the device count is low because `/sys`, `lspci` and
+`lsusb` are not there. The engine reports what the tools returned and marks
+nothing as tested, which is the honest outcome on a non-target host.
+
+Tests: six unit tests cover the evidence rule, the cell contents, the scoring
+lookup, the vendor list, the counts and the record promotion. Eight self-test
+checks cover the derived counts, the zero verified count, a compatible device,
+the rule in the summary, the exported report, the firmware approval refusal, the
+absence of any firmware command and the fwupd-absent text. Four interaction
+assertions cover the summary, the zero verified count, the export file and the
+firmware refusal. The suite is 574 tests across 21 binaries, 0 failed; 360
+assertions, 0 failed; `--test-hardware` 88 checks, 0 failed.
+
+Memory is unchanged from row 57: the database is a static table, the export runs
+only when the button is pressed, and detection still runs only while the window
+is open. Idle stays at the 108.3 MiB measured then, against the 384 MiB target.
+
+Limits: no physical machine has been tested, so every level is from upstream
+driver support and the verified list is empty. Suspend and resume, brightness
+keys and keyboard backlight are untested on every machine; the backlight row is
+PARTIAL. Fingerprint readers are PARTIAL. Firmware writes need fwupd, which this
+host does not have, so only the refusal path was exercised here. ARM64, 
+Thunderbolt docks and vendor-only peripherals are out of scope for v0.0.1. The
+compatibility matrix is a test plan, not a support claim.

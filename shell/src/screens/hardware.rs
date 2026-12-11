@@ -141,6 +141,11 @@ pub fn draw(
     if small_button(ui, theme, ty, focus, refresh, "Rescan", ButtonKind::Secondary) {
         cmds.push(Cmd::HardwareRefresh);
     }
+    // The diagnostic collection guide's first step: one file with every reading.
+    let export = Rect::from_min_size(Pos2::new(content.right() - 224.0, top - 2.0), Vec2::new(124.0, 28.0));
+    if small_button(ui, theme, ty, focus, export, "Export report", ButtonKind::Secondary) {
+        cmds.push(Cmd::HardwareExport);
+    }
     top += 30.0;
     let intro = match active {
         Section::Overview => "What is inside this machine, and whether anything is asking for attention.",
@@ -279,10 +284,11 @@ fn overview(
     let last = Rect::from_min_size(Pos2::new(content.left(), y), Vec2::new(content.width(), 64.0));
     if last.bottom() <= content.bottom() {
         card(painter, theme, last);
-        painter.text(Pos2::new(last.left() + 14.0, last.top() + 10.0), Align2::LEFT_TOP, "Measured, estimated, or unavailable", ty.medium(ty.caption), theme.colors.text_primary());
+        painter.text(Pos2::new(last.left() + 14.0, last.top() + 10.0), Align2::LEFT_TOP, "Compatibility", ty.medium(ty.caption), theme.colors.text_primary());
+        let compat = hardware.compat_summary();
         for (index, line) in widgets::wrap_lines(
             painter,
-            "Temperatures come from sensors, battery wear from the battery itself, and any reading a tool does not expose is labelled. One sensor is never a defect verdict.",
+            &compat,
             ty.regular(ty.caption),
             last.width() - 28.0,
         )
@@ -330,7 +336,8 @@ fn devices(hardware: &Hardware, theme: &Theme, ty: &Type, ui: &mut Ui, content: 
             p.text(Pos2::new(area.left(), y), Align2::LEFT_TOP, format!("{}  {}", class.label().to_uppercase(), list.len()), ty.medium(ty.caption), theme.colors.text_tertiary());
             y += 20.0;
             for device in list {
-                device_row(&p, theme, ty, area, y, device);
+                let compat = hardware.compat(device).map(|entry| entry.effective_level().tag()).unwrap_or("not in the database");
+                device_row(&p, theme, ty, area, y, device, compat);
                 y += 46.0;
             }
             y += 6.0;
@@ -338,7 +345,7 @@ fn devices(hardware: &Hardware, theme: &Theme, ty: &Type, ui: &mut Ui, content: 
     });
 }
 
-fn device_row(painter: &egui::Painter, theme: &Theme, ty: &Type, content: Rect, y: f32, device: &Device) {
+fn device_row(painter: &egui::Painter, theme: &Theme, ty: &Type, content: Rect, y: f32, device: &Device, compat: &str) {
     let rect = Rect::from_min_size(Pos2::new(content.left(), y), Vec2::new(content.width(), 40.0));
     card(painter, theme, rect);
     let name_w = rect.width() - 330.0;
@@ -348,6 +355,8 @@ fn device_row(painter: &egui::Painter, theme: &Theme, ty: &Type, content: Rect, 
         meta.push_str(&device.vendor);
         meta.push_str(" · ");
     }
+    meta.push_str(compat);
+    meta.push_str(" · ");
     meta.push_str(&device.detail);
     painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 23.0), Align2::LEFT_TOP, widgets::ellipsis(painter, &meta, ty.regular(ty.caption), name_w), ty.regular(ty.caption), theme.colors.text_secondary());
     let mut x = rect.left() + name_w + 16.0;
@@ -371,6 +380,7 @@ fn drivers(
     cmds: &mut Vec<Cmd>,
 ) {
     let painter = ui.painter().clone();
+    let running = hardware.job_running();
     let summary = Rect::from_min_size(Pos2::new(content.left(), top), Vec2::new(content.width(), 58.0));
     card(&painter, theme, summary);
     let issues = hardware.driver_issues();
@@ -402,6 +412,7 @@ fn drivers(
     let problem_devices: Vec<Device> = hardware.devices.iter().filter(|device| device.driver_state.is_issue()).cloned().collect();
     let in_use: Vec<Device> = hardware.devices.iter().filter(|device| !device.driver.is_empty()).cloned().collect();
     let mut total = 12.0;
+    total += 74.0;
     total += if problem_devices.is_empty() { 30.0 } else { 20.0 + problem_devices.len() as f32 * 76.0 };
     total += 20.0 + in_use.len() as f32 * 28.0;
 
@@ -409,6 +420,39 @@ fn drivers(
     scrolled(ui, body, total, "hardware-drivers", |ui, origin, area| {
         let p = ui.painter().clone();
         let mut y = origin.y;
+        // Firmware comes from fwupd and signed LVFS offers only. The write needs
+        // an explicit confirmation; the check is read-only.
+        let fw = Rect::from_min_size(Pos2::new(area.left(), y), Vec2::new(area.width(), 62.0));
+        card(&p, theme, fw);
+        p.text(Pos2::new(fw.left() + 12.0, fw.top() + 8.0), Align2::LEFT_TOP, "FIRMWARE", ty.medium(ty.caption), theme.colors.text_tertiary());
+        p.text(
+            Pos2::new(fw.left() + 88.0, fw.top() + 8.0),
+            Align2::LEFT_TOP,
+            match &hardware.firmware.tool {
+                Some(version) => format!("fwupd {version}"),
+                None => "fwupd not installed".to_string(),
+            },
+            ty.medium(ty.caption),
+            theme.colors.text_primary(),
+        );
+        p.text(
+            Pos2::new(fw.left() + 12.0, fw.top() + 28.0),
+            Align2::LEFT_TOP,
+            widgets::ellipsis(&p, &hardware.firmware.note, ty.regular(ty.caption), fw.width() - 300.0),
+            ty.regular(ty.caption),
+            theme.colors.text_secondary(),
+        );
+        if hardware.firmware.tool.is_some() {
+            let check = Rect::from_min_size(Pos2::new(fw.right() - 206.0, fw.center().y - 13.0), Vec2::new(92.0, 26.0));
+            if small_button(ui, theme, ty, focus, check, "Check", ButtonKind::Secondary) && !running {
+                cmds.push(Cmd::HardwareFirmwareCheck);
+            }
+            let write = Rect::from_min_size(Pos2::new(fw.right() - 106.0, fw.center().y - 13.0), Vec2::new(94.0, 26.0));
+            if small_button(ui, theme, ty, focus, write, "Write…", ButtonKind::Ghost) && !running {
+                cmds.push(Cmd::HardwareFirmwareUpdate);
+            }
+        }
+        y += 74.0;
         if problem_devices.is_empty() {
             p.text(Pos2::new(area.left(), y), Align2::LEFT_TOP, "No driver needs attention.", ty.regular(ty.body), theme.colors.text_secondary());
             y += 30.0;

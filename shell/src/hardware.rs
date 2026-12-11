@@ -13,6 +13,7 @@
 //! distribution ships in its own signed repositories, needs an explicit
 //! confirmation, and never replaces a driver that is already working.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -22,6 +23,7 @@ mod support;
 
 pub use support::{demo_hardware, self_test};
 
+use crate::hardware_compat::{self, Level};
 use crate::store::{RunOutput, Runner};
 
 /// Monitoring cadence. Sensors are read on demand, not per frame.
@@ -296,6 +298,7 @@ pub struct Snapshot {
     pub devices: Vec<Device>,
     pub temperatures: Vec<Temperature>,
     pub problems: Vec<Problem>,
+    pub firmware: FirmwareState,
 }
 
 #[derive(Clone, Debug)]
@@ -311,6 +314,7 @@ pub enum JobKind {
     Refresh,
     Diagnostic,
     Driver,
+    Firmware,
 }
 
 impl JobKind {
@@ -319,8 +323,17 @@ impl JobKind {
             JobKind::Refresh => "hardware scan",
             JobKind::Diagnostic => "diagnostic",
             JobKind::Driver => "driver install",
+            JobKind::Firmware => "firmware",
         }
     }
+}
+
+/// What this system offers for firmware updates. `tool` is the version the
+/// fwupd CLI reported; None means the tool is absent, and the window says so.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FirmwareState {
+    pub tool: Option<String>,
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -381,6 +394,7 @@ enum Event {
 pub struct Hardware {
     pub system: SystemInfo,
     pub devices: Vec<Device>,
+    pub firmware: FirmwareState,
     pub temperatures: Vec<Temperature>,
     pub problems: Vec<Problem>,
     pub diagnostics: Vec<Diagnostic>,
@@ -406,6 +420,7 @@ impl Hardware {
         let mut hardware = Self {
             system: SystemInfo::default(),
             devices: Vec::new(),
+            firmware: FirmwareState::default(),
             temperatures: Vec::new(),
             problems: Vec::new(),
             diagnostics: DIAGNOSTICS.iter().map(|(id, name)| Diagnostic::idle(id, name)).collect(),
@@ -566,6 +581,7 @@ impl Hardware {
                     self.devices = snapshot.devices;
                     self.temperatures = snapshot.temperatures;
                     self.problems = snapshot.problems;
+                    self.firmware = snapshot.firmware;
                     self.loaded = true;
                     self.loading = false;
                     applied = true;
@@ -706,6 +722,213 @@ impl Hardware {
                 message: format!("{ok} of {} checks returned a reading", DIAGNOSTICS.len()),
                 code: 0,
             });
+        });
+        true
+    }
+
+    // -- compatibility -----------------------------------------------------
+
+    /// The database row for a device, matched on its own name, vendor and
+    /// driver. None means the database does not describe it, which is stated.
+    pub fn compat(&self, device: &Device) -> Option<&'static hardware_compat::Entry> {
+        hardware_compat::lookup(&device.name, &device.vendor, &device.driver)
+    }
+
+    /// Counts in `Level` order, then the number of devices the database does
+    /// not describe. Derived on every call, so it cannot drift from the list.
+    pub fn compat_counts(&self) -> [usize; 5] {
+        let mut counts = [0usize; 5];
+        for device in &self.devices {
+            match self.compat(device) {
+                Some(entry) => counts[match entry.effective_level() {
+                    Level::Verified => 0,
+                    Level::Compatible => 1,
+                    Level::Partial => 2,
+                    Level::Unsupported => 3,
+                }] += 1,
+                None => counts[4] += 1,
+            }
+        }
+        counts
+    }
+
+    /// One sentence for the Overview and the report. The verified count comes
+    /// from records, so it stays zero until a machine is tested.
+    pub fn compat_summary(&self) -> String {
+        let counts = self.compat_counts();
+        format!(
+            "Compatibility: {} verified · {} compatible · {} partial · {} unsupported · {} not in the database. {}",
+            counts[0], counts[1], counts[2], counts[3], counts[4], hardware_compat::RULE
+        )
+    }
+
+    pub fn compat_rule(&self) -> &'static str {
+        hardware_compat::RULE
+    }
+
+    /// The export text. Pure, so a test can read it without writing a file.
+    pub fn report_text(&self) -> String {
+        let mut lines: Vec<String> = Vec::new();
+        lines.push("Aether hardware report".into());
+        lines.push(format!("Rule: {}", hardware_compat::RULE));
+        lines.push(String::new());
+        lines.push("System".into());
+        for (label, value) in [
+            ("Kernel", &self.system.kernel),
+            ("Architecture", &self.system.architecture),
+            ("Distribution", &self.system.distro),
+            ("Board", &self.system.board),
+            ("BIOS", &self.system.bios),
+        ] {
+            lines.push(format!("{label}: {}", if value.is_empty() { "not exposed" } else { value }));
+        }
+        lines.push(format!("Package manager: {}", self.package_manager.label()));
+        lines.push(format!("Firmware: {}", match &self.firmware.tool {
+            Some(version) => format!("fwupd {version}"),
+            None => "fwupd not installed".into(),
+        }));
+        lines.push(format!("Firmware note: {}", self.firmware.note));
+        lines.push(String::new());
+        lines.push("Compatibility".into());
+        lines.push(self.compat_summary());
+        for level in [Level::Verified, Level::Compatible, Level::Partial, Level::Unsupported] {
+            lines.push(format!("{}: {}", level.label(), level.detail()));
+        }
+        lines.push(String::new());
+        lines.push("Devices".into());
+        if self.devices.is_empty() {
+            lines.push("No device information is exposed on this system.".into());
+        }
+        for device in &self.devices {
+            let compat = self.compat(device).map(|entry| entry.effective_level().tag()).unwrap_or("NOT IN DATABASE");
+            lines.push(format!(
+                "{} | {} | vendor {} | driver {} ({}) | {} | health {}",
+                device.class.label(),
+                device.name,
+                if device.vendor.is_empty() { "unknown" } else { &device.vendor },
+                if device.driver.is_empty() { "none" } else { &device.driver },
+                device.driver_state.label(),
+                compat,
+                device.health.label()
+            ));
+        }
+        lines.push(String::new());
+        lines.push("Diagnostics".into());
+        for diag in &self.diagnostics {
+            lines.push(format!("{}: {} — {}", diag.name, diag.state.label(), diag.summary));
+        }
+        lines.push(String::new());
+        lines.push("Temperatures".into());
+        if self.temperatures.is_empty() {
+            lines.push("No sensor is exposed on this system.".into());
+        }
+        for temperature in &self.temperatures {
+            lines.push(format!("{}: {:.0} °C ({})", temperature.label, temperature.celsius, temperature.source));
+        }
+        lines.push(String::new());
+        lines.push("Problems".into());
+        if self.problems.is_empty() {
+            lines.push("None derived from the readings.".into());
+        }
+        for problem in &self.problems {
+            lines.push(format!("{}: {}", problem.title, problem.body));
+        }
+        lines.push(String::new());
+        lines.push("Manufacturers with no tested machine".into());
+        for (vendor, families) in hardware_compat::MANUFACTURERS {
+            lines.push(format!("{vendor}: {families} — not tested"));
+        }
+        lines.push(String::new());
+        lines.push("No physical machine has been tested by Aether for v0.0.1. Every level above comes from upstream driver support, not from an Aether test run.".into());
+        lines.join("\n") + "\n"
+    }
+
+    /// Write the report where the window says it wrote it. Returns its line
+    /// count, so a caller can show a real number.
+    pub fn export_report(&self, path: &Path) -> Result<usize, String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| format!("Could not make {}: {error}", parent.display()))?;
+        }
+        let text = self.report_text();
+        std::fs::write(path, &text).map_err(|error| format!("Could not write {}: {error}", path.display()))?;
+        Ok(text.lines().count())
+    }
+
+    /// Ask fwupd what updates are offered. Read-only, so no approval is needed.
+    pub fn firmware_check(&mut self) -> bool {
+        if self.job_running() {
+            self.notice = Some("A hardware job is already running.".into());
+            return false;
+        }
+        if self.firmware.tool.is_none() {
+            self.notice = Some("fwupd is not installed; firmware checks are unavailable here.".into());
+            return false;
+        }
+        self.begin_job(JobKind::Firmware, "Checking firmware", "Asking fwupd for offered updates");
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rx = Some(rx);
+        self.cancel.store(false, Ordering::Relaxed);
+        let runner = self.runner.clone();
+        std::thread::spawn(move || {
+            match runner.run("fwupdmgr", &["get-updates", "--no-reboot-check"]) {
+                Ok(output) => {
+                    for line in output.stdout.lines().take(40) {
+                        let _ = tx.send(Event::Line(line.to_string()));
+                    }
+                    let ok = output.code == 0;
+                    let _ = tx.send(Event::Finished {
+                        ok,
+                        message: if ok { "Firmware check finished".into() } else { format!("fwupd exited with {}", output.code) },
+                        code: output.code,
+                    });
+                }
+                Err(why) => {
+                    let _ = tx.send(Event::Line(why.clone()));
+                    let _ = tx.send(Event::Finished { ok: false, message: why, code: 1 });
+                }
+            }
+        });
+        true
+    }
+
+    /// Write offered firmware through fwupd. Every call needs `approved`, and a
+    /// system firmware write is the reason: it can stop the machine starting.
+    pub fn firmware_update(&mut self, approved: bool) -> bool {
+        if self.firmware.tool.is_none() {
+            self.notice = Some("fwupd is not installed; firmware updates are unavailable here.".into());
+            return false;
+        }
+        if !approved {
+            self.notice = Some("A firmware change can stop this machine from starting. Confirm it first.".into());
+            return false;
+        }
+        if self.job_running() {
+            self.notice = Some("A hardware job is already running.".into());
+            return false;
+        }
+        self.begin_job(JobKind::Firmware, "Installing firmware", "fwupd is writing the signed update");
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rx = Some(rx);
+        self.cancel.store(false, Ordering::Relaxed);
+        let runner = self.runner.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Event::Line("fwupdmgr update --no-reboot-check -y".into()));
+            match runner.run("fwupdmgr", &["update", "--no-reboot-check", "-y"]) {
+                Ok(output) => {
+                    for line in output.stdout.lines().take(60) {
+                        let _ = tx.send(Event::Line(line.to_string()));
+                    }
+                    let _ = tx.send(Event::Finished {
+                        ok: output.code == 0,
+                        message: if output.code == 0 { "Firmware written; restart to use it".into() } else { format!("fwupd exited with {}", output.code) },
+                        code: output.code,
+                    });
+                }
+                Err(why) => {
+                    let _ = tx.send(Event::Line(why.clone()));
+                    let _ = tx.send(Event::Finished { ok: false, message: why, code: 1 });
+                }
+            }
         });
         true
     }
@@ -1033,7 +1256,73 @@ fn collect(runner: &dyn Runner) -> Snapshot {
         Severity::Info => 2,
     });
     snapshot.problems.truncate(5);
+    snapshot.firmware = firmware_state(runner);
     snapshot
+}
+
+/// `--compat-demo`: read this machine with the real runner, print the database
+/// summary and write the export, so the release run has a captured result.
+/// On a host without the Linux interfaces every reading is "unavailable",
+/// which is the honest outcome and is printed as such.
+pub fn demo_compat() -> Result<(), String> {
+    let mut hardware = Hardware::new(Arc::new(crate::store::RealRunner));
+    let start = Instant::now();
+    while !hardware.loaded && start.elapsed() < Duration::from_secs(10) {
+        hardware.poll();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let counts = hardware_compat::counts();
+    println!(
+        "compat: {} row(s): {} compatible, {} partial, {} unsupported, {} verified",
+        hardware_compat::DATABASE.len(),
+        counts[1],
+        counts[2],
+        counts[3],
+        counts[0]
+    );
+    println!("compat: rule: {}", hardware_compat::RULE);
+    println!("compat: {}", hardware.compat_summary());
+    for (vendor, families) in hardware_compat::MANUFACTURERS {
+        println!("compat: {vendor} ({families}): not tested");
+    }
+
+    let path = std::env::temp_dir().join("aether-hardware-report.txt");
+    let lines = hardware.export_report(&path)?;
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("Could not read back {}: {error}", path.display()))?;
+    println!("compat: report {} · {lines} line(s) · {} byte(s)", path.display(), text.len());
+    for line in text.lines().take(6) {
+        println!("compat: | {line}");
+    }
+    println!("compat: devices read: {} · firmware: {}", hardware.devices.len(), match &hardware.firmware.tool {
+        Some(version) => format!("fwupd {version}"),
+        None => "fwupd not installed".into(),
+    });
+
+    if counts[0] != 0 {
+        return Err("compat: a VERIFIED row exists without a physical test record".into());
+    }
+    if lines < 20 || !text.contains("No physical machine has been tested") {
+        return Err("compat: the exported report is incomplete".into());
+    }
+    Ok(())
+}
+
+/// Read whether fwupd is present. A missing tool is stated, never guessed at.
+fn firmware_state(runner: &dyn Runner) -> FirmwareState {
+    let version = out(runner, "fwupdmgr", &["--version"])
+        .map(|output| output.stdout.lines().next().unwrap_or("").trim().to_string())
+        .filter(|line| !line.is_empty());
+    match version {
+        Some(version) => FirmwareState {
+            tool: Some(version),
+            note: "Firmware comes from fwupd and the signed LVFS catalogue only. Aether asks before it runs an update, and never downloads firmware from a website.".into(),
+        },
+        None => FirmwareState {
+            tool: None,
+            note: "fwupd is not installed on this system, so firmware updates are unavailable here. Aether does not fetch firmware on its own.".into(),
+        },
+    }
 }
 
 fn os_release(raw: &str) -> String {

@@ -18,6 +18,7 @@ mod dock_thumbs;
 mod fileops;
 mod focus;
 mod health;
+mod hardware_compat;
 mod intel;
 mod library;
 mod privacy;
@@ -120,6 +121,8 @@ pub struct Args {
     pub intel_demo: bool,
     /// Demo and QA mode: print uptime, frame time, command time, memory and the trace.
     pub observability_demo: bool,
+    /// Demo and QA mode: print the compatibility database and export a report.
+    pub compat_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -309,6 +312,7 @@ impl Default for Args {
             audio_demo: false,
             intel_demo: false,
             observability_demo: false,
+            compat_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -448,6 +452,7 @@ fn parse_args() -> Result<Args, String> {
             "--audio-demo" => args.audio_demo = true,
             "--intel-demo" => args.intel_demo = true,
             "--observability-demo" => args.observability_demo = true,
+            "--compat-demo" => args.compat_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -612,6 +617,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.observability_demo {
         let mut core = app::ShellCore::new(args.clone(), theme.clone());
         core.demo_observability()?;
+        return Ok(());
+    }
+
+    if args.compat_demo {
+        hardware::demo_compat()?;
         return Ok(());
     }
 

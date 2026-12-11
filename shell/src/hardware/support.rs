@@ -317,6 +317,33 @@ pub fn self_test() -> i32 {
     );
     checks.check("advice mentions the driver", hardware.advice().0.to_lowercase().contains("driver"), hardware.advice().0);
 
+    // 2b. Compatibility, the exported report and firmware approval (mission 58).
+    let counts = hardware.compat_counts();
+    checks.check("compatibility is derived from the real devices", counts.iter().sum::<usize>() == hardware.devices.len(), format!("{counts:?} for {}", hardware.devices.len()));
+    checks.check("no device is claimed verified", counts[0] == 0, format!("{}", counts[0]));
+    checks.check(
+        "an upstream driver makes a device compatible",
+        hardware.by_class(DeviceClass::Wifi).iter().any(|wifi| hardware.compat(wifi).is_some_and(|entry| entry.effective_level() == crate::hardware_compat::Level::Compatible)),
+        "no compatible device",
+    );
+    checks.check(
+        "the summary states the evidence rule",
+        hardware.compat_summary().contains("0 verified") && hardware.compat_summary().contains("VERIFIED needs a recorded run"),
+        hardware.compat_summary(),
+    );
+    let report_path = std::env::temp_dir().join("aether-hardware-report-selftest.txt");
+    let lines = hardware.export_report(&report_path).unwrap_or(0);
+    let text = std::fs::read_to_string(&report_path).unwrap_or_default();
+    checks.check(
+        "the diagnostic report exports every section",
+        lines > 20 && text.contains("Compatibility") && text.contains("Diagnostics") && text.contains("No physical machine has been tested"),
+        format!("{lines} lines"),
+    );
+    let _ = std::fs::remove_file(&report_path);
+    checks.check("a firmware write without approval is refused", !hardware.firmware_update(false), "accepted");
+    checks.check("no firmware command ran without approval", !runner.ran("fwupdmgr update"), "ran");
+    checks.check("fwupd absence is stated, not guessed", hardware.firmware.tool.is_none() && hardware.firmware.note.contains("not installed"), hardware.firmware.note.clone());
+
     // 3. Diagnostics on the populated machine.
     checks.check("all diagnostics start", hardware.diagnose_all(), "refused");
     pump_until(&mut hardware, |h| h.diagnostics.iter().all(|diag| diag.state != DiagState::Running) && !h.job_running(), 3_000);

@@ -564,6 +564,32 @@ fn observability(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     c.truth("the report returns when the module is on", on.first().is_some_and(|line| line.starts_with("Uptime")), on.first().cloned().unwrap_or_default());
 }
 
+fn hardware_compat(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("hardware-compat"));
+    h.settle(2);
+    let counts = h.core.hardware.compat_counts();
+    c.truth(
+        "the compatibility summary is derived from the devices",
+        counts.iter().sum::<usize>() == h.core.hardware.devices.len(),
+        format!("{counts:?} for {} device(s)", h.core.hardware.devices.len()),
+    );
+    c.truth("no device is claimed verified", counts[0] == 0, format!("{} verified", counts[0]));
+
+    // The Export report button sends this command; it must write a real file.
+    let path = h.core.config_path("hardware-report.txt");
+    h.core.handle(Cmd::HardwareExport);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    c.truth(
+        "the exported report holds the sections a person needs",
+        text.contains("Aether hardware report") && text.contains("Compatibility") && text.contains("Diagnostics"),
+        format!("{} byte(s) at {}", text.len(), path.display()),
+    );
+    let _ = std::fs::remove_file(&path);
+
+    // A firmware write is refused before approval, whatever fwupd says.
+    c.truth("a firmware write needs approval", !h.core.hardware.firmware_update(false), "accepted");
+}
+
 fn console(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("console"));
     h.settle(2);
@@ -1725,6 +1751,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         audio(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);
+        hardware_compat(args, theme, &mut c);
         a11y_tree(args, theme, &mut c);
         results.passed += c.passed;
         results.failed += c.failed;

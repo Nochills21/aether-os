@@ -244,6 +244,9 @@ pub enum Cmd {
     HardwareDiagnose(String),
     HardwareDiagnoseAll,
     HardwareInstall(String),
+    HardwareFirmwareCheck,
+    HardwareFirmwareUpdate,
+    HardwareExport,
     HardwareCancel,
     PowerRefresh,
     PowerProfile(crate::power::Profile),
@@ -3140,6 +3143,9 @@ impl ShellCore {
                             }
                         }
                     }
+                    Some("hardware-firmware") => {
+                        self.hardware.firmware_update(true);
+                    }
                     Some("recovery-delete") => {
                         if let Some(id) = target_id {
                             self.recovery.delete_snapshot(&id, true);
@@ -3547,6 +3553,36 @@ impl ShellCore {
                     target: None,
                     target_id: Some(id),
                 });
+            }
+            Cmd::HardwareFirmwareCheck => {
+                self.hardware.notice = None;
+                if !self.hardware.firmware_check() {
+                    if let Some(note) = self.hardware.notice.clone() {
+                        self.toast = Some((note, Instant::now()));
+                    }
+                }
+            }
+            Cmd::HardwareFirmwareUpdate => {
+                if self.hardware.firmware.tool.is_none() {
+                    self.toast = Some(("fwupd is not installed; firmware updates are unavailable here.".into(), Instant::now()));
+                } else {
+                    self.dialog = Some(Dialog {
+                        title: "Write firmware to this machine?".into(),
+                        body: "fwupd writes only offers signed through LVFS. A firmware change can stop this machine from starting, so keep the power connected and do not interrupt it. This cannot be undone from Aether.".into(),
+                        confirm: "Write firmware".into(),
+                        action: "hardware-firmware".into(),
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: None,
+                    });
+                }
+            }
+            Cmd::HardwareExport => {
+                let path = self.config_path("hardware-report.txt");
+                match self.hardware.export_report(&path) {
+                    Ok(lines) => self.toast = Some((format!("Hardware report: {lines} lines at {}", path.display()), Instant::now())),
+                    Err(why) => self.toast = Some((why, Instant::now())),
+                }
             }
             Cmd::HardwareCancel => self.hardware.cancel_job(),
             Cmd::PowerRefresh => self.power.refresh(),

@@ -23,6 +23,7 @@ pub mod memory;
 pub mod modules;
 pub mod fileops;
 pub mod focus;
+pub mod hardware_compat;
 pub mod health;
 pub mod intel;
 pub mod library;

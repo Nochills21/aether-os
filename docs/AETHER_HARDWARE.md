@@ -104,6 +104,21 @@ One window (`WindowId::Hardware`, 960×640) with four sections:
 
 No decorative cards: every card carries a number, a state or an action.
 
+**Export report** writes the same readings to `hardware-report.txt` in the
+config directory: system, package manager, firmware state, every device with
+driver and compatibility level, diagnostics, temperatures, problems and the
+untested manufacturer list. That file is step one of the diagnostic collection
+guide in `docs/AETHER_HARDWARE_COMPAT.md`.
+
+### Firmware
+
+The Drivers section shows the fwupd version, or says fwupd is not installed.
+**Check** runs `fwupdmgr get-updates --no-reboot-check` and is read-only.
+**Write…** opens a confirmation dialog first; the engine refuses an unapproved
+write, and after approval runs `fwupdmgr update --no-reboot-check -y`. fwupd
+writes only offers that match signed LVFS metadata, and Aether never fetches
+firmware from a website.
+
 ## 4. Diagnostics
 
 Eleven checks, each of which reports one of four honest outcomes: **measured:
@@ -149,6 +164,20 @@ driver, and the window states that in the advice card.
 
 ## 6. Compatibility database
 
+Mission 58 moved the database into code: `shell/src/hardware_compat.rs` holds
+the rows, the four levels and the evidence rule, and every device row in the
+window shows its level. The overview prints the counts, including an explicit
+"0 verified" while no machine has been tested. The full compatibility contract
+is `docs/AETHER_HARDWARE_COMPAT.md`; the per-model test plan is
+`docs/HARDWARE_TEST_MATRIX.md`.
+
+| Level | Meaning |
+|---|---|
+| VERIFIED | Tested on that physical machine, with the report committed. A row carries a `TestRecord` or it cannot say VERIFIED. |
+| COMPATIBLE | An upstream driver supports it; Aether has not tested it. |
+| PARTIAL | Works, with a named feature missing or unreliable. |
+| UNSUPPORTED | Known problems prevent reliable use. |
+
 This is the honest state of it, on 6 December 2026:
 
 | Hardware | Kernel | Driver | Firmware | Working | Known problems | Configuration |
@@ -178,7 +207,7 @@ firmware versions written down.
 ## 8. Testing
 
 `aether-shell --test-hardware` drives the real engine against a scripted
-`Runner`, so it runs on any host: **80 checks, 0 failures** on 6 December 2026.
+`Runner`, so it runs on any host: **88 checks, 0 failures** on 6 December 2026.
 
 Coverage:
 
@@ -218,3 +247,7 @@ appear, then checks the source and document exist. It is part of
   package, offers the install behind a confirmation.
 - It cannot measure GPU usage or per-process hardware counters; the dashboard
   shows temperature and driver state, not an invented utilisation figure.
+- It cannot update firmware when fwupd is absent, and it never downloads
+  firmware or drivers from outside the distribution's signed repositories.
+- It cannot mark a device VERIFIED. Only a recorded run on that physical machine
+  can, and none exists for v0.0.1.
