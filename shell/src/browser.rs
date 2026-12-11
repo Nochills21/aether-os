@@ -1302,6 +1302,8 @@ pub struct Browser {
     last_refresh: Instant,
     last_memory: Instant,
     next_id: u64,
+    /// Set by `deferred`: the saved session has not been read yet.
+    state_pending: bool,
 }
 
 struct Probe {
@@ -1311,11 +1313,41 @@ struct Probe {
 
 impl Browser {
     pub fn new(runner: Arc<dyn Runner>) -> Self {
-        let config_path = config_path();
-        let saved = load_from(&config_path);
-        let mut browser = Self::blank(runner, config_path, saved);
+        let mut browser = Self::deferred(runner);
+        browser.ensure_state();
+        browser
+    }
+
+    /// A browser whose saved session has not been read yet. The shell uses this
+    /// when the Browser module is off: no file read, no tab, bookmark or
+    /// history list until the module is turned on.
+    pub fn deferred(runner: Arc<dyn Runner>) -> Self {
+        let path = config_path();
+        let mut browser = Self::blank(runner, path, SavedBrowser::default());
+        browser.state_pending = true;
         browser.restore();
         browser
+    }
+
+    /// Read the saved session once. A second call does nothing. With the
+    /// module off this never runs, so the state is absent, not merely hidden.
+    pub fn ensure_state(&mut self) {
+        if !self.state_pending {
+            return;
+        }
+        let saved = load_from(&self.config_path);
+        let runner = self.runner.clone();
+        *self = Self::blank(runner, self.config_path.clone(), saved);
+        self.restore();
+    }
+
+    /// True only between `deferred` and the first `ensure_state`.
+    pub fn state_pending(&self) -> bool {
+        self.state_pending
+    }
+
+    pub fn session_path(&self) -> &std::path::Path {
+        &self.config_path
     }
 
     fn blank(runner: Arc<dyn Runner>, config_path: PathBuf, saved: SavedBrowser) -> Self {
@@ -1353,6 +1385,7 @@ impl Browser {
             last_refresh: Instant::now() - REFRESH_INTERVAL,
             last_memory: Instant::now(),
             next_id,
+            state_pending: false,
         }
     }
 
@@ -1963,6 +1996,11 @@ impl Browser {
     // -- persistence -------------------------------------------------------
 
     pub fn save(&mut self) {
+        // With the module off the session was never read, so it must not be
+        // written: an empty browser would erase the saved one.
+        if self.state_pending {
+            return;
+        }
         self.saved = SavedBrowser {
             prefs: self.prefs.clone(),
             tabs: self.tabs.clone(),

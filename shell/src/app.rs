@@ -685,7 +685,9 @@ impl ShellCore {
             display_audio: crate::display_audio::DisplayAudio::new(Arc::new(crate::store::RealRunner)),
             dev: crate::dev::Dev::new(Arc::new(crate::store::RealRunner)),
             gaming: crate::gaming::Gaming::new(Arc::new(crate::store::RealRunner)),
-            browser: crate::browser::Browser::new(Arc::new(crate::store::RealRunner)),
+            // The Browser session is the largest optional state. It is not read
+            // here: load_extras reads it only when the module is on.
+            browser: crate::browser::Browser::deferred(Arc::new(crate::store::RealRunner)),
             organization: crate::organization::Organization::new(),
             builder: crate::builder::Builder::new(),
             spaces: crate::spaces::Spaces::load(Some(&crate::prefs::default_path().with_file_name("spaces.conf"))),
@@ -1902,6 +1904,11 @@ impl ShellCore {
         self.displays = crate::displays::Displays::parse(&text("displays.txt"));
         self.updates = crate::updates::Updates::parse(self.updates.source.clone(), &text("updates.txt"));
         self.modules = crate::modules::Manager::parse(&self.config_dir, &text("modules.txt"));
+        // The Browser session loads only when its module is on. With it off,
+        // the state file is never read and its lists never exist.
+        if self.modules.is_on("app.browser") {
+            self.browser.ensure_state();
+        }
         self.intel.parse_grants(&text("permissions.txt"));
         let pins = text("dock-pins.txt");
         if !pins.trim().is_empty() {
@@ -4429,6 +4436,22 @@ impl ShellCore {
                     crate::memory::mib(crate::modules::binary_bytes()),
                     self.config_dir.display()
                 );
+                // The Browser session is the largest optional state. Say
+                // whether it was read, so a memory figure can be read with it.
+                println!(
+                    "memory: browser session: {}",
+                    if self.browser.state_pending() {
+                        "not read (the Browser module is off)".to_string()
+                    } else {
+                        format!(
+                            "{} tab(s), {} history entry(ies), {} bookmark(s) read from {}",
+                            self.browser.tabs.len(),
+                            self.browser.history.len(),
+                            self.browser.bookmarks.len(),
+                            self.browser.session_path().display()
+                        )
+                    }
+                );
                 self.print_memory("cold start", crate::memory::IDLE_BUDGET);
                 for id in [WindowId::Files, WindowId::Terminal, WindowId::Hub] {
                     self.open(id);
@@ -5480,7 +5503,14 @@ impl ShellCore {
                     WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
-                    WindowId::Browser => crate::screens::browser::draw(&mut self.browser, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Browser => {
+                        // A late enable reads the session on the first frame
+                        // that needs it; when it is already on this is a no-op.
+                        if self.modules.is_on("app.browser") {
+                            self.browser.ensure_state();
+                        }
+                        crate::screens::browser::draw(&mut self.browser, &self.theme, ty, body_ui, body, &mut self.focus)
+                    }
                     WindowId::Spaces => crate::screens::spaces::draw(&mut self.spaces, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::Skills => crate::screens::skills::draw(&mut self.skills_flow, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::Organization => crate::screens::organization::draw(&mut self.organization, &self.theme, ty, body_ui, body, &mut self.focus),

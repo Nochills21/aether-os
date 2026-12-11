@@ -1348,3 +1348,40 @@ cases against the newly built stub. The four compatibility levels are unchanged:
 0 verified, no physical machine, and the matrix is still a test plan. The layout
 limitation is still stated the same way: the offscreen renderer returns "not
 implemented", so the 960×640 evidence is a rect check, not a screenshot.
+
+## Wave 3 follow-up 19 — the browser session loads only when its module is on
+
+Turning optional modules off saved no memory, and that was structural, not a
+bug in the switch: the shell is one binary and `ShellCore::new` built every
+engine, including the Browser, which read its whole saved session from disk.
+The module switch gated what a person could open, not what was loaded.
+
+The Browser is the largest optional state (tabs, history and bookmarks in one
+JSON file). It is now deferred:
+
+- `Browser::deferred` builds an empty browser and records that the session is
+  pending; `Browser::ensure_state` reads the file once and is a no-op after;
+- `ShellCore::new` uses `deferred`, and `load_extras` calls `ensure_state` only
+  when `app.browser` is on, after `modules.txt` is parsed;
+- the Hub's On press reads the session at that moment, and the first frame that
+  draws the window reads it as a fallback;
+- `save()` refuses to write while the state is pending, so an off module cannot
+  overwrite a real session with an empty one;
+- `--memory-demo` prints `browser session: N tab(s), M history entry(ies), K
+  bookmark(s) read from ...` or `browser session: not read (the Browser module
+  is off)`, so every figure below is tied to a stated state.
+
+Measured on this host, release build, 4 runs each, alternating on and off, same
+1,003,093-byte session (12 tabs, 6,000 history entries, 400 bookmarks):
+
+| Point | On | Off | Difference |
+| --- | --- | --- | --- |
+| Cold start | 175.8 MiB | 173.6 MiB | +2.2 MiB |
+| Idle after closing windows | 193.2 MiB | 190.4 MiB | +2.8 MiB |
+
+Idle runs did not overlap: on 192.8–193.4, off 190.2–190.6. The demo stated
+`12 tab(s), 6000 history entry(ies), 400 bookmark(s) read` in every on run and
+`not read (the Browser module is off)` in every off run. With no saved session
+the difference is not measurable (191.0 on against 190.5 off), which is the
+right result: the cost is the state, not the feature. The full method and its
+limits are in `docs/ZEN_LITE.md` §3.

@@ -132,6 +132,49 @@ no disabled feature and no site forced into a degraded path. Frame times are
 shown only when a page reported them (`worst_frame_ms`); there is no benchmark
 in this window, and no synthetic FPS.
 
+### Startup state
+
+The saved session is the largest optional state in the shell: tabs, history and
+bookmarks are one JSON file, up to `MAX_HISTORY` on the record path but any
+length on disk. Turning the module off used to free nothing, because the binary
+is one file and every engine was built at startup anyway.
+
+The session now loads only when the Browser module is on:
+
+- at boot, `load_extras` reads `session.json` only if `app.browser` is on;
+- turning the module on in the Hub reads it at that moment;
+- the first frame that needs the window reads it, as a fallback;
+- with the module off, `Browser::deferred` holds no tabs, no history and no
+  bookmarks, and `save()` refuses to write, so an empty browser cannot erase a
+  real session.
+
+`--memory-demo` now prints which case it is in, so a memory figure can be read
+with it: `browser session: 12 tab(s), 6000 history entry(ies), 400 bookmark(s)
+read from ...` or `browser session: not read (the Browser module is off)`.
+
+#### Measured on this host (Windows, release build, four runs each)
+
+Session: 1,003,093 bytes, 12 tabs, 6,000 history entries, 400 bookmarks.
+MiB of working set, this process only, median of four runs:
+
+| Point | Module on | Module off | Difference |
+| --- | --- | --- | --- |
+| Cold start | 175.8 | 173.6 | +2.2 MiB |
+| Idle after closing the windows | 193.2 | 190.4 | +2.8 MiB |
+
+Ranges did not overlap: on 192.8–193.4 at idle, off 190.2–190.6. With no saved
+session the difference is not measurable (191.0 against 190.5, inside the noise
+of the 0.1 MiB print step). The cost is the state, not the feature: 6,000
+history entries and 400 bookmarks in, about 2.8 MiB resident; none of it when
+the module is off. Private bytes stayed nearly flat (243–246 MiB on, 241–244 MiB
+off), so the figure above is the honest reading and not a claim about private
+memory.
+
+Limits: one host, one release build, `--memory-demo` working set only; the
+number scales with the session file, and this file is larger than the 400-entry
+cap the record path enforces. Do not read 2.8 MiB as the cost of the Browser
+feature, only as the cost of this saved state.
+
 ### Measurement
 
 `sample_memory()` reads `sysinfo` and sums only Gecko's processes — the browser
