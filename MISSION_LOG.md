@@ -45,7 +45,7 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 108 paths.
+- Roadmap checker: 23 specifications, 109 paths.
 - `tests/run-all.sh`: 22 passed, 0 failed, 1 skipped (shellcheck not installed).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
@@ -1445,3 +1445,43 @@ design; the real Hub shows the config folder sizes.
 
 `README.md` lists the command beside the other probes. Nothing about the module
 format, the rows or the gate changed: this is a reader, not a second code path.
+
+## Wave 3 follow-up 22 — memory per row, with a before and an after
+
+One summary number cannot show what a mission cost. `scripts/measure-memory.sh`
+now records one section per queue row and phase in
+`design/renders/perf/MEMORY.md`: cold start, multitasking, idle after closing,
+and the process tree sampled while the demo runs. It starts the release binary
+with `--memory-demo` in a temporary state folder, so it reads the same three
+phase lines the binary prints and nothing is estimated.
+
+    bash scripts/measure-memory.sh 19 current
+    memory: 19 — current
+    memory: cold start 174.4 MiB, multitasking 190.6 MiB, idle 191.5 MiB (working set)
+    memory: process tree: 1 process(es) seen
+    memory: recorded in design/renders/perf/MEMORY.md
+
+The section it wrote on this host:
+
+| Phase | Working set | Private | Peak | Children |
+| --- | --- | --- | --- | --- |
+| Cold start | 174.4 MiB | 248.2 MiB | 192.4 MiB | 1, 7.4 MiB |
+| Multitasking: Files, Terminal and Hub open | 190.6 MiB | 243.5 MiB | 192.4 MiB | 0, 0.0 MiB |
+| Idle after closing them | 191.5 MiB | 243.5 MiB | 192.4 MiB | 0, 0.0 MiB |
+
+The tree in that run was the shell alone (192.8 MiB) plus the parent id; the
+sampler records every process it sees under the shell, so a child that appears
+is kept even after it exits. `scripts/process-tree.ps1` walks Win32 children
+every 500 ms; the Linux branch uses `ps` and is written but not run on this
+host, and the record says so when no sampler runs.
+
+A row must be measured twice to be a comparison: `before` before the change and
+`after` on the same row. A single measurement is marked `current`, so it cannot
+be mistaken for a pair. Mission 19 has only `current` here because its earlier
+phases were recorded by hand in follow-ups 19 and 20; the attempt to rebuild
+commit `0981a34` in a separate folder failed in `parking_lot_core`, so no second
+number was invented.
+
+The script fails with a usage error without a row or phase, rejects an unknown
+phase, refuses a missing binary, and fails when any phase line is absent from
+the demo output.

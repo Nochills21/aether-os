@@ -293,6 +293,11 @@ physical hardware, multi-monitor, signing, deployment transport.
 
 ## Dependency-ordered work queue
 
+Memory figures for a row are recorded outside this list, so a change has a
+before and an after: `bash scripts/measure-memory.sh <row> before`, then the
+same command with `after`. The record, with the process tree, is
+`design/renders/perf/MEMORY.md`.
+
 Every remaining entry is blocked end to end; the inventory above names the
 missing environment for each. The G4 verifier boundary is the only item that was
 locally actionable and is already implemented.
