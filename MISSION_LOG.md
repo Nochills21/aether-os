@@ -1371,17 +1371,44 @@ JSON file). It is now deferred:
   bookmark(s) read from ...` or `browser session: not read (the Browser module
   is off)`, so every figure below is tied to a stated state.
 
-Measured on this host, release build, 4 runs each, alternating on and off, same
+Measured on this host, release build, 6 runs each, alternating on and off, same
 1,003,093-byte session (12 tabs, 6,000 history entries, 400 bookmarks):
 
 | Point | On | Off | Difference |
 | --- | --- | --- | --- |
-| Cold start | 175.8 MiB | 173.6 MiB | +2.2 MiB |
-| Idle after closing windows | 193.2 MiB | 190.4 MiB | +2.8 MiB |
+| Cold start | 176.9 MiB | 174.8 MiB | +2.1 MiB |
+| Idle after closing windows | 194.3 MiB | 192.1 MiB | +2.2 MiB |
 
-Idle runs did not overlap: on 192.8–193.4, off 190.2–190.6. The demo stated
-`12 tab(s), 6000 history entry(ies), 400 bookmark(s) read` in every on run and
-`not read (the Browser module is off)` in every off run. With no saved session
-the difference is not measurable (191.0 on against 190.5 off), which is the
-right result: the cost is the state, not the feature. The full method and its
-limits are in `docs/ZEN_LITE.md` §3.
+Idle runs did not overlap: on 194.1–194.6, off 191.8–192.4. One extra off run
+read 156.8 MiB because the platform trimmed the working set between runs; it is
+not in the median. The demo stated `12 tab(s), 6000 history entry(ies), 400
+bookmark(s) read` in every on run and `not read (the Browser module is off)` in
+every off run. With no saved session the difference is not measurable (191.0 on
+against 190.5 off), which is the right result: the cost is the state, not the
+feature. The full method and its limits are in `docs/ZEN_LITE.md` §3.
+
+## Wave 3 follow-up 20 — the Browser toggle is exercised, not assumed
+
+Follow-up 19 proved the load path through `--memory-demo` and the module list
+but never drove the in-app toggle. The interaction suite now does, with real
+pointer events on the Hub row `mod-app.browser`:
+
+- `off|app.browser` and a seeded session in the state folder before boot; after
+  the window is up the browser has read the file 0 times, holds no history, and
+  a `save()` leaves the file byte-for-byte unchanged;
+- one click on the row turns the module on and reads the session exactly once:
+  5 tabs, 120 history entries and 3 bookmarks become visible;
+- `modules.enable` while already loaded leaves `state_reads()` at 1;
+- a second click turns it off, the loaded state stays consistent, and a save
+  keeps `https://example.com/119` in the file instead of writing an empty one.
+
+`Browser` now counts its session reads (`state_reads()`), so "exactly once" is
+an observed number, not an inference. As a negative control, the save guard was
+disabled and the same run failed 4 assertions, including "an off module never
+overwrites the saved session"; with the guard restored the suite is 371 passed,
+0 failed. `README.md` now states 371 synthetic-input assertions.
+
+The numbers were re-measured after the change, 6 runs each: cold start 176.9
+against 174.8 MiB (+2.1), idle after closing 194.3 against 192.1 MiB (+2.2),
+ranges as above. The change adds a counter and a test, so the state cost is
+unchanged and the figure moved only by run-to-run noise.

@@ -1395,6 +1395,10 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                                 if let Some(window) = crate::modules::find(&row.id).and_then(|module| module.window).and_then(crate::app::WindowId::from_key) {
                                     cmds.push(Cmd::Close(window));
                                 }
+                            } else if row.id == "app.browser" {
+                                // Turning the module on reads its session at
+                                // that moment, not on the next window frame.
+                                core.browser.ensure_state();
                             }
                         }
                         Err(why) => note = why,

@@ -152,27 +152,43 @@ The session now loads only when the Browser module is on:
 with it: `browser session: 12 tab(s), 6000 history entry(ies), 400 bookmark(s)
 read from ...` or `browser session: not read (the Browser module is off)`.
 
-#### Measured on this host (Windows, release build, four runs each)
+#### Measured on this host (Windows, release build, six runs each)
 
 Session: 1,003,093 bytes, 12 tabs, 6,000 history entries, 400 bookmarks.
-MiB of working set, this process only, median of four runs:
+MiB of working set, this process only, median of six runs:
 
 | Point | Module on | Module off | Difference |
 | --- | --- | --- | --- |
-| Cold start | 175.8 | 173.6 | +2.2 MiB |
-| Idle after closing the windows | 193.2 | 190.4 | +2.8 MiB |
+| Cold start | 176.9 | 174.8 | +2.1 MiB |
+| Idle after closing the windows | 194.3 | 192.1 | +2.2 MiB |
 
-Ranges did not overlap: on 192.8–193.4 at idle, off 190.2–190.6. With no saved
-session the difference is not measurable (191.0 against 190.5, inside the noise
-of the 0.1 MiB print step). The cost is the state, not the feature: 6,000
-history entries and 400 bookmarks in, about 2.8 MiB resident; none of it when
-the module is off. Private bytes stayed nearly flat (243–246 MiB on, 241–244 MiB
-off), so the figure above is the honest reading and not a claim about private
-memory.
+Idle runs did not overlap: on 194.1–194.6, off 191.8–192.4. One further off run
+reported 156.8 MiB; the platform trimmed the process's working set between runs,
+so that single reading is not in the median. With no saved session the
+difference is not measurable (191.0 against 190.5 in the earlier four-run
+comparison), which is the right result: the cost is the state, not the feature.
+The figure is about 2.2 MiB resident for 6,000 history entries and 400 bookmarks
+in; none of it when the module is off. Private bytes stayed nearly flat, so
+this is not a claim about private memory.
 
-Limits: one host, one release build, `--memory-demo` working set only; the
+The toggle path is tested, not assumed. The interaction suite starts the shell
+with `off|app.browser` in `modules.txt` and a seeded session, then:
+
+- after the window is up, the browser has read the file 0 times and holds no
+  history, and a `save()` leaves the file byte-for-byte unchanged;
+- a real pointer click on the Hub row `mod-app.browser` turns the module on and
+  the session is read exactly once: 5 tabs, 120 history entries and 3 bookmarks
+  become visible, and `state_reads()` stays at 1;
+- enabling the module again while it is already loaded does not read again;
+- a second click turns it off, the loaded state stays consistent, and a save
+  writes the real session rather than an empty one.
+
+The suite fails if the save guard is removed: the same run then reports 4 failed
+assertions, including "an off module never overwrites the saved session".
+
+Limits: one host, one release build, `--memory-demo` working set only. The
 number scales with the session file, and this file is larger than the 400-entry
-cap the record path enforces. Do not read 2.8 MiB as the cost of the Browser
+cap the record path enforces. Do not read 2.2 MiB as the cost of the Browser
 feature, only as the cost of this saved state.
 
 ### Measurement

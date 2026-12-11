@@ -1304,6 +1304,8 @@ pub struct Browser {
     next_id: u64,
     /// Set by `deferred`: the saved session has not been read yet.
     state_pending: bool,
+    /// How many times the session file was read. Never above one.
+    state_reads: u32,
 }
 
 struct Probe {
@@ -1336,9 +1338,17 @@ impl Browser {
             return;
         }
         let saved = load_from(&self.config_path);
+        let reads = self.state_reads + 1;
         let runner = self.runner.clone();
         *self = Self::blank(runner, self.config_path.clone(), saved);
+        self.state_reads = reads;
         self.restore();
+    }
+
+    /// How many times the saved session was read. The test suite asserts that
+    /// this stays at one however often the module is enabled.
+    pub fn state_reads(&self) -> u32 {
+        self.state_reads
     }
 
     /// True only between `deferred` and the first `ensure_state`.
@@ -1386,6 +1396,7 @@ impl Browser {
             last_memory: Instant::now(),
             next_id,
             state_pending: false,
+            state_reads: 0,
         }
     }
 

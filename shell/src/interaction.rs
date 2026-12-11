@@ -812,6 +812,142 @@ fn modules(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The Browser session is the largest optional state. This drives the real Hub
+/// toggle with pointer events: off at startup, on through the row, off again,
+/// and checks the read count, the visible data and the save refusal.
+struct SessionEnv(Option<std::ffi::OsString>);
+
+impl SessionEnv {
+    fn set(path: &std::path::Path) -> Self {
+        let old = std::env::var_os("AETHER_ZEN_LITE_CONFIG");
+        std::env::set_var("AETHER_ZEN_LITE_CONFIG", path);
+        Self(old)
+    }
+}
+
+impl Drop for SessionEnv {
+    fn drop(&mut self) {
+        match &self.0 {
+            Some(old) => std::env::set_var("AETHER_ZEN_LITE_CONFIG", old),
+            None => std::env::remove_var("AETHER_ZEN_LITE_CONFIG"),
+        }
+    }
+}
+
+fn browser_lazy(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    use crate::browser::{Bookmark, HistoryEntry, SavedBrowser, Tab};
+    let state = state_path("browser-lazy");
+    let dir = state.parent().expect("state dir").to_path_buf();
+    let session = dir.join("zen-session.json");
+    let saved = SavedBrowser {
+        tabs: (1..=5)
+            .map(|i| Tab { id: i, title: format!("Tab {i}"), url: format!("https://example.org/{i}"), last_active: 1765000000 + i, ..Tab::default() })
+            .collect(),
+        active: Some(1),
+        next_id: 6,
+        bookmarks: (0..3)
+            .map(|i| Bookmark { title: format!("Book {i}"), url: format!("https://example.net/{i}"), at: 1764000000 + i, folder: "Reading".into() })
+            .collect(),
+        history: (0..120)
+            .map(|i| HistoryEntry { title: format!("Page {i}"), url: format!("https://example.com/{i}"), at: 1764000000 + i * 60 })
+            .collect(),
+        clean: true,
+        ..SavedBrowser::default()
+    };
+    let seeded = crate::browser::save_to(&session, &saved).is_ok();
+    c.truth("a session is saved for the lazy-load test", seeded, "the seed file was not written");
+    std::fs::write(dir.join("modules.txt"), "off|app.browser\n").ok();
+    let before = std::fs::read(&session).unwrap_or_default();
+    let _env = SessionEnv::set(&session);
+
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state);
+    h.settle(3);
+    c.truth(
+        "with the module off the browser reads no session at startup",
+        h.core.browser.state_reads() == 0 && h.core.browser.state_pending() && h.core.browser.history.is_empty(),
+        format!(
+            "reads {}, pending {}, {} history entry(ies)",
+            h.core.browser.state_reads(),
+            h.core.browser.state_pending(),
+            h.core.browser.history.len()
+        ),
+    );
+    // A save from a browser that never read the file must not replace it.
+    h.core.browser.save();
+    c.truth(
+        "an off module never overwrites the saved session",
+        std::fs::read(&session).unwrap_or_default() == before,
+        "the session file changed",
+    );
+
+    h.core.hub.section = crate::screens::hub::Section::Modules;
+    h.core.handle(Cmd::Open(WindowId::Hub));
+    h.settle(2);
+    let Some(row) = h.rect_of(egui::Id::new(("hub", "mod-app.browser"))) else {
+        c.truth("the Hub draws the Browser module row", false, "the row was not drawn");
+        return;
+    };
+    h.click(row.center());
+    h.settle(1);
+    c.truth(
+        "the Hub toggle turns the Browser module on",
+        h.core.modules.is_on("app.browser"),
+        "the module stayed off",
+    );
+    c.truth(
+        "turning it on reads the session exactly once",
+        h.core.browser.state_reads() == 1 && !h.core.browser.state_pending(),
+        format!("reads {}, pending {}", h.core.browser.state_reads(), h.core.browser.state_pending()),
+    );
+    c.truth(
+        "the saved tabs, history and bookmarks become visible",
+        h.core.browser.tabs.len() == 5 && h.core.browser.history.len() == 120 && h.core.browser.bookmarks.len() == 3,
+        format!(
+            "{} tab(s), {} history, {} bookmark(s)",
+            h.core.browser.tabs.len(),
+            h.core.browser.history.len(),
+            h.core.browser.bookmarks.len()
+        ),
+    );
+
+    // Enabling a browser that is already loaded must not read the file again.
+    c.truth("an already loaded module can be enabled again", h.core.modules.enable("app.browser").is_ok(), "enable failed");
+    h.settle(1);
+    c.truth(
+        "an already loaded module is not read again",
+        h.core.browser.state_reads() == 1,
+        format!("reads {}", h.core.browser.state_reads()),
+    );
+
+    // The same row turns it off. The loaded state stays consistent, and a save
+    // writes the real data, not an empty session.
+    let row = h.rect_of(egui::Id::new(("hub", "mod-app.browser"))).expect("row redrawn");
+    h.click(row.center());
+    h.settle(1);
+    c.truth(
+        "the Hub toggle turns the Browser module off again",
+        !h.core.modules.is_on("app.browser"),
+        "the module stayed on",
+    );
+    c.truth(
+        "the loaded state stays consistent while the module is off",
+        h.core.browser.state_reads() == 1 && h.core.browser.history.len() == 120 && !h.core.browser.state_pending(),
+        format!(
+            "reads {}, {} history, pending {}",
+            h.core.browser.state_reads(),
+            h.core.browser.history.len(),
+            h.core.browser.state_pending()
+        ),
+    );
+    h.core.browser.save();
+    let text = std::fs::read_to_string(&session).unwrap_or_default();
+    c.truth(
+        "a save after the toggle keeps the real session",
+        text.contains("https://example.com/119") && text.contains("Page 119"),
+        format!("{} bytes kept", text.len()),
+    );
+}
+
 fn updates(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("updates"));
     h.settle(2);
@@ -1745,6 +1881,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         displays(args, theme, &mut c);
         updates(args, theme, &mut c);
         modules(args, theme, &mut c);
+        browser_lazy(args, theme, &mut c);
         sdk(args, theme, &mut c);
         extensions(args, theme, &mut c);
         console(args, theme, &mut c);
