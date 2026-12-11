@@ -1689,6 +1689,83 @@ impl ShellCore {
         self.obs.report().lines()
     }
 
+    /// `--modules-demo`: drive the real module switch and print every step, so
+    /// the gate is shown by output, not only by the interaction suite.
+    pub fn demo_modules(&mut self) -> Result<(), String> {
+        fn line(failures: &mut u32, ok: bool, text: String) {
+            println!("modules: {}{text}", if ok { "" } else { "FAIL: " });
+            if !ok {
+                *failures += 1;
+            }
+        }
+
+        let mut failures = 0u32;
+        let rows = self.modules.rows(&self.config_dir);
+        let core = rows.iter().filter(|row| row.core).count();
+        println!("modules: {} row(s): {core} core, {} optional", rows.len(), rows.len() - core);
+        for row in &rows {
+            println!(
+                "modules: row {} | {} | {} | v{} | needs {} | data {}",
+                row.id,
+                row.name,
+                if row.core { "core" } else if row.on { "on" } else { "off" },
+                row.version,
+                if row.needs.is_empty() { "nothing".to_string() } else { row.needs.join(", ") },
+                crate::health::human_size(row.size)
+            );
+        }
+        println!("modules: summary: {}", self.modules.summary());
+
+        // One optional app, switched off through the same call the Hub uses.
+        let id = "app.files";
+        line(&mut failures, self.modules.is_on(id), format!("{id} starts on"));
+        match self.modules.disable(id) {
+            Ok(text) => println!("modules: disable {id} -> {text}"),
+            Err(why) => line(&mut failures, false, format!("disable {id} -> {why}")),
+        }
+        line(&mut failures, !self.modules.is_on(id), format!("{id} is off after the switch"));
+
+        // The real open path, with the real refusal.
+        self.handle(Cmd::Close(WindowId::Files));
+        self.open(WindowId::Files);
+        let opened = self.windows.iter().any(|window| window.id == WindowId::Files && window.open);
+        let toast = self.toast.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
+        line(
+            &mut failures,
+            !opened && toast.contains("Files is off"),
+            format!("open {id} while off: window open {opened}, answer \"{toast}\""),
+        );
+
+        // What a restart would read back.
+        self.save_extras();
+        for text in self.modules.render().lines() {
+            println!("modules: saved: {text}");
+        }
+        let path = self.config_path("modules.txt");
+        let disk = std::fs::read_to_string(&path).unwrap_or_default();
+        line(
+            &mut failures,
+            disk.contains("off|app.files"),
+            format!("saved file {} keeps off|app.files ({} bytes)", path.display(), disk.len()),
+        );
+
+        // Back on, so the probe leaves the module usable and proves both ways.
+        self.modules.enable(id).ok();
+        self.open(WindowId::Files);
+        let opened = self.windows.iter().any(|window| window.id == WindowId::Files && window.open);
+        line(&mut failures, opened, format!("open {id} when on: window open {opened}"));
+        self.handle(Cmd::Close(WindowId::Files));
+        self.save_extras();
+        for text in self.modules.render().lines() {
+            println!("modules: saved after on: {text}");
+        }
+        println!("modules: summary after the switch: {}", self.modules.summary());
+        if failures > 0 {
+            return Err(format!("modules: {failures} check(s) failed"));
+        }
+        Ok(())
+    }
+
     /// `--observability-demo`: draw real frames, run real actions, and print
     /// the report the Hub prints, including the memory fallback path.
     pub fn demo_observability(&mut self) -> Result<(), String> {

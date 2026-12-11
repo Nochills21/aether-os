@@ -76,6 +76,7 @@ python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
 shell/target/release/aether-shell.exe --test-interactions  # 371 synthetic-input assertions
 shell/target/release/aether-shell.exe --observability-demo # uptime, frame and command time, memory, trace
 shell/target/release/aether-shell.exe --compat-demo      # compatibility levels and an exported hardware report
+shell/target/release/aether-shell.exe --modules-demo     # module rows, one switch off, the refused open, saved state
 python tests/test_interactions.py   # fails when an interaction assertion regresses
 python tests/test_design_renders.py # 5 layout-proof tests -> OK
 bash scripts/check-packages.sh      # 104/104 names resolve in trixie -> PASS

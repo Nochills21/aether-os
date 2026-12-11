@@ -123,6 +123,8 @@ pub struct Args {
     pub observability_demo: bool,
     /// Demo and QA mode: print the compatibility database and export a report.
     pub compat_demo: bool,
+    /// Demo and QA mode: drive the module switch and print the rows, the refusal and the saved state.
+    pub modules_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
     pub test_recovery: bool,
@@ -313,6 +315,7 @@ impl Default for Args {
             intel_demo: false,
             observability_demo: false,
             compat_demo: false,
+            modules_demo: false,
             test_interactions: false,
             test_store: false,
             test_recovery: false,
@@ -453,6 +456,7 @@ fn parse_args() -> Result<Args, String> {
             "--intel-demo" => args.intel_demo = true,
             "--observability-demo" => args.observability_demo = true,
             "--compat-demo" => args.compat_demo = true,
+            "--modules-demo" => args.modules_demo = true,
             "--sdk" => {
                 // Everything after the verb belongs to the SDK, which runs
                 // before any window opens and keeps nothing.
@@ -622,6 +626,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if args.compat_demo {
         hardware::demo_compat()?;
+        return Ok(());
+    }
+
+    if args.modules_demo {
+        // The probe writes its own state folder and removes it again.
+        let root = std::env::temp_dir().join(format!("aether-modules-demo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        let mut demo = args.clone();
+        demo.state_path = Some(root.join("state.toml"));
+        let mut core = app::ShellCore::new(demo, theme.clone());
+        let result = core.demo_modules();
+        let _ = std::fs::remove_dir_all(&root);
+        result?;
         return Ok(());
     }
 

@@ -1412,3 +1412,36 @@ The numbers were re-measured after the change, 6 runs each: cold start 176.9
 against 174.8 MiB (+2.1), idle after closing 194.3 against 192.1 MiB (+2.2),
 ranges as above. The change adds a counter and a test, so the state cost is
 unchanged and the figure moved only by run-to-run noise.
+
+## Wave 3 follow-up 21 — the module switch prints its own evidence
+
+The module manager was only demonstrable in the UI or through the interaction
+suite, so `--modules-demo` now drives it from a terminal. It builds a shell in a
+temporary state folder, prints all 37 rows, turns `app.files` off through the
+same call the Hub uses, asks the real `open` path for the window, prints the
+saved file a restart would read, then turns the module back on and proves the
+window opens.
+
+The output is the evidence, not a summary of it:
+
+    modules: 37 row(s): 6 core, 31 optional
+    modules: row app.files | Files | on | v0.7.0 | needs nothing | data 0 B
+    modules: summary: 37 of 37 modules on, 0 turned off
+    modules: disable app.files -> Files is off. Its files stay; its data is kept.
+    modules: app.files is off after the switch
+    modules: open app.files while off: window open false, answer "Files is off. Turn it on in the Hub Modules section."
+    modules: saved: # Aether modules: the ones a person turned off
+    modules: saved: off|app.files
+    modules: saved file C:\Users\zaidt\AppData\Local\Temp\aether-modules-demo-39132\modules.txt keeps off|app.files (61 bytes)
+    modules: open app.files when on: window open true
+    modules: saved after on: # Aether modules: the ones a person turned off
+    modules: summary after the switch: 37 of 37 modules on, 0 turned off
+
+The probe returns a failure when any check does not hold: the module must start
+on, be off after the switch, the open must be refused with the reason, the saved
+file must contain `off|app.files`, and the same open must work after the switch
+back. The data column reads the demo folder, so it shows 0 B for every row by
+design; the real Hub shows the config folder sizes.
+
+`README.md` lists the command beside the other probes. Nothing about the module
+format, the rows or the gate changed: this is a reader, not a second code path.
