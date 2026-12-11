@@ -1264,5 +1264,52 @@ driver support and the verified list is empty. Suspend and resume, brightness
 keys and keyboard backlight are untested on every machine; the backlight row is
 PARTIAL. Fingerprint readers are PARTIAL. Firmware writes need fwupd, which this
 host does not have, so only the refusal path was exercised here. ARM64, 
-Thunderbolt docks and vendor-only peripherals are out of scope for v0.0.1. The
-compatibility matrix is a test plan, not a support claim.
+Thunderbolt docks and vendor-only peripherals are out of scope for v0.0.1. The compatibility matrix is a test plan, not a support claim.
+
+## Wave 2 follow-up 17 — firmware proven end to end, layout checked at 960×640
+
+**Firmware was only proven on its refusal branch.** `fwupdmgr-stub` is now a
+cargo binary (`src/bin/fwupdmgr-stub.rs`, `test = false` so it adds no test
+target). `--test-hardware` copies it into a temporary folder as `fwupdmgr`, puts
+that folder first on PATH for the test process, and drives the real engine with
+`RealRunner`, so a real child process runs: PATH lookup, job machinery, history.
+
+What the seventeen new checks prove:
+
+- with a PATH that holds no fwupdmgr, the absence is stated and a check is
+  refused with its reason;
+- with the stub first on PATH, `fwupdmgr --version` is read and
+  `fwupdmgr get-updates --no-reboot-check` runs, and the offered UEFI dbx update
+  appears in the job log;
+- `firmware_update(false)` is refused, the notice says "Confirm it first", and
+  the stub log holds no `update` line;
+- `firmware_update(true)` runs exactly `update --no-reboot-check -y`, and the
+  job log shows "Successfully installed";
+- a stub that exits 3 leaves the job Failed and the history not ok, so a
+  failure cannot look like success;
+- no URL ever reaches the stub, so no untrusted source is used;
+- the folder is removed and PATH is restored before the test returns.
+
+`--test-hardware`: 105 checks, 0 failed, exit 0.
+
+**The window layout was assumed, not checked.** The offscreen renderer still
+returns "not implemented", so no screenshot exists. `firmware_layout()` is now
+the one computation both the draw and the test use. Two tests at 960×640 assert
+the firmware card sits inside the window and its scroll area, both buttons sit
+inside the card, `Check` ends before `Write…` begins, the note keeps its 300 px,
+no buttons appear without fwupd, and the Export and Rescan header buttons do not
+collide. The first run failed on the header check (the buttons sit two pixels
+above the content rect by design), and the test was corrected to check the
+window bounds; the firmware card passed first time. The precise limit is now in
+`docs/AETHER_HARDWARE.md` and `docs/AETHER_HARDWARE_COMPAT.md`: layout is
+verified by rect tests, not by pixels.
+
+The four levels are unchanged: `counts()[0]` is 0, every VERIFIED needs a
+`TestRecord`, and the docs keep calling the matrix a test plan.
+
+Tests: 576 across 21 binaries, 0 failed; 360 interaction assertions; 105
+hardware checks; counts PASS (46 claims over 16 files). The stub adds no test
+binary because its bin target sets `test = false`. Its folder is under the
+system temp directory and is deleted by the test; the release build still
+contains the stub next to the shell, which is a packaging decision for the ISO
+build to exclude.

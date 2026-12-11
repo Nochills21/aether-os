@@ -92,6 +92,6 @@ installed". `qemu-system-x86_64`, `qemu-img`, `docker`, `podman`, `debootstrap`,
 `lb`, `xorriso`, `mksquashfs`, `flatpak` and `gcc` are still absent from PATH.
 The Rust toolchain is now available through the project toolchain path
 (`/c/Users/zaidt/.cargo/bin` plus the mingw64 bin directory), which is why the
-native shell and its 574 shell tests build and run; that does not provide a
+native shell and its 576 shell tests build and run; that does not provide a
 Linux userland, kernel or boot tooling. The original "missing rustc/cargo" row
 above records the 5 December state and is left as history.

@@ -10,6 +10,14 @@ license = "GPL-3.0-or-later"
 name = "aether-shell"
 path = "src/main.rs"
 
+# Test-only fake fwupdmgr. It is never installed; the hardware self-test copies
+# it into a temporary folder, puts that folder first on PATH and removes it.
+[[bin]]
+name = "fwupdmgr-stub"
+path = "src/bin/fwupdmgr-stub.rs"
+test = false
+bench = false
+
 [dependencies]
 eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
 egui = "0.29"

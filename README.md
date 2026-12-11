@@ -179,7 +179,7 @@ CI gate covers it.
 
 | Count | Measured from |
 | --- | --- |
-| 574 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
+| 576 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
 | 360 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
@@ -189,7 +189,7 @@ CI gate covers it.
 | 195 design lint checks | `scripts/lint-design.sh` |
 | 23 specifications, 108 paths | `scripts/check-roadmap.py` |
 | 143 AI tests, 141 passed, 2 skipped | `ai/tests` suite |
-| 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 88 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
+| 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
 
 The checker also fails when a quoted count is deleted, and when a measured
 value is not stated in any document. Counts may not be removed to pass it.

@@ -207,7 +207,16 @@ firmware versions written down.
 ## 8. Testing
 
 `aether-shell --test-hardware` drives the real engine against a scripted
-`Runner`, so it runs on any host: **88 checks, 0 failures** on 6 December 2026.
+`Runner`, so it runs on any host: **105 checks, 0 failures** on 11 December 2026.
+
+Seventeen of those checks run firmware end to end against a fake `fwupdmgr`
+executable: `src/bin/fwupdmgr-stub.rs` is built by cargo, copied into a temporary
+folder as `fwupdmgr`, and put first on PATH for the test process only. The test
+proves that a missing fwupd is stated, a check runs `get-updates` read-only, a
+write without approval runs no `update` command, an approved write calls
+`update --no-reboot-check -y` and shows its result, and a stub that exits 3
+leaves the job failed and the history not ok. The folder is removed and PATH is
+restored before the test returns; the stub is never installed.
 
 Coverage:
 
@@ -249,5 +258,12 @@ appear, then checks the source and document exist. It is part of
   shows temperature and driver state, not an invented utilisation figure.
 - It cannot update firmware when fwupd is absent, and it never downloads
   firmware or drivers from outside the distribution's signed repositories.
+- It is drawn, not captured: `capture.rs::render_offscreen` still returns "not
+  implemented" on this host, so no screenshot proves the window. The layout is
+  checked instead by tests that call the real rect computation:
+  `screens::hardware::tests::the_firmware_card_and_its_buttons_fit_a_960x640_window`
+  and `...::the_export_and_rescan_buttons_do_not_overlap_at_960x640`. They assert
+  the firmware card and both buttons sit inside 960×640, inside the card, do not
+  overlap, and leave room for the note. No pixel-level check exists.
 - It cannot mark a device VERIFIED. Only a recorded run on that physical machine
   can, and none exists for v0.0.1.

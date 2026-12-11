@@ -422,7 +422,7 @@ fn drivers(
         let mut y = origin.y;
         // Firmware comes from fwupd and signed LVFS offers only. The write needs
         // an explicit confirmation; the check is read-only.
-        let fw = Rect::from_min_size(Pos2::new(area.left(), y), Vec2::new(area.width(), 62.0));
+        let (fw, check, write) = firmware_layout(Rect::from_min_size(Pos2::new(area.left(), y), Vec2::new(area.width(), 62.0)), hardware.firmware.tool.is_some());
         card(&p, theme, fw);
         p.text(Pos2::new(fw.left() + 12.0, fw.top() + 8.0), Align2::LEFT_TOP, "FIRMWARE", ty.medium(ty.caption), theme.colors.text_tertiary());
         p.text(
@@ -442,12 +442,10 @@ fn drivers(
             ty.regular(ty.caption),
             theme.colors.text_secondary(),
         );
-        if hardware.firmware.tool.is_some() {
-            let check = Rect::from_min_size(Pos2::new(fw.right() - 206.0, fw.center().y - 13.0), Vec2::new(92.0, 26.0));
+        if let (Some(check), Some(write)) = (check, write) {
             if small_button(ui, theme, ty, focus, check, "Check", ButtonKind::Secondary) && !running {
                 cmds.push(Cmd::HardwareFirmwareCheck);
             }
-            let write = Rect::from_min_size(Pos2::new(fw.right() - 106.0, fw.center().y - 13.0), Vec2::new(94.0, 26.0));
             if small_button(ui, theme, ty, focus, write, "Write…", ButtonKind::Ghost) && !running {
                 cmds.push(Cmd::HardwareFirmwareUpdate);
             }
@@ -594,6 +592,20 @@ fn pill(painter: &egui::Painter, theme: &Theme, ty: &Type, center: Pos2, text: &
     rect.right()
 }
 
+/// The firmware card and its two buttons, from one set of numbers. The layout
+/// test asserts these fit a 960x640 window, and `drivers` draws these exact
+/// rects, so the test cannot pass on numbers the window does not use.
+pub fn firmware_layout(area: Rect, tool_present: bool) -> (Rect, Option<Rect>, Option<Rect>) {
+    let card = Rect::from_min_size(area.min, Vec2::new(area.width(), 62.0));
+    let check = Rect::from_min_size(Pos2::new(card.right() - 206.0, card.center().y - 13.0), Vec2::new(92.0, 26.0));
+    let write = Rect::from_min_size(Pos2::new(card.right() - 106.0, card.center().y - 13.0), Vec2::new(94.0, 26.0));
+    if tool_present {
+        (card, Some(check), Some(write))
+    } else {
+        (card, None, None)
+    }
+}
+
 fn small_button(ui: &mut Ui, theme: &Theme, ty: &Type, focus: &mut Focus, rect: Rect, label: &str, kind: ButtonKind) -> bool {
     let response = widgets::put(ui, rect, |ui| widgets::button(ui, theme, ty, focus, label, kind));
     let focused = focus.ring == Some(response.rect);
@@ -645,5 +657,44 @@ fn diag_color(theme: &Theme, state: DiagState) -> egui::Color32 {
         DiagState::Running => theme.colors.accent(),
         DiagState::Unavailable => theme.colors.text_tertiary(),
         DiagState::Idle => theme.colors.text_tertiary(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The window is 960x640 (WindowId::Hardware). These are the same margins
+    /// the draw path uses: a 196 px rail, 24 px content margins, 18 px top and
+    /// 16 px bottom, a 70 px header block, and a scroll area 12 px narrower
+    /// than its body.
+    #[test]
+    fn the_firmware_card_and_its_buttons_fit_a_960x640_window() {
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(960.0, 640.0));
+        let content = Rect::from_min_max(Pos2::new(196.0 + 24.0, 18.0), Pos2::new(960.0 - 24.0, 640.0 - 16.0));
+        let body = Rect::from_min_max(Pos2::new(content.left(), content.top() + 70.0), content.max);
+        let area = Rect::from_min_size(body.min, Vec2::new(body.width() - 12.0, 79.0));
+        let (card, check, write) = firmware_layout(area, true);
+        assert!(screen.contains_rect(card), "card {card:?} outside {screen:?}");
+        assert!(area.contains_rect(card), "card {card:?} outside its scroll area {area:?}");
+        let check = check.expect("fwupd present must draw Check");
+        let write = write.expect("fwupd present must draw Write");
+        assert!(screen.contains_rect(check) && screen.contains_rect(write), "a button is outside the window");
+        assert!(card.contains_rect(check) && card.contains_rect(write), "a button is outside the card");
+        assert!(check.right() < write.left(), "buttons overlap: {check:?} {write:?}");
+        assert!(check.width() >= 92.0 && write.width() >= 94.0);
+        assert!(card.width() - 300.0 > 0.0, "the firmware note has no room: {}", card.width());
+        let (_, none_check, none_write) = firmware_layout(area, false);
+        assert!(none_check.is_none() && none_write.is_none(), "buttons drawn without fwupd");
+    }
+
+    #[test]
+    fn the_export_and_rescan_buttons_do_not_overlap_at_960x640() {
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(960.0, 640.0));
+        let content = Rect::from_min_max(Pos2::new(220.0, 18.0), Pos2::new(936.0, 624.0));
+        let rescan = Rect::from_min_size(Pos2::new(content.right() - 92.0, content.top() - 2.0), Vec2::new(92.0, 28.0));
+        let export = Rect::from_min_size(Pos2::new(content.right() - 224.0, content.top() - 2.0), Vec2::new(124.0, 28.0));
+        assert!(export.right() < rescan.left(), "export {export:?} overlaps rescan {rescan:?}");
+        assert!(screen.contains_rect(export) && screen.contains_rect(rescan), "a header button leaves the window");
     }
 }

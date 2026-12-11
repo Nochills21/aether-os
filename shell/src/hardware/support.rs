@@ -483,8 +483,141 @@ pub fn self_test() -> i32 {
         "destructive command",
     );
 
+    firmware_end_to_end(&mut checks);
+
     println!("\nhardware self-test: {} passed, {} failed", checks.passed, checks.failed);
     if checks.failed == 0 { 0 } else { 1 }
+}
+
+/// Find the stub binary cargo built next to the shell: `fwupdmgr-stub`. The
+/// release and debug layouts put it one level above `deps`.
+fn find_stub() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let name = if cfg!(windows) { "fwupdmgr-stub.exe" } else { "fwupdmgr-stub" };
+    let mut candidates = vec![dir.join(name)];
+    if let Some(parent) = dir.parent() {
+        candidates.push(parent.join(name));
+        if let Some(grand) = parent.parent() {
+            candidates.push(grand.join(name));
+        }
+    }
+    candidates.into_iter().find(|path| path.exists())
+}
+
+/// Prove firmware management end to end against a fake `fwupdmgr` executable.
+/// The stub runs as a real child process, so this exercises RealRunner, the
+/// PATH lookup, the job machinery and the history, not a scripted reply. The
+/// temporary folder and the PATH change exist only inside this function.
+fn firmware_end_to_end(checks: &mut Checker) {
+    let root = std::env::temp_dir().join(format!("aether-fwupd-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    if std::fs::create_dir_all(&root).is_err() {
+        checks.check("the firmware test can make a temporary folder", false, root.display().to_string());
+        return;
+    }
+    let empty = root.join("empty");
+    let _ = std::fs::create_dir_all(&empty);
+    let exe_name = if cfg!(windows) { "fwupdmgr.exe" } else { "fwupdmgr" };
+    let copied = find_stub().and_then(|stub| {
+        let target = root.join(exe_name);
+        std::fs::copy(stub, &target).ok().map(|_| target)
+    });
+    let Some(stub_path) = copied else {
+        checks.check("the firmware stub executable is built", false, "no fwupdmgr-stub next to the shell binary");
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&stub_path, std::fs::Permissions::from_mode(0o755));
+    }
+    checks.check("the firmware stub is a real executable", stub_path.exists(), stub_path.display().to_string());
+
+    let log = root.join("calls.log");
+    let path_sep = if cfg!(windows) { ';' } else { ':' };
+    let old_path = std::env::var("PATH").unwrap_or_default();
+    let old_log = std::env::var("AETHER_FWUPD_LOG").ok();
+    let old_mode = std::env::var("AETHER_FWUPD_MODE").ok();
+    std::env::set_var("AETHER_FWUPD_LOG", &log);
+
+    // 1. No fwupdmgr on PATH: the absence is stated and a check is refused.
+    std::env::set_var("PATH", &empty);
+    std::env::remove_var("AETHER_FWUPD_MODE");
+    let mut absent = Hardware::new(Arc::new(crate::store::RealRunner));
+    pump_until(&mut absent, |h| h.loaded, 5_000);
+    checks.check("fwupd absent is stated, not guessed", absent.firmware.tool.is_none() && absent.firmware.note.contains("not installed"), absent.firmware.note.clone());
+    checks.check(
+        "a check without fwupd is refused with a reason",
+        !absent.firmware_check() && absent.notice.as_deref().is_some_and(|note| note.contains("unavailable")),
+        format!("{:?}", absent.notice),
+    );
+
+    // 2. The stub on PATH: fwupd is detected, and a check lists offers.
+    std::env::set_var("PATH", format!("{}{}{}", root.display(), path_sep, old_path));
+    std::env::set_var("AETHER_FWUPD_MODE", "ok");
+    let mut hardware = Hardware::new(Arc::new(crate::store::RealRunner));
+    pump_until(&mut hardware, |h| h.loaded, 5_000);
+    checks.check("fwupd is detected through PATH", hardware.firmware.tool.as_deref() == Some("fwupd 1.9.99 (stub)"), format!("{:?}", hardware.firmware.tool));
+    hardware.clear_job();
+    checks.check("a read-only check starts", hardware.firmware_check(), "refused");
+    let checked = pump_until(&mut hardware, job_done, 5_000);
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    checks.check("the check runs get-updates only", checked && calls.contains("get-updates") && !calls.contains("update "), calls.clone());
+    checks.check(
+        "the offered update is shown",
+        hardware.job.as_ref().is_some_and(|job| job.log.iter().any(|line| line.contains("UEFI dbx"))),
+        "no offered update in the job log",
+    );
+
+    // 3. A write without approval never invokes fwupd.
+    hardware.clear_job();
+    checks.check("a write without approval is refused", !hardware.firmware_update(false), "accepted");
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    checks.check("no update command ran without approval", !calls.lines().any(|line| line.starts_with("update")), calls.clone());
+    checks.check(
+        "the refusal says why",
+        hardware.notice.as_deref().is_some_and(|note| note.contains("Confirm it first")),
+        format!("{:?}", hardware.notice),
+    );
+
+    // 4. An approved write runs, and its result is reported.
+    checks.check("an approved write starts", hardware.firmware_update(true), "refused");
+    let written = pump_until(&mut hardware, job_done, 5_000);
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    checks.check(
+        "the approved write invoked fwupd with the fixed arguments",
+        written && calls.lines().any(|line| line == "update --no-reboot-check -y"),
+        calls.clone(),
+    );
+    checks.check(
+        "the write result is shown",
+        hardware.job.as_ref().is_some_and(|job| job.log.iter().any(|line| line.contains("Successfully installed"))),
+        "no result line",
+    );
+
+    // 5. A stub that fails must surface a failure, never a green line.
+    hardware.clear_job();
+    std::env::set_var("AETHER_FWUPD_MODE", "fail");
+    checks.check("a failing write starts", hardware.firmware_update(true), "refused");
+    let failed = pump_until(&mut hardware, |h| h.job.as_ref().is_some_and(|job| matches!(job.status, JobStatus::Failed(_))), 5_000);
+    let history_failed = hardware.history.first().is_some_and(|item| !item.ok);
+    checks.check("a failing stub is surfaced, not hidden", failed && history_failed, format!("job failed {failed}, history not ok {history_failed}"));
+    checks.check("no untrusted source is ever used", !calls.to_lowercase().contains("http"), calls.clone());
+
+    // 6. Nothing leaks: the folder goes, PATH and the stub variables return.
+    std::env::set_var("PATH", &old_path);
+    match old_log {
+        Some(value) => std::env::set_var("AETHER_FWUPD_LOG", value),
+        None => std::env::remove_var("AETHER_FWUPD_LOG"),
+    }
+    match old_mode {
+        Some(value) => std::env::set_var("AETHER_FWUPD_MODE", value),
+        None => std::env::remove_var("AETHER_FWUPD_MODE"),
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    checks.check("the stub folder is removed and PATH restored", !root.exists() && std::env::var("PATH").unwrap_or_default() == old_path, root.display().to_string());
 }
 
 /// Capture data: a working laptop with one blocked radio and an aged battery.

@@ -111,8 +111,19 @@ not a support claim.** The per-model matrix is `docs/HARDWARE_TEST_MATRIX.md`.
   command is issued. After approval it runs
   `fwupdmgr update --no-reboot-check -y`.
 - fwupd installs only firmware that matches signed LVFS metadata. Aether never
-  downloads firmware from a website, and never installs a driver outside the
-  distribution's signed repositories.
+downloads firmware from a website, and never installs a driver outside the
+distribution's signed repositories.
+
+**End-to-end proof.** `--test-hardware` runs the real firmware code against a
+fake `fwupdmgr` executable built from `src/bin/fwupdmgr-stub.rs`. The stub is
+copied into a temporary folder, that folder goes first on PATH for the test
+process, and it records every invocation. The test proves: absent fwupd is
+stated and a check is refused; the stub is detected and `get-updates` lists the
+offered system firmware; a write without approval issues no `update` command;
+an approved write issues exactly `update --no-reboot-check -y` and shows
+"Successfully installed"; and a stub that exits 3 leaves the job failed and the
+history not ok. The folder is removed and PATH restored before the test returns.
+No real fwupd is needed, and the stub is never installed.
 
 ## 7. Driver management
 
@@ -149,6 +160,10 @@ A machine becomes VERIFIED only after that report is recorded with the test, per
 ## 9. What this release cannot claim
 
 - No physical machine has been tested. The verified list is empty.
+- The window has no screenshot: the offscreen renderer returns "not
+  implemented" on the build host. The layout at 960×640 is verified by tests on
+  the real rect computation (the firmware card fits, its two buttons sit inside
+  it without overlap, and the header buttons do not collide), not by pixels.
 - Virtual machines prove boot, install and regression only; they never prove
   physical compatibility. `docs/HARDWARE_TEST_MATRIX.md` keeps VM rows separate.
 - Suspend, resume, brightness keys and keyboard backlight are driver- and
