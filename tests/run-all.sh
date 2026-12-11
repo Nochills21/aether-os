@@ -157,6 +157,18 @@ else
     skip "recovery: self-test (no Python 3.11+ or release binary)"
 fi
 
+# 1h-bis. release artifact set -----------------------------------------------
+if command -v cargo >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/cargo" ]; then
+    if out=$(bash "$ROOT/scripts/check-release-artifacts.sh" 2>&1); then
+        pass "release: the artifact set carries no test-only stub"
+    else
+        fail "release: a test-only stub is in the artifact set"
+        printf '%s\n' "$out" | tail -20
+    fi
+else
+    skip "release: artifact set (no cargo)"
+fi
+
 # 1i. hardware self-test -----------------------------------------------------
 if [ -n "$PY" ] && [ -x "$SHELL_BIN" ]; then
     if out=$("$PY" "$ROOT/tests/test_hardware.py" 2>&1); then

@@ -210,8 +210,14 @@ firmware versions written down.
 `Runner`, so it runs on any host: **105 checks, 0 failures** on 11 December 2026.
 
 Seventeen of those checks run firmware end to end against a fake `fwupdmgr`
-executable: `src/bin/fwupdmgr-stub.rs` is built by cargo, copied into a temporary
-folder as `fwupdmgr`, and put first on PATH for the test process only. The test
+executable: `src/bin/fwupdmgr-stub.rs` is built only with
+`cargo build --release --features test-tools --bin fwupdmgr-stub`, copied into a
+temporary folder as `fwupdmgr`, and put first on PATH for the test process only.
+The binary declares `required-features = ["test-tools"]`, so a plain release
+build cannot produce it and cargo refuses to build it by name without the
+feature. `scripts/check-release-artifacts.sh` builds the release set the normal
+way, removes any stale stub, fails if a `*fwupdmgr*` file is present, and
+confirms cargo's refusal; `tests/run-all.sh` runs it before the hardware test. The test
 proves that a missing fwupd is stated, a check runs `get-updates` read-only, a
 write without approval runs no `update` command, an approved write calls
 `update --no-reboot-check -y` and shows its result, and a stub that exits 3

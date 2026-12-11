@@ -1313,3 +1313,38 @@ binary because its bin target sets `test = false`. Its folder is under the
 system temp directory and is deleted by the test; the release build still
 contains the stub next to the shell, which is a packaging decision for the ISO
 build to exclude.
+
+## Wave 2 follow-up 18 — the fake fwupdmgr cannot ship
+
+Follow-up 17 left the stub in `target/release`, which is the artifact set a
+release build hands to packaging. A fake `fwupdmgr` on a user's machine is the
+leak the mission forbids, so the stub is now behind a cargo feature:
+`required-features = ["test-tools"]` in `shell/Cargo.toml`. A plain
+`cargo build --release`, which is what `scripts/build-shell.sh` runs, cannot
+produce it, and cargo refuses `--bin fwupdmgr-stub` without the feature.
+
+`scripts/check-release-artifacts.sh` proves it on the real folder: it removes a
+stale stub and its `.d` file, rebuilds the release set the normal way, fails if
+any `*fwupdmgr*` file is present, prints the binaries, and checks cargo's refusal
+names the required feature. The second run after fixing the stale-dep-file case
+printed:
+
+    artifact-check: release binaries:
+    target/release/aether-shell.d
+    target/release/aether-shell.exe
+    artifact-check: cargo refuses the stub without test-tools, as intended
+    artifact-check: PASS. The release set carries the shell only.
+
+`tests/run-all.sh` runs that script before the hardware self-test, so the check
+cannot be skipped silently. `tests/test_hardware.py` builds the stub on demand
+with the feature before it runs `--test-hardware`, so the firmware proof still
+runs without a real fwupd; its old literal "80 checks" assertion became a regex
+so it cannot drift again. `docs/RUNBOOK_BUILD_HOST.md` states the exclusion
+requirement for packaging, including a warning not to copy the whole release
+folder into the ISO stage.
+
+`--test-hardware` after the change: 105 checks, 0 failed, including all firmware
+cases against the newly built stub. The four compatibility levels are unchanged:
+0 verified, no physical machine, and the matrix is still a test plan. The layout
+limitation is still stated the same way: the offscreen renderer returns "not
+implemented", so the 960×640 evidence is a rect check, not a screenshot.

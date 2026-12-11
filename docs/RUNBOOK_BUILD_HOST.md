@@ -173,6 +173,16 @@ scripts/vm-run.sh --disk         # 4 vCPU, 4 GB, VirtIO, UEFI if OVMF present
 `build-iso.sh` runs both gates again before it builds, so a red gate stops the
 ISO there rather than an hour later.
 
+**Never ship the fwupdmgr stub.** `shell/src/bin/fwupdmgr-stub.rs` is a test
+double for the firmware test. It is gated behind the `test-tools` cargo feature
+and is not part of a plain `cargo build --release`, which is what
+`scripts/build-shell.sh` runs. Run `bash scripts/check-release-artifacts.sh`
+before packaging: it removes any stale stub, rebuilds the release set, fails if
+`target/release` holds a `*fwupdmgr*` file, and confirms cargo refuses to build
+the stub without the feature. The other repository's `build-iso.sh` stage that
+installs `target/release/xdg-desktop-portal-cosmic` must not be extended to copy
+the whole folder.
+
 ## 5. Expected first-run problems
 
 These are known and are work, not surprises:

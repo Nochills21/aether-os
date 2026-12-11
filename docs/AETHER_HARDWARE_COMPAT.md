@@ -115,9 +115,12 @@ downloads firmware from a website, and never installs a driver outside the
 distribution's signed repositories.
 
 **End-to-end proof.** `--test-hardware` runs the real firmware code against a
-fake `fwupdmgr` executable built from `src/bin/fwupdmgr-stub.rs`. The stub is
-copied into a temporary folder, that folder goes first on PATH for the test
-process, and it records every invocation. The test proves: absent fwupd is
+fake `fwupdmgr` executable built from `src/bin/fwupdmgr-stub.rs`. That binary
+sits behind the `test-tools` cargo feature (`required-features`), so a plain
+release build cannot produce it; the stub is copied into a temporary folder,
+that folder goes first on PATH for the test process, and it records every
+invocation. `scripts/check-release-artifacts.sh` proves the release set carries
+only the shell. The test proves: absent fwupd is
 stated and a check is refused; the stub is detected and `get-updates` lists the
 offered system firmware; a write without approval issues no `update` command;
 an approved write issues exactly `update --no-reboot-check -y` and shows
