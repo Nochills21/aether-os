@@ -44,7 +44,7 @@ Verified on this host (files + live runs):
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 109 paths.
-- `tests/run-all.sh`: 25 passed, 0 failed, 0 skipped (shellcheck 0.12.0 installed and passing).
+- `tests/run-all.sh`: 25 passed, 0 failed, 1 skipped (shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 

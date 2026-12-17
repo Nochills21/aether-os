@@ -237,7 +237,8 @@ status prose match the tree.
    `shutil.which("bash")` (on Windows an unqualified `bash` can resolve to the
    WSL launcher, which cannot open Windows paths) and pass the driver, script
    and bindir paths with forward slashes. No change to
-   `scripts/bootstrap-debian.sh` behaviour.
+   `scripts/bootstrap-debian.sh` behaviour. Only these launch mechanics may
+   change; every assertion and test body stays identical to baseline `6ee328d`.
 2. Re-run the gate and update stale documented numbers to the measured values:
    - `README.md`: interaction assertions 392 → **393** (measured by
      `aether-shell.exe --test-interactions`); stale "There is no ISO yet"
@@ -259,29 +260,37 @@ status prose match the tree.
    `scripts/bootstrap-debian.sh`, `scripts/build-iso.sh`, `scripts/check-iso.sh`
    and `scripts/check-packages.sh` (grep -q with pipefail) using here-strings or
    process substitution. On this host ShellCheck runs and passes; no skip.
+5. Make inner test skips visible in the gate: parse the AI suite's `skipped=N`
+   result in `tests/run-all.sh` and print an explicit `SKIP` line naming the
+   skipped tests and the reason. Document the justification here and in
+   `docs/AETHER_AI_TESTS.md`; update every doc that quoted the gate as 0 skipped.
 
-**Affected files:** `tests/test_bootstrap.py`, `scripts/bootstrap-debian.sh`,
-`scripts/build-iso.sh`, `scripts/check-iso.sh`, `scripts/check-packages.sh`,
-`README.md`, `ARCHITECTURE.md`, `MISSION_LOG.md`,
+**Affected files:** `tests/test_bootstrap.py`, `tests/run-all.sh`,
+`scripts/bootstrap-debian.sh`, `scripts/build-iso.sh`, `scripts/check-iso.sh`,
+`scripts/check-packages.sh`, `README.md`, `ARCHITECTURE.md`, `MISSION_LOG.md`,
 `docs/IMPLEMENTATION_ROADMAP.md`, `docs/V0_1_IMPLEMENTATION_MATRIX.md`,
-`docs/AETHER_AI_TESTS.md`, `docs/ENGINEERING_PLAN.md`.
+`docs/AETHER_AI_TESTS.md`, `docs/RUNBOOK_BUILD_HOST.md`,
+`docs/ENGINEERING_PLAN.md`.
 
 **Risks:** a count fix exposes further drift; fix against measured output, not
 guesses. Keep edits limited to facts changed.
 
-**Tests:** `python tests/test_bootstrap.py` (expects 2 tests OK);
-`shell/target/release/aether-shell.exe --test-interactions` (expects
-`interaction: total 393 passed, 0 failed`);
+**Tests:** `python tests/test_bootstrap.py -v` (expects both tests OK);
+`git diff 6ee328d..HEAD -- tests/test_bootstrap.py` (only bash resolution and
+driver path mechanics changed); `shell/target/release/aether-shell.exe
+--test-interactions` (expects `interaction: total 393 passed, 0 failed`);
 `cd ai && python -m unittest discover -s tests -t tests` (expects
 `Ran 143 tests` and `OK (skipped=2)`); `python tests/check_counts.py`;
 `shellcheck -S warning` over the 20 scripts (expects exit 0);
-`bash tests/run-all.sh`; `bash scripts/check-boot-assets.sh`;
-`bash scripts/lint-design.sh`.
+`bash tests/run-all.sh` (expects exit 0, ShellCheck pass, and the explicit
+justified `SKIP` line for the 2 AI symlink tests); `bash
+scripts/check-boot-assets.sh`; `bash scripts/lint-design.sh`.
 
-**Completion criteria:** `tests/test_bootstrap.py` passes both tests;
-`--test-interactions` prints 393 passed; the AI suite prints 143 tests with
-2 skipped; `check_counts.py` prints PASS; `run-all.sh` ends with 0 failed,
-0 skipped and ShellCheck passing; `check-boot-assets.sh` 96/0;
+**Completion criteria:** `tests/test_bootstrap.py` passes both tests with all
+original assertions unchanged; `--test-interactions` prints 393 passed; the AI
+suite prints 143 tests with 2 skipped; `check_counts.py` prints PASS;
+`run-all.sh` ends with 0 failed, ShellCheck passing, and an explicit `SKIP`
+line that justifies the 2 AI symlink tests; `check-boot-assets.sh` 96/0;
 `lint-design.sh` 195/0.
 
 **Status:** DONE (17 December 2026) — committed on `mission/aether-os-2026-12`.
@@ -294,18 +303,31 @@ guesses. Keep edits limited to facts changed.
   `/bin/bash: C:/Users/…/driver.sh: No such file or directory`). Root cause:
   unqualified `bash` resolved to the WSL launcher; `shutil.which("bash")`
   returns the Git Bash binary on this host.
-- After the fix: `python tests/test_bootstrap.py` →
-  `Ran 2 tests in 11.843s` / `OK`.
+- After the fix: `python tests/test_bootstrap.py -v` →
+  `test_missing_names_do_not_abort_the_plan ... ok`,
+  `test_rustup_flavour_drops_archive_rust ... ok`,
+  `Ran 2 tests in 12.611s` / `OK`. Diff from baseline `6ee328d`: no assertion
+  or test-body lines changed; only `BASH = shutil.which("bash") or "bash"` and
+  `.replace("\\", "/")` on the driver argument were added. The test still
+  sources the shipped `scripts/bootstrap-debian.sh` and runs `plan_packages()`.
 - `shellcheck --version` → `version: 0.12.0`. RED baseline: 7 issues (SC2337)
   in 4 scripts. After the fix: `shellcheck -S warning` over the 20 scripts
   exits 0 with no output; `bash -n` on the modified scripts exits 0.
 - `shell/target/release/aether-shell.exe --test-interactions` →
   `interaction: total 393 passed, 0 failed`.
-- `cd ai && python -m unittest discover -s tests -t tests` →
-  `Ran 143 tests in 20.533s` / `OK (skipped=2)` (the 2 skipped symlink tests
-  are `test_broker.TestGrants.test_symlink_escape_is_denied` and
-  `test_symlink_inside_grant_is_allowed`; reason: symlinks unavailable on this
-  host).
+- `cd ai && python -m unittest discover -s tests -t tests -v` →
+  `test_symlink_escape_is_denied (test_broker.TestGrants.test_symlink_escape_is_denied) ... skipped 'symlinks unavailable on this host'`,
+  `test_symlink_inside_grant_is_allowed (test_broker.TestGrants.test_symlink_inside_grant_is_allowed) ... skipped 'symlinks unavailable on this host'`,
+  `Ran 143 tests in 20.521s` / `OK (skipped=2)`.
+- **Justified skip (the only skip in the gate):** these 2 AI tests are inside
+  `bash tests/run-all.sh` section 2b (`python -m unittest discover ...`).
+  `ai/tests/test_broker.py` decorates them with `can_symlink()`; on this host
+  `os.symlink` raises `OSError [WinError 1314] A required privilege is not held
+  by the client` because the Windows user lacks `SeCreateSymbolicLinkPrivilege`.
+  Enabling Developer Mode or elevating would change host settings outside the
+  repository, so the tests stay skipped on Windows and run on Linux. The gate
+  now prints `SKIP` with both test names and this reason; it does not count the
+  skip as a pass.
 - `python tests/check_counts.py` → `counts: PASS (46 claims over 16 files)`.
   RED before the docs fix: 8 failures (README 392 vs 393; AI counts 138/5 vs
   141/2 in 4 files; MISSION_LOG 5 vs 2 skips).
@@ -329,6 +351,7 @@ guesses. Keep edits limited to facts changed.
   PASS  connect: self-test (Ran 5 tests)
   PASS  design: lint-design: PASS (195 checks, 0 warnings)
   PASS  ai: Ran 143 tests
+  SKIP  ai: 2 symlink tests skipped (test_broker.TestGrants.test_symlink_escape_is_denied, test_symlink_inside_grant_is_allowed): os.symlink needs SeCreateSymbolicLinkPrivilege on Windows, which this host does not grant; see docs/AETHER_AI_TESTS.md
   PASS  ai: control-plane RSS: 26.7 MB
   PASS  ai: Ran 7 tests (cli smoke: chat history + act)
   PASS  counts: counts: PASS (46 claims over 16 files)
@@ -337,7 +360,7 @@ guesses. Keep edits limited to facts changed.
   PASS  structure: 33 required files present
   PASS  secrets: no key material in shipped trees
 
-  run-all: 25 passed, 0 failed, 0 skipped
+  run-all: 25 passed, 0 failed, 1 skipped
   ```
 - `bash scripts/check-boot-assets.sh` → `boot-assets: 96 passed, 0 failed`.
 - `bash scripts/lint-design.sh` → `lint-design: PASS (195 checks, 0 warnings)`.

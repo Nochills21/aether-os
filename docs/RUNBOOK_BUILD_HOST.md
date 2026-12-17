@@ -14,12 +14,12 @@ or archive evidence, not about an install that happened.
 |---|---|---|
 | Every apt package name is in trixie for amd64 | **PASS** | 60/60 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,824 packages, re-checked 11 December 2026; five X11/OpenGL headers added for the Aether shell) |
 | The script parses | **PASS** | `bash -n scripts/bootstrap-debian.sh` |
-| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 22 passed, 0 failed, 1 skipped |
+| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 25 passed, 0 failed, 1 skipped (the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks) |
 | `--dry-run` mutates nothing | **PASS** (inspection) | every mutating command is wrapped in `run()` or sits in an `if [ "$DRY_RUN" -eq 0 ]` branch |
 | A failed tool check exits non-zero | **PASS** (inspection) | `check()` counts failures; the script exits 1 when the count is non-zero. The same helper text was run in isolation and exited 1 on a false check |
 | One unresolvable name does not abort the install | **PASS** (automated, real code path) | `tests/test_bootstrap.py` sources `scripts/bootstrap-debian.sh` and calls its `plan_packages()` with a stub `apt-cache` first on `PATH`: `just` is reported missing, the other required names still reach the install set, `syslinux-efi` and `libssl-dev` warn and skip, and the call returns 0. 2 tests, OK |
 | Real `apt-cache` resolution on this host | **BLOCKED** | `command -v apt-cache` is empty and `/etc/os-release` is absent on MINGW64_NT-10.0-26300, so there is no apt index here to query. The names were verified against the archive `Packages.gz` instead, as recorded above |
-| shellcheck clean | **PARTIAL** | shellcheck is not installed here and installing it would modify this machine. `tests/run-all.sh` skips it for the same reason. A manual pass was done; no shellcheck run exists |
+| shellcheck clean | **PASS** (Windows host) | ShellCheck 0.12.0 is installed in the local toolchain first on PATH for `tests/run-all.sh`; the gate prints `PASS  shellcheck: no warnings at severity warning` |
 | The install itself | **NOT TESTED** | requires a trixie host |
 | COSMIC builds with Debian's rustc 1.85.1 | **NOT TESTED** | requires the checkout and a full build |
 

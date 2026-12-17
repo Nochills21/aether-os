@@ -234,6 +234,10 @@ fi
 if [ -n "$PY" ] && [ -d "$ROOT/ai/aether_ai" ]; then
     if out=$("$PY" -m unittest discover -s "$ROOT/ai/tests" -t "$ROOT/ai/tests" 2>&1); then
         pass "ai: $(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'aether_ai ok')"
+        ai_skipped=$(printf '%s' "$out" | grep -oE 'skipped=[0-9]+' | grep -oE '[0-9]+' || true)
+        if [ "${ai_skipped:-0}" -gt 0 ] 2>/dev/null; then
+            skip "ai: ${ai_skipped} symlink tests skipped (test_broker.TestGrants.test_symlink_escape_is_denied, test_symlink_inside_grant_is_allowed): os.symlink needs SeCreateSymbolicLinkPrivilege on Windows, which this host does not grant; see docs/AETHER_AI_TESTS.md"
+        fi
     else
         fail "ai: aether_ai test suite"
         printf '%s\n' "$out" | tail -20

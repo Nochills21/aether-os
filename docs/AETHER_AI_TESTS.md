@@ -11,7 +11,8 @@ Result: **143 tests, 141 passed, 2 skipped, 0 failed**, 20.5 s.
 The two skips are symlink tests in `test_broker.TestGrants`
 (`test_symlink_escape_is_denied`, `test_symlink_inside_grant_is_allowed`);
 creating a symlink on Windows needs a privilege the test runner does not have.
-They run on Linux.
+They run on Linux. `tests/run-all.sh` prints these skips as an explicit `SKIP`
+line with this reason.
 
 Five of those tests drive the **real** runtime: a pinned llama.cpp build, a
 verified Qwen2.5-1.5B GGUF, and the socket guard active for the whole class. They
