@@ -11,12 +11,16 @@ Nothing is installed and nothing outside a temp directory is written.
 """
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "scripts", "bootstrap-debian.sh")
+# Unqualified "bash" can resolve to the WSL launcher on Windows, which cannot
+# read Windows paths. Run the bash that is first on PATH (Git Bash or /bin/bash).
+BASH = shutil.which("bash") or "bash"
 
 # Stub apt-cache: three names are "not in the index", everything else is.
 STUB = """#!/usr/bin/env bash
@@ -68,8 +72,8 @@ class BootstrapResolutionTest(unittest.TestCase):
     def plan(self, flavour="apt"):
         proc = subprocess.run(
             [
-                "bash",
-                self.driver,
+                BASH,
+                self.driver.replace("\\", "/"),
                 SCRIPT.replace("\\", "/"),
                 self.bindir.replace("\\", "/"),
                 flavour,

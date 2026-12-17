@@ -17,12 +17,12 @@ bad() { printf 'FAIL  %s\n' "$*"; fail=1; }
 
 if command -v xorriso >/dev/null 2>&1; then
     el_torito="$(xorriso -indev "$ISO" -report_el_torito plain 2>/dev/null || true)"
-    if printf '%s\n' "$el_torito" | grep -qi 'El Torito'; then
+    if grep -qi 'El Torito' <<< "$el_torito"; then
         ok 'boot: El Torito catalog present'
     else
         bad 'boot: no El Torito catalog'
     fi
-    if printf '%s\n' "$el_torito" | grep -qiE 'UEFI|EFI'; then
+    if grep -qiE 'UEFI|EFI' <<< "$el_torito"; then
         ok 'boot: UEFI boot entry present'
     else
         bad 'boot: no UEFI boot entry'
@@ -50,7 +50,7 @@ SQ="$SQ_MNT"
 
 SHELL="$SQ/usr/bin/aether-shell"
 [ -x "$SHELL" ] || { bad 'the shipped shell is missing or not executable'; exit 2; }
-file -b "$SHELL" | grep -q 'ELF 64-bit LSB' || { bad 'the shipped shell is not a complete ELF'; exit 2; }
+grep -q 'ELF 64-bit LSB' < <(file -b "$SHELL") || { bad 'the shipped shell is not a complete ELF'; exit 2; }
 "$SHELL" --dump-theme >/dev/null 2>&1 || { bad 'the shipped shell does not run (--dump-theme failed)'; exit 2; }
 ok 'the shipped shell is a complete, runnable ELF'
 

@@ -4,13 +4,19 @@ A Debian 13 based Linux desktop: minimal base, COSMIC Wayland desktop built from
 pinned source, a design system enforced by a linter, a local AI assistant, and
 A/B atomic updates with rollback.
 
-Status: **M0 done, M3 partial (native shell runs), M1/M2 blocked.** Architecture,
-tokens, threat model, AI spec and build harness exist and are checked, and a real
-Rust shell in `shell/` renders every screen from `design/theme.toml` and the
-Aether Flow material table in `design/materials.toml`, with live theme
-switching, keyboard focus and four adaptive rendering modes. There is no ISO yet: this machine runs
-Windows, so COSMIC/Wayland, boot, LUKS2 and the VM benchmarks are blocked.
-Details are in `MISSION_LOG.md`; the host report is `docs/HOST_INSPECTION.md`.
+Status: **M0 done, M1 partial (live ISO boots in QEMU, no installer), M3 partial
+(native shell runs under cage), M2/M7 blocked.** Architecture, tokens, threat
+model, AI spec and build harness exist and are checked, and a real Rust shell in
+`shell/` renders every screen from `design/theme.toml` and the Aether Flow
+material table in `design/materials.toml`, with live theme switching, keyboard
+focus and four adaptive rendering modes. The 15 December 2026 image
+`dist/aetheros-0.0.1-amd64.iso` (SHA-256 `fcb04757…`, 1,374,388,224 bytes) boots
+to the Aether desktop under `cage` in QEMU/KVM. No physical machine has been
+booted; the installer, persistence, LUKS2, Secure Boot, COSMIC/Wayland and the
+VM benchmarks are not verified. Evidence: [release notes](docs/RELEASE_v0.0.1.md),
+[boot test report](release/aetheros-0.0.1/BOOT_TEST_REPORT.md) and
+[BOOT_READINESS.md](BOOT_READINESS.md). Details are in `MISSION_LOG.md`; the
+host report is `docs/HOST_INSPECTION.md`.
 
 ## Liquid Desktop
 
@@ -74,7 +80,7 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 392 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 393 synthetic-input assertions
 shell/target/release/aether-shell.exe --observability-demo # uptime, frame and command time, memory, trace
 shell/target/release/aether-shell.exe --compat-demo      # compatibility levels and an exported hardware report
 shell/target/release/aether-shell.exe --modules-demo     # module rows, one switch off, the refused open, saved state
@@ -104,10 +110,12 @@ has its own suite; see `ai/README.md`.
 
 ## What is not verified
 
-Everything that needs Linux: the ISO, COSMIC/Wayland, boot, LUKS2, Secure Boot,
-portals, the AI daemon on Linux, and every memory and CPU number. Frame time and
-input latency are unmeasured. They are labelled NOT TESTED, BLOCKED or ESTIMATE
-in every document that mentions them.
+Not verified on physical hardware: physical boot, Wi-Fi, Bluetooth, touchpad,
+audio, suspend, external displays and Secure Boot. The 15 December ISO booted
+in QEMU/KVM, not on a physical machine. Still unverified on Linux: COSMIC/Wayland,
+the installer, persistence, LUKS2, portals, the AI daemon and every memory and
+CPU number. Frame time and input latency are unmeasured. They are labelled NOT
+TESTED, BLOCKED or UNVERIFIED in every document that mentions them.
 
 ## Layout
 
@@ -182,14 +190,14 @@ CI gate covers it.
 | Count | Measured from |
 | --- | --- |
 | 579 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
-| 392 synthetic-input assertions | `aether-shell --test-interactions` |
+| 393 synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |
 | 16 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 108 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 109 paths | `scripts/check-roadmap.py` |
 | 143 AI tests, 141 passed, 2 skipped | `ai/tests` suite |
 | 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
 

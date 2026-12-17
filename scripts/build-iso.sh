@@ -32,7 +32,7 @@ check_shell_binary() {
     [ -x "$bin" ] || die "$where: $bin is not executable"
     size=$(stat -c %s "$bin")
     [ "$size" -gt 20000000 ] || die "$where: $bin is only $size bytes, so it is truncated"
-    file -b "$bin" | grep -q 'ELF 64-bit LSB' || die "$where: $bin is not a complete ELF ($(file -b "$bin"))"
+    grep -q 'ELF 64-bit LSB' < <(file -b "$bin") || die "$where: $bin is not a complete ELF ($(file -b "$bin"))"
     "$bin" --dump-theme >/dev/null 2>&1 || die "$where: $bin does not run (--dump-theme failed)"
 }
 
@@ -80,7 +80,7 @@ LOCKED=()
     cargo build --release "${LOCKED[@]}"
 )
 [ -x "$SHELL_BIN" ] || die "shell build produced no executable at $SHELL_BIN"
-file -b "$SHELL_BIN" | grep -q 'ELF 64-bit LSB.*x86-64' ||
+grep -q 'ELF 64-bit LSB.*x86-64' < <(file -b "$SHELL_BIN") ||
     die "$SHELL_BIN is not an amd64 Linux executable: $(file -b "$SHELL_BIN")"
 check_shell_binary "$SHELL_BIN" "shell build"
 SHELL_SHA=$(sha256sum "$SHELL_BIN" | cut -d' ' -f1)

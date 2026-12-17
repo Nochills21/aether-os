@@ -1,7 +1,8 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 2 Plan — awaiting user approval. No implementation has started.**
+Status: **Stage 3 Build with tests — plan approved. B0 and B1 are done; B2–B11 are not started.**
 Date: 17 December 2026
+Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
 Companion documents: `MISSION_LOG.md`, `docs/IMPLEMENTATION_ROADMAP.md`, `BOOT_READINESS.md`, `release/aetheros-0.0.1/BOOT_TEST_REPORT.md`.
 
@@ -41,7 +42,8 @@ Status vocabulary used in this plan and in the blueprint:
 ## 2.1 Requirement traceability (the 10 user requirements)
 
 The 10 requirements the user gave for this plan map to batches as follows.
-None is claimed as complete; each row names the work and the check that proves it.
+Requirements 1 and 2 are done in B0; requirement 3 is done in B1. The remaining
+requirements are not complete; each row names the work and the check that proves it.
 
 | # | User requirement | Batches | How the plan meets it | Verification in the plan |
 |---|---|---|---|---|
@@ -64,7 +66,8 @@ verification. No requirement is marked complete without its check.
 
 Every figure below was checked against the working tree for this plan. No code
 was changed for the audit; `docs/ENGINEERING_PLAN.md` is the only file added
-during planning.
+during planning. This table is the pre-B1 baseline; the fixed results are in the
+B1 evidence block below.
 
 | Item | Measured state |
 |---|---|
@@ -121,20 +124,20 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 
 ## 5. Batch map and dependency order
 
-| Batch | Name | Priority | Depends on | Order |
-|---|---|---:|---|---:|
-| B0 | Checkpoint and source-control integrity | P0 | — | 1 |
-| B1 | Host gate fixes and documentation truth | P0 | B0 | 2 |
-| B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 |
-| B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 |
-| B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 |
-| B5 | App Shelf / Store real package backend | P1 | B2 | 6 |
-| B6 | Aether Rescue offline environment | P1 | B2 | 7 |
-| B7 | Aether Connect service | P1 | B2 | 8 |
-| B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 |
-| B9 | Security hardening and security review | P0 | B0–B8 | 10 |
-| B10 | Performance, regression and release qualification | P1 | B2–B9 | 11 |
-| B11 | Handoff and final report | P0 | all | 12 |
+| Batch | Name | Priority | Depends on | Order | Status |
+|---|---|---:|---|---:|---|
+| B0 | Checkpoint and source-control integrity | P0 | — | 1 | [x] Done (17 Dec 2026) |
+| B1 | Host gate fixes and documentation truth | P0 | B0 | 2 | [x] Done (17 Dec 2026) |
+| B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 | [ ] Not started |
+| B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [ ] Not started |
+| B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [ ] Not started |
+| B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [ ] Not started |
+| B6 | Aether Rescue offline environment | P1 | B2 | 7 | [ ] Not started |
+| B7 | Aether Connect service | P1 | B2 | 8 | [ ] Not started |
+| B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [ ] Not started |
+| B9 | Security hardening and security review | P0 | B0–B8 | 10 | [ ] Not started |
+| B10 | Performance, regression and release qualification | P1 | B2–B9 | 11 | [ ] Not started |
+| B11 | Handoff and final report | P0 | all | 12 | [ ] Not started |
 
 **Critical path:** B0 → B1 → B2. Everything needing Linux evidence waits for B2.
 B3 starts after B0 and is re-run after each later batch. B4–B8 may run in
@@ -149,6 +152,11 @@ B9 comes after all first-party code changes. B10 and B11 come last.
 
 **Objective:** make the current uncommitted work recoverable and make the boot
 configuration reproducible from a clean clone.
+
+**Status:** DONE (17 December 2026) — checkpoint commit `3be64cd` (tag
+`checkpoint/pre-mission-2026-12-17`) and source-control commit `346cec6` on
+`mission/aether-os-2026-12`; the archive was extraction-tested against the 10
+boot assets; `tests/test_tracked_assets.py` passes 6 tests in the gate.
 
 **Deliverables**
 1. **Checkpoint before any edit.** Create branch `mission/aether-os-2026-12`
@@ -225,13 +233,16 @@ existing file was deleted or reset.
 status prose match the tree.
 
 **Deliverables**
-1. Fix `tests/test_bootstrap.py`: pass the driver path with forward slashes (or
-   `pathlib.Path(...).as_posix()`), matching the script and bindir arguments.
-   No change to `scripts/bootstrap-debian.sh` behaviour unless a real bug is shown.
+1. Fix `tests/test_bootstrap.py`: resolve the bash from PATH with
+   `shutil.which("bash")` (on Windows an unqualified `bash` can resolve to the
+   WSL launcher, which cannot open Windows paths) and pass the driver, script
+   and bindir paths with forward slashes. No change to
+   `scripts/bootstrap-debian.sh` behaviour.
 2. Re-run the gate and update stale documented numbers to the measured values:
    - `README.md`: interaction assertions 392 → **393** (measured by
      `aether-shell.exe --test-interactions`); stale "There is no ISO yet"
-     paragraph replaced with the real 15 December ISO state;
+     paragraph replaced with the real 15 December ISO state; roadmap paths
+     108 → **109** (measured by `scripts/check-roadmap.py`);
    - `ARCHITECTURE.md:183`, `docs/IMPLEMENTATION_ROADMAP.md:284` and
      `docs/AETHER_AI_TESTS.md:9` say **138 passed / 5 skipped**; measured is
      **143 tests, 141 passed, 2 skipped**;
@@ -243,10 +254,17 @@ status prose match the tree.
    `docs/V0_1_IMPLEMENTATION_MATRIX.md` still say "no ISO / G1 blocked" and
    `README.md` still says there is no ISO. Update to the real state with
    evidence links. Do not delete counts or weaken checks.
+4. Install ShellCheck 0.12.0 in the local toolchain outside git (first on PATH
+   for the gate) and fix the seven SC2337 warnings it found in
+   `scripts/bootstrap-debian.sh`, `scripts/build-iso.sh`, `scripts/check-iso.sh`
+   and `scripts/check-packages.sh` (grep -q with pipefail) using here-strings or
+   process substitution. On this host ShellCheck runs and passes; no skip.
 
-**Affected files:** `tests/test_bootstrap.py`, `README.md`, `ARCHITECTURE.md`,
-`MISSION_LOG.md`, `docs/IMPLEMENTATION_ROADMAP.md`,
-`docs/V0_1_IMPLEMENTATION_MATRIX.md`, `docs/AETHER_AI_TESTS.md`.
+**Affected files:** `tests/test_bootstrap.py`, `scripts/bootstrap-debian.sh`,
+`scripts/build-iso.sh`, `scripts/check-iso.sh`, `scripts/check-packages.sh`,
+`README.md`, `ARCHITECTURE.md`, `MISSION_LOG.md`,
+`docs/IMPLEMENTATION_ROADMAP.md`, `docs/V0_1_IMPLEMENTATION_MATRIX.md`,
+`docs/AETHER_AI_TESTS.md`, `docs/ENGINEERING_PLAN.md`.
 
 **Risks:** a count fix exposes further drift; fix against measured output, not
 guesses. Keep edits limited to facts changed.
@@ -256,14 +274,74 @@ guesses. Keep edits limited to facts changed.
 `interaction: total 393 passed, 0 failed`);
 `cd ai && python -m unittest discover -s tests -t tests` (expects
 `Ran 143 tests` and `OK (skipped=2)`); `python tests/check_counts.py`;
+`shellcheck -S warning` over the 20 scripts (expects exit 0);
 `bash tests/run-all.sh`; `bash scripts/check-boot-assets.sh`;
 `bash scripts/lint-design.sh`.
 
 **Completion criteria:** `tests/test_bootstrap.py` passes both tests;
 `--test-interactions` prints 393 passed; the AI suite prints 143 tests with
-2 skipped; `check_counts.py` prints PASS; `run-all.sh` ends with 0 failed
-(shellcheck skip is allowed); `check-boot-assets.sh` 96/0; `lint-design.sh`
-195/0.
+2 skipped; `check_counts.py` prints PASS; `run-all.sh` ends with 0 failed,
+0 skipped and ShellCheck passing; `check-boot-assets.sh` 96/0;
+`lint-design.sh` 195/0.
+
+**Status:** DONE (17 December 2026) — committed on `mission/aether-os-2026-12`.
+
+**Evidence (recorded 17 December 2026, actual command output):**
+
+- RED before the fix: `python tests/test_bootstrap.py` → `Ran 2 tests`,
+  `FAILED (failures=2)`; bash could not open the driver path (original error
+  lost backslashes: `C:Users…driver.sh`; after forward-slash normalization:
+  `/bin/bash: C:/Users/…/driver.sh: No such file or directory`). Root cause:
+  unqualified `bash` resolved to the WSL launcher; `shutil.which("bash")`
+  returns the Git Bash binary on this host.
+- After the fix: `python tests/test_bootstrap.py` →
+  `Ran 2 tests in 11.843s` / `OK`.
+- `shellcheck --version` → `version: 0.12.0`. RED baseline: 7 issues (SC2337)
+  in 4 scripts. After the fix: `shellcheck -S warning` over the 20 scripts
+  exits 0 with no output; `bash -n` on the modified scripts exits 0.
+- `shell/target/release/aether-shell.exe --test-interactions` →
+  `interaction: total 393 passed, 0 failed`.
+- `cd ai && python -m unittest discover -s tests -t tests` →
+  `Ran 143 tests in 20.533s` / `OK (skipped=2)` (the 2 skipped symlink tests
+  are `test_broker.TestGrants.test_symlink_escape_is_denied` and
+  `test_symlink_inside_grant_is_allowed`; reason: symlinks unavailable on this
+  host).
+- `python tests/check_counts.py` → `counts: PASS (46 claims over 16 files)`.
+  RED before the docs fix: 8 failures (README 392 vs 393; AI counts 138/5 vs
+  141/2 in 4 files; MISSION_LOG 5 vs 2 skips).
+- `bash tests/run-all.sh` (exit 0):
+  ```
+  PASS  unit: contrast maths (Ran 7 tests)
+  PASS  unit: Aether Flow materials (Ran 6 tests)
+  PASS  unit: state survives restart (Ran 4 tests)
+  PASS  unit: bootstrap package resolution (Ran 2 tests)
+  PASS  git: boot assets survive a clean clone (Ran 6 tests)
+  PASS  unit: theme generator (Ran 10 tests)
+  PASS  design: layout proofs current (Ran 5 tests)
+  PASS  shell: token tests (ok)
+  PASS  shell: no colour literals, captures sized (Ran 7 tests)
+  PASS  shell: synthetic desktop interactions (ok)
+  PASS  store: self-test (Ran 3 tests)
+  PASS  recovery: self-test (Ran 4 tests)
+  PASS  release: the artifact set carries no test-only stub
+  PASS  hardware: self-test (Ran 5 tests)
+  PASS  power: self-test (Ran 4 tests)
+  PASS  connect: self-test (Ran 5 tests)
+  PASS  design: lint-design: PASS (195 checks, 0 warnings)
+  PASS  ai: Ran 143 tests
+  PASS  ai: control-plane RSS: 26.7 MB
+  PASS  ai: Ran 7 tests (cli smoke: chat history + act)
+  PASS  counts: counts: PASS (46 claims over 16 files)
+  PASS  syntax: 20 scripts parse
+  PASS  shellcheck: no warnings at severity warning
+  PASS  structure: 33 required files present
+  PASS  secrets: no key material in shipped trees
+
+  run-all: 25 passed, 0 failed, 0 skipped
+  ```
+- `bash scripts/check-boot-assets.sh` → `boot-assets: 96 passed, 0 failed`.
+- `bash scripts/lint-design.sh` → `lint-design: PASS (195 checks, 0 warnings)`.
+- `python scripts/check-roadmap.py` → `roadmap: PASS (23 specifications, 109 paths, evidence register present)`.
 
 ---
 

@@ -392,8 +392,7 @@ PROFILE
         missing_installed=0
         for pkg in "${INSTALL_REQUIRED[@]}"; do
             # shellcheck disable=SC2016  # dpkg's own template, not shell expansion
-            if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null |
-                grep -q 'install ok installed'; then
+            if ! grep -q 'install ok installed' < <(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null); then
                 printf 'FAIL  required package not installed: %s\n' "$pkg"
                 missing_installed=$((missing_installed + 1))
             fi

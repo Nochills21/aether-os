@@ -27,8 +27,9 @@ echo "check-packages: $total unique packages against Debian '$SUITE'"
 check_one() {
     local pkg="$1" suite="$2"
     local url="https://packages.debian.org/search?keywords=${pkg}&searchon=names&suite=${suite}&section=all"
-    if curl -fsSL --max-time 25 "$url" 2>/dev/null |
-        sed -e 's/<[^>]*>/ /g' | grep -qE "Package ${pkg//+/\\+}([^a-z0-9]|$)"; then
+    local page
+    page="$(curl -fsSL --max-time 25 "$url" 2>/dev/null | sed -e 's/<[^>]*>/ /g')"
+    if grep -qE "Package ${pkg//+/\\+}([^a-z0-9]|$)" <<< "$page"; then
         return 0
     fi
     echo "MISSING $pkg"

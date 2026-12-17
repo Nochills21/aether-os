@@ -1,20 +1,23 @@
 # Aether AI test report
 
-Run on 5 December 2026, Windows 11, Python 3.12.10. Command:
+Run on 17 December 2026, Windows 11, Python 3.12.10. Command:
 
 ```bash
 cd ai && python -m unittest discover -s tests -t tests -v
 ```
 
-Result: **143 tests, 138 passed, 5 skipped, 0 failed**, 28.6 s.
+Result: **143 tests, 141 passed, 2 skipped, 0 failed**, 20.5 s.
 
-The two skips are symlink tests; creating a symlink on Windows needs a privilege
-the test runner does not have. They run on Linux.
+The two skips are symlink tests in `test_broker.TestGrants`
+(`test_symlink_escape_is_denied`, `test_symlink_inside_grant_is_allowed`);
+creating a symlink on Windows needs a privilege the test runner does not have.
+They run on Linux.
 
 Five of those tests drive the **real** runtime: a pinned llama.cpp build, a
 verified Qwen2.5-1.5B GGUF, and the socket guard active for the whole class. They
 skip when the artefacts are absent, so a clone without the model still gets a
-green suite, and the skip reason says how to fetch it.
+green suite, and the skip reason says how to fetch it. On this run the runtime
+and model were present, so they ran.
 
 ## Required matrix
 

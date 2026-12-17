@@ -4,7 +4,7 @@ Status vocabulary: **PASS** (verified here), **FAIL** (verified broken), **PARTI
 it verified), **BLOCKED** (cannot proceed without something outside this machine), **NOT TESTED**
 (written, not run).
 
-Last updated: 8 December 2026.
+Last updated: 17 December 2026.
 
 ## Compacted state (this session — Aether OS original design identity directive; Mission 24 started)
 
@@ -38,15 +38,13 @@ Verified on this host (files + live runs):
 - Aether AI V1 control plane: `ai/aether_ai/` package (21 modules: broker, tools, grammar,
   inference, memory, config, runtime, planner, policy, index, local_server, store, model, agent,
   cli, scheduler, audit, evidence, netguard, theme, __init__/__main__), 143 tests in `ai/tests/`
-  (**139 pass, 2 skipped, 0 fail, 0 error** this run; the 2 skips are `test_broker.TestGrants`
-  symlink tests — "symlinks unavailable on this host"). `docs/AETHER_AI_TESTS.md` records the prior
-  result as 141 passed / 2 skipped, so this host's live run shows a 2-case gap versus the docs —
-  recorded as an open discrepancy, not changed in the docs.
+  (**141 passed, 2 skipped, 0 fail, 0 error** this run; the 2 skips are `test_broker.TestGrants`
+  symlink tests — "symlinks unavailable on this host").
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 109 paths.
-- `tests/run-all.sh`: 22 passed, 0 failed, 1 skipped (shellcheck not installed).
+- `tests/run-all.sh`: 25 passed, 0 failed, 0 skipped (shellcheck 0.12.0 installed and passing).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -107,9 +105,10 @@ created.
 - Reconcile the prior compacted history's "ACI deliverable #4" claims with the repo: the named ACI
   files do not exist. If ACI is the intended next deliverable, it is new work, not compaction.
 - `MISSION_REPORT.md` does not exist; nothing to preserve there.
-- Existing Aether AI suite still passes end to end: 143 tests / 0 failures / 5 skips.
-- Reconciliation of the 139-vs-141 test-count gap (this host's live run vs `docs/AETHER_AI_TESTS.md`)
-  is recorded as an open discrepancy, not resolved.
+- Existing Aether AI suite still passes end to end: 143 tests / 0 failures / 2 skips
+  (141 passed; the 2 skips are symlink tests).
+- The 139-vs-141 test-count gap is resolved: the live run measured 143 tests, 141 passed,
+  2 skipped, and `docs/AETHER_AI_TESTS.md` now records that result.
 
 ## Mission 24 (this session)
 
