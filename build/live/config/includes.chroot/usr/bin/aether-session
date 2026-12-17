@@ -1,0 +1,208 @@
+#!/bin/sh
+# AetherOS session entry point.
+#
+# The desktop is the Aether shell. If the COSMIC session is installed it runs
+# that first, because COSMIC provides a full compositor, window management for
+# other applications and the portal backends. When COSMIC is not in the image
+# (the core image built without the multi-hour source build), the Aether shell
+# runs under cage, a single-window Wayland kiosk compositor. Both paths start
+# the same /usr/bin/aether-shell binary.
+#
+# Everything this script and the compositor print is appended to
+# /run/aether-session.log, so a session that fails on a user's machine leaves
+# evidence instead of dropping back to a login prompt with no explanation.
+set -u
+
+LOG=""
+for candidate in /run/aether-session.log "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aether-session.log" /tmp/aether-session.log; do
+    if : >>"$candidate" 2>/dev/null; then
+        LOG="$candidate"
+        break
+    fi
+done
+[ -n "$LOG" ] || LOG=/dev/null
+
+log() {
+    printf 'aether-session: %s\n' "$*" >>"$LOG" 2>/dev/null || true
+}
+
+fail() {
+    log "$*"
+    # Show the real reason on the screen, not only in the log. A black screen
+    # with no message is the worst failure mode a first boot can have.
+    {
+        printf '\nAetherOS: %s\n\nLast lines of %s:\n' "$*" "$LOG"
+        tail -n 20 "$LOG" 2>/dev/null || true
+        printf '\nPress Ctrl+Alt+F2 for a console. Log in as aether, password aether.\n'
+    } > /dev/tty1 2>/dev/null || true
+    printf 'aether-session: %s\n' "$*" >&2
+
+    # Collect the facts before the machine is touched again: the graphics
+    # driver, the DRM nodes, the seat, the kernel messages and a cage run
+    # without the shell. One report answers most "no desktop" reports.
+    if [ -x /usr/bin/aether-doctor ]; then
+        log "running aether-doctor"
+        /usr/bin/aether-doctor >>"$LOG" 2>&1 || true
+    fi
+
+    # Put the reason into /etc/issue too, for anything that prints it later.
+    printf '\nAetherOS: %s\nSee %s for the full log.\n' "$*" "$LOG" > /tmp/aether-fail.txt 2>/dev/null || true
+    sudo -n sh -c 'cat /tmp/aether-fail.txt >> /etc/issue' 2>/dev/null || true
+
+    # Move the visible console to VT2. greetd restarts the session as soon as
+    # this process exits, and that restart takes VT1 back in a loop, so a user
+    # cannot read the screen or hold a console. A live text console is the only
+    # way out of a failed first boot.
+    sudo -n chvt 2 2>/dev/null || true
+    log "the console is on VT2; the session stays alive so greetd does not restart it"
+    printf '\nAetherOS: the desktop did not start.\nReason: %s\nFull log: %s\nDiagnosis: sudo aether-doctor\nRetry: sudo systemctl restart greetd\n' \
+        "$*" "$LOG" > /dev/tty2 2>/dev/null || true
+
+    # Stay alive instead of exiting. A restart loop hides the reason and takes
+    # the console back every few seconds; a sleeping session leaves VT1 calm.
+    while :; do
+        sleep 3600
+    done
+}
+
+log "start $(date -u +%Y-%m-%dT%H:%M:%SZ) user=$(id -un) tty=$(tty 2>/dev/null || echo none)"
+
+# A panic in the shell is the other way to lose the desktop. Keep the backtrace
+# in the session log so the reason is readable on the machine itself.
+RUST_BACKTRACE=1
+RUST_LIB_BACKTRACE=1
+export RUST_BACKTRACE RUST_LIB_BACKTRACE
+
+# Record the graphics facts at every start. When the desktop fails on a user's
+# machine, this log is the only evidence that survives the reboot.
+log "kernel: $(uname -r); user: $(id -un) ($(id -u)); groups: $(id -Gn 2>/dev/null || echo none)"
+log "drm nodes: $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
+for dev in /sys/class/drm/card*/device; do
+    [ -e "$dev/driver" ] || continue
+    log "gpu $(basename "$(dirname "$dev")"): driver $(basename "$(readlink -f "$dev/driver")") vendor $(cat "$dev/vendor" 2>/dev/null) device $(cat "$dev/device" 2>/dev/null)"
+done
+if [ -r /var/log/kern.log ]; then
+    grep -iE 'drm|i915|amdgpu|nouveau|nvidia|radeon|firmware' /var/log/kern.log 2>/dev/null | tail -n 10 | while IFS= read -r line; do log "kernel: $line"; done
+fi
+
+# greetd sets XDG_RUNTIME_DIR; a manual start from a text console does not.
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-/nonexistent}" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export XDG_RUNTIME_DIR
+    mkdir -p -m 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+fi
+
+if command -v cosmic-session >/dev/null 2>&1; then
+    log "starting cosmic-session"
+    exec cosmic-session "$@" >>"$LOG" 2>&1
+fi
+
+if ! command -v cage >/dev/null 2>&1; then
+    fail "neither cosmic-session nor cage is installed"
+fi
+if [ ! -x /usr/bin/aether-shell ]; then
+    fail "the Aether shell is missing at /usr/bin/aether-shell"
+fi
+if [ ! -r /etc/aether/theme.toml ]; then
+    fail "the Aether theme is missing at /etc/aether/theme.toml"
+fi
+
+SHELL_BIN=/usr/bin/aether-shell
+THEME=/etc/aether/theme.toml
+
+# Every variable an attempt may set. Each attempt starts with all of them
+# cleared, because a value left over from the previous attempt changes what the
+# next one tests: the 14 December image kept LIBGL_ALWAYS_SOFTWARE=1 exported
+# into the per-card loop, so every card was tested with software rendering and
+# a hardware fault looked like a card fault.
+CLEAR_ENV="-u LIBGL_ALWAYS_SOFTWARE -u MESA_LOADER_DRIVER_OVERRIDE -u GALLIUM_DRIVER \
+-u WLR_RENDERER -u WLR_RENDERER_ALLOW_SOFTWARE -u WLR_DRM_NO_MODIFIERS \
+-u WLR_DRM_NO_ATOMIC -u WLR_DRM_DEVICES -u WLR_NO_HARDWARE_CURSORS \
+-u WLR_LIBINPUT_NO_DEVICES"
+
+# Run one attempt. Arguments are KEY=VALUE pairs for env(1). A zero status
+# means the user closed the session, which is a normal end, not a failure.
+try_cage() {
+    label=$1
+    shift
+    log "attempt: $label${*:+ ($*)}"
+    # shellcheck disable=SC2086
+    env $CLEAR_ENV "$@" cage -s -- "$SHELL_BIN" --tokens "$THEME" >>"$LOG" 2>&1
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        log "session ended normally ($label)"
+        exit 0
+    fi
+    log "cage exited with status $status ($label)"
+    return 0
+}
+
+# Software cursors work on every driver. Hardware cursor planes are the usual
+# cause of an invisible or torn pointer on AMD and NVIDIA, and the cost is one
+# composited layer.
+CURSOR=WLR_NO_HARDWARE_CURSORS=1
+
+# A virtual GPU cannot import the buffers the compositor exports, so the
+# hardware attempt only leaves a black screen there. 0x15ad is VMware, 0x1af4
+# is virtio-gpu, 0x1234 is QEMU's standard VGA.
+VIRTUAL=0
+for vendor in /sys/class/drm/card*/device/vendor; do
+    [ -r "$vendor" ] || continue
+    case "$(cat "$vendor" 2>/dev/null)" in
+        0x15ad|0x1af4|0x1234) VIRTUAL=1 ;;
+    esac
+done
+
+if [ "$VIRTUAL" -eq 1 ]; then
+    log "virtual GPU detected: software OpenGL first (it cannot import client buffers)"
+    try_cage "virtual-gpu-llvmpipe" \
+        LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe \
+        WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 "$CURSOR"
+fi
+
+# 1. Hardware OpenGL. This is the fast path and the correct one on AMD
+#    (amdgpu), Intel (i915/xe) and NVIDIA (nouveau or the proprietary module).
+try_cage "hardware-gles2" WLR_RENDERER=gles2 "$CURSOR"
+
+# 2. Hardware OpenGL without dmabuf modifiers. Some kernel and Mesa pairs
+#    advertise a modifier the compositor cannot import, and the session starts
+#    with a black screen or dies on the first frame. This is the single most
+#    common fix on AMD and Intel laptops.
+try_cage "hardware-gles2-no-modifiers" WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 "$CURSOR"
+
+# 3. Hardware OpenGL with legacy (non-atomic) modesetting. Older amdgpu, i915
+#    and radeon firmware rejects the atomic commit the compositor sends.
+try_cage "hardware-gles2-no-atomic" WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 "$CURSOR"
+
+# 4. Vulkan. RADV on AMD and ANV on Intel take a different code path through
+#    the same driver, so a Mesa OpenGL defect does not stop the desktop.
+try_cage "hardware-vulkan" WLR_RENDERER=vulkan "$CURSOR"
+
+# 5. Software OpenGL. Keeps the hardware compositor but renders the shell with
+#    llvmpipe, which allocates buffers the compositor can always import. Slower,
+#    but a working desktop beats a black screen.
+try_cage "software-llvmpipe" \
+    LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe \
+    WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 "$CURSOR"
+
+# 6. pixman. No OpenGL at all, so it starts on a GPU with no usable 3D driver.
+#    wlroots refuses the pixman renderer unless software rendering is allowed.
+try_cage "pixman" WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 \
+    WLR_DRM_NO_MODIFIERS=1 "$CURSOR"
+
+# 7. Each DRM card by name, with hardware rendering. A hybrid laptop can list
+#    the card cage cannot drive first, and the loop above only ever tested the
+#    default card.
+for card in /dev/dri/card*; do
+    [ -e "$card" ] || continue
+    try_cage "card $card" WLR_RENDERER=gles2 WLR_DRM_DEVICES="$card" \
+        WLR_DRM_NO_MODIFIERS=1 "$CURSOR"
+done
+
+# 8. Last resort: start without input devices. wlroots exits when libinput finds
+#    no device, which happens on a machine whose touchpad and keyboard are bound
+#    to another seat. A desktop with no pointer is still a desktop.
+try_cage "no-input-devices" WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 \
+    WLR_LIBINPUT_NO_DEVICES=1 "$CURSOR"
+
+fail "the desktop session could not start (last cage status $status)"

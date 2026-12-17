@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aether Shell
+Comment=AetherOS desktop shell
+Exec=/usr/bin/aether-shell --tokens /etc/aether/theme.toml
+TryExec=/usr/bin/aether-shell
+Icon=utilities-terminal
+Terminal=false
+Categories=System;
+StartupNotify=true

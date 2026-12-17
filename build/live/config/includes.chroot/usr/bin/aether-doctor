@@ -1,0 +1,134 @@
+#!/bin/sh
+# AetherOS doctor: collects what a failed desktop start needs to be diagnosed,
+# and separates a compositor fault from a shell fault.
+#
+# Run it on the machine itself:  sudo aether-doctor
+# It writes /run/aether-doctor.log and prints the same report.
+#
+# The renderer matrix runs the compositor alone under every renderer the session
+# wrapper tries. The first line that prints status=0 is the renderer this GPU
+# can drive, so one report answers "which driver works here".
+#
+# The last two checks are the decisive ones:
+#   cage with /bin/true     -> does the compositor start at all?
+#   cage with aether-shell  -> does the shell start inside the compositor?
+# If the first prints status 0 and the second does not, the compositor is fine
+# and the shell is the fault.
+set -u
+
+# /run is root-owned; only the tmpfiles rule makes this file writable by the
+# live user. Ask sudo once, then fall back to the runtime dir and /tmp, so a
+# missing rule never hides the report.
+OUT="${AETHER_DOCTOR_LOG:-/run/aether-doctor.log}"
+if ! : >"$OUT" 2>/dev/null; then
+    if sudo -n sh -c ': > /run/aether-doctor.log && chmod 0666 /run/aether-doctor.log' 2>/dev/null; then
+        OUT=/run/aether-doctor.log
+    else
+        OUT="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aether-doctor.log"
+        : >"$OUT" 2>/dev/null || OUT="/tmp/aether-doctor.log"
+        : >"$OUT" 2>/dev/null || true
+    fi
+fi
+
+# cage needs a runtime dir of its own; the doctor can be run from a plain shell.
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-/nonexistent}" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export XDG_RUNTIME_DIR
+fi
+
+say() {
+    printf '%s\n' "$*" 2>/dev/null || true
+    printf '%s\n' "$*" >>"$OUT" 2>/dev/null || true
+}
+
+# Run a command, keep its output in the report. Root is used only when the live
+# user already has passwordless sudo; nothing here needs a password.
+cap() {
+    say "\$ $*"
+    if [ "$(id -u)" -eq 0 ]; then
+        "$@" >>"$OUT" 2>&1 || say "  (exit $?)"
+    elif sudo -n true 2>/dev/null; then
+        sudo -n "$@" >>"$OUT" 2>&1 || say "  (exit $?)"
+    else
+        "$@" >>"$OUT" 2>&1 || say "  (exit $?)"
+    fi
+}
+
+say "== AetherOS doctor $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+say "== report: $OUT"
+
+say ""
+say "== who and what"
+cap id
+cap uname -r
+cap cat /etc/os-release
+cap cat /etc/greetd/config.toml
+cap cat /proc/cmdline
+
+say ""
+say "== graphics devices"
+cap ls -l /dev/dri
+cap sh -c 'for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done'
+cap sh -c 'for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done'
+
+say ""
+say "== graphics stack in this image"
+cap sh -c 'ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"'
+cap sh -c 'ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"'
+cap sh -c 'ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo'
+cap sh -c 'ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null'
+cap sh -c 'ls /usr/share/vulkan/icd.d/ 2>/dev/null'
+
+say ""
+say "== kernel: graphics and firmware"
+cap sh -c 'journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40'
+cap sh -c 'journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10'
+
+say ""
+say "== session and seat"
+cap sh -c 'loginctl list-sessions 2>&1'
+cap sh -c 'loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20'
+cap systemctl status greetd --no-pager --lines=15
+
+say ""
+say "== the session log"
+cap sh -c 'tail -n 40 /run/aether-session.log 2>&1'
+
+# Renderer matrix. Each run starts from a clean environment, exactly like the
+# session wrapper, so the result names the renderer that works on this GPU.
+CLEAR="-u LIBGL_ALWAYS_SOFTWARE -u MESA_LOADER_DRIVER_OVERRIDE -u GALLIUM_DRIVER \
+-u WLR_RENDERER -u WLR_RENDERER_ALLOW_SOFTWARE -u WLR_DRM_NO_MODIFIERS \
+-u WLR_DRM_NO_ATOMIC -u WLR_DRM_DEVICES -u WLR_NO_HARDWARE_CURSORS \
+-u WLR_LIBINPUT_NO_DEVICES"
+
+matrix() {
+    label=$1
+    shift
+    say "-- $label${*:+ ($*)}"
+    # shellcheck disable=SC2086
+    env $CLEAR "$@" timeout 12 cage -s -- /bin/true >>"$OUT" 2>&1
+    say "   status=$?"
+}
+
+say ""
+say "== renderer matrix (cage with /bin/true; status=0 means this renderer works)"
+matrix "hardware-gles2" WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1
+matrix "hardware-gles2-no-modifiers" WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1
+matrix "hardware-gles2-no-atomic" WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1
+matrix "hardware-vulkan" WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1
+matrix "software-llvmpipe" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe \
+    GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 \
+    WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1
+matrix "pixman" WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 \
+    WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1
+
+say ""
+say "== compositor alone (expect status 0)"
+cap sh -c 'timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"'
+
+say ""
+say "== compositor with the shell (expect status 0)"
+cap sh -c 'timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"'
+
+say ""
+say "== end. Send $OUT for analysis."

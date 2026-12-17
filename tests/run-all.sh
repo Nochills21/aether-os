@@ -66,6 +66,18 @@ else
     skip "bootstrap package resolution (no Python 3.11+)"
 fi
 
+# 1b-bis. clean clone boot configuration ------------------------------------
+if [ -n "$PY" ] && command -v git >/dev/null 2>&1; then
+    if out=$("$PY" "$ROOT/tests/test_tracked_assets.py" 2>&1); then
+        pass "git: boot assets survive a clean clone ($(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'ok'))"
+    else
+        fail "git: boot assets missing from a clean clone"
+        printf '%s\n' "$out" | tail -30
+    fi
+else
+    skip "git: clean-clone boot assets (no Python 3.11+ or git)"
+fi
+
 # 1c. theme generator -------------------------------------------------------
 if [ -n "$PY" ]; then
     if out=$("$PY" "$ROOT/tests/test_theme_generator.py" 2>&1); then

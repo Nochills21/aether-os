@@ -1,0 +1,14 @@
+# Linux boot files must keep LF endings in every clone. CRLF breaks /bin/sh,
+# live-build hooks and a clean export on Windows.
+*.sh text eol=lf
+*.hook.chroot text eol=lf
+*.list.chroot text eol=lf
+*.desktop text eol=lf
+*.toml text eol=lf
+design/tokens-spec.md text eol=lf
+build/live/config/includes.chroot/usr/share/doc/aetheros/tokens-spec.md text eol=lf
+build/live/auto/config text eol=lf
+build/live/config/includes.chroot/etc/pam.d/aether-shell text eol=lf
+build/live/config/includes.chroot/etc/tmpfiles.d/aether-session.conf text eol=lf
+build/live/config/includes.chroot/usr/bin/aether-session text eol=lf
+build/live/config/includes.chroot/usr/bin/aether-doctor text eol=lf
