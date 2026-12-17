@@ -287,7 +287,7 @@ results refreshed 17 December 2026 after B1.
 | `cargo test --tests` (in `shell/`) | **579 passed, 0 failed** across 21 binaries, including 25 organization and 26 builder tests |
 | `aether-shell --test-organization` | 111 checks, 0 failures |
 | `aether-shell --test-builder` | 118 checks, 0 failures |
-| `bash ai/scripts/run-tests.sh` | **143 tests, 141 pass, 2 skipped**; control plane 26.7 MB (`PASS` under the 50 MB target) |
+| `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
 | `bash tests/run-all.sh` | **25 passed, 0 failed, 1 skipped** (ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
 | `ls design/renders/live` | **249** files: 248 compiled captures plus `CONTRAST.md`; 22 of them Image Builder |

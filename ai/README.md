@@ -3,9 +3,12 @@
 The private on-device assistant for AetherOS. Local inference, local files, local
 history. No cloud AI API, no fallback, no telemetry.
 
-This is a working V1 control plane: 143 tests pass on a Windows host with no
-Linux, because the security logic is deliberately platform-independent and the
-Linux-only pieces are behind adapters that fail closed.
+This is a working V1 control plane: 143 tests. Two symlink tests skip when
+symlinks are unavailable; five real-runtime tests skip when the fetched runtime
+is absent. On a clean Linux tree 138 pass and 5 skip; on a Windows host with the
+fetched runtime and no symlink privilege, 141 pass and 2 skip. The security
+logic is deliberately platform-independent and the Linux-only pieces are behind
+adapters that fail closed.
 
 ## Status
 
@@ -70,6 +73,8 @@ bash scripts/run-tests.sh                          # both, with a summary
 
 Two tests are skipped on Windows because creating symlinks needs a privilege the
 test runner does not have; they cover symlink escape and symlink-inside-grant.
+Five real-runtime tests skip when the pinned runtime and model have not been
+fetched (`python ai/scripts/fetch-runtime.py`); they are not stored in git.
 
 ## How the security works
 

@@ -38,8 +38,10 @@ Verified on this host (files + live runs):
 - Aether AI V1 control plane: `ai/aether_ai/` package (21 modules: broker, tools, grammar,
   inference, memory, config, runtime, planner, policy, index, local_server, store, model, agent,
   cli, scheduler, audit, evidence, netguard, theme, __init__/__main__), 143 tests in `ai/tests/`
-  (**141 passed, 2 skipped, 0 fail, 0 error** this run; the 2 skips are `test_broker.TestGrants`
-  symlink tests — "symlinks unavailable on this host").
+  (143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip
+  when the fetched runtime is absent. Measured 17 December 2026: Windows 11 with fetched
+  runtime and no symlink privilege, 141 passed + 2 skipped; Linux clean tree, 138 passed +
+  5 skipped; 0 fail, 0 error).
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
@@ -105,10 +107,12 @@ created.
 - Reconcile the prior compacted history's "ACI deliverable #4" claims with the repo: the named ACI
   files do not exist. If ACI is the intended next deliverable, it is new work, not compaction.
 - `MISSION_REPORT.md` does not exist; nothing to preserve there.
-- Existing Aether AI suite still passes end to end: 143 tests / 0 failures / 2 skips
-  (141 passed; the 2 skips are symlink tests).
-- The 139-vs-141 test-count gap is resolved: the live run measured 143 tests, 141 passed,
-  2 skipped, and `docs/AETHER_AI_TESTS.md` now records that result.
+- Existing Aether AI suite still passes end to end. Windows 11 with fetched runtime and no
+  symlink privilege: 141 passed + 2 skipped (the symlink tests). Linux clean tree: 138 passed
+  + 5 skipped (the real-runtime tests, whose fetched artifacts are not in git).
+- The 139-vs-141 test-count gap is resolved: Windows with runtime measured 143 tests, 141
+  passed, 2 skipped; the Linux clean tree measured 138 passed, 5 skipped;
+  `docs/AETHER_AI_TESTS.md` records both results and the skip rules.
 
 ## Mission 24 (this session)
 

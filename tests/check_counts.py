@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -150,11 +151,42 @@ def measure():
     return values
 
 
-# (file, regex with one group per key, keys in group order)
+def ai_scenario():
+    """Return (symlinks available, fetched runtime present) for this host."""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "t")
+            with open(target, "w", encoding="utf-8") as handle:
+                handle.write("x")
+            os.symlink(target, os.path.join(tmp, "l"))
+        symlinks = True
+    except (OSError, NotImplementedError, AttributeError):
+        symlinks = False
+    exe = "llama-server.exe" if os.name == "nt" else "llama-server"
+    runtime = os.path.exists(
+        os.path.join(ROOT, "ai", ".runtime", "llama", exe)
+    ) and os.path.exists(
+        os.path.join(
+            ROOT, "ai", ".runtime", "models", "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+        )
+    )
+    return symlinks, runtime
+
+
+# (file, regex with one group per key, keys in group order[, host condition])
+# A claim marked "nt" or "posix" is active only on that host. The AI rule
+# claims capture (total, symlink tests, real-runtime tests); the pass and skip
+# split is derived from the capabilities of this host and compared with the run.
+AI_RULE = (
+    r"(\d+) tests:\s+(\d+) symlink tests skip\s+when symlinks are unavailable;\s+"
+    r"(\d+) real-runtime tests skip\s+when the fetched runtime is\s+absent"
+)
+
 CLAIMS = [
     # README: the front page quotes the gate and the evidence.
     ("README.md", r"# (\d+) contrast/scale/type/radius checks", ["lint_checks"]),
-    ("README.md", r"# (\d+) synthetic-input assertions", ["interaction_assertions"]),
+    ("README.md", r"# (\d+) synthetic-input assertions", ["interaction_assertions"], "nt"),
+    ("README.md", r"(\d+) on Linux synthetic-input assertions", ["interaction_assertions"], "posix"),
     ("README.md", r"as (\d+) SVG proofs in", ["svg_proofs"]),
     ("README.md", r"\((\d+) captures: every", ["live_captures"]),
     ("README.md", r"(\d+) layout proofs plus a contact sheet", ["svg_proofs"]),
@@ -165,8 +197,7 @@ CLAIMS = [
 
     ("ARCHITECTURE.md", r"as (\d+) SVG proofs, and", ["svg_proofs"]),
     ("ARCHITECTURE.md", r"lint (\d+) checks", ["lint_checks"]),
-    ("ARCHITECTURE.md", r"\((\d+) tests, (\d+) pass \+ (\d+) skipped\)",
-     ["ai_tests", "ai_passed", "ai_skipped"]),
+    ("ARCHITECTURE.md", AI_RULE, ["ai_rule"]),
 
     ("MISSION_LOG.md", r"(\d+) SVG/proof PNGs", ["svg_proofs"]),
     ("MISSION_LOG.md", r"\((\d+) captures in (\d+) files\)", ["live_captures", "live_files"]),
@@ -175,7 +206,7 @@ CLAIMS = [
     ("MISSION_LOG.md", r"Design lint: (\d+) checks", ["lint_checks"]),
     ("MISSION_LOG.md", r"Roadmap checker: (\d+) specifications, (\d+) paths",
      ["roadmap_specs", "roadmap_paths"]),
-    ("MISSION_LOG.md", r"(\d+) tests / 0 failures / (\d+) skips", ["ai_tests", "ai_skipped"]),
+    ("MISSION_LOG.md", AI_RULE, ["ai_rule"]),
 
     ("docs/IMPLEMENTATION_ROADMAP.md", r"## The (\d+) specifications", ["roadmap_specs"]),
     ("docs/IMPLEMENTATION_ROADMAP.md", r"\((\d+) accepted decisions\)", ["adr_decisions"]),
@@ -183,8 +214,7 @@ CLAIMS = [
      ["lint_checks", "shell_tests"]),
     ("docs/IMPLEMENTATION_ROADMAP.md", r"\*\*(\d+) passed, (\d+) failed\*\* across (\d+) binaries",
      ["shell_tests", "shell_failures", "shell_binaries"]),
-    ("docs/IMPLEMENTATION_ROADMAP.md", r"\*\*(\d+) tests, (\d+) pass, (\d+) skipped\*\*",
-     ["ai_tests", "ai_passed", "ai_skipped"]),
+    ("docs/IMPLEMENTATION_ROADMAP.md", AI_RULE, ["ai_rule"]),
     ("docs/IMPLEMENTATION_ROADMAP.md", r"\| (\d+) checks, 0 warnings", ["lint_checks"]),
     ("docs/IMPLEMENTATION_ROADMAP.md", r"\*\*(\d+)\*\* files: (\d+) compiled captures",
      ["live_files", "live_captures"]),
@@ -196,9 +226,8 @@ CLAIMS = [
     ("docs/AETHER_DISPLAY_AUDIO.md", r"\*\*(\d+) tests across (\d+) test",
      ["shell_tests", "shell_binaries"]),
     ("docs/HOST_INSPECTION.md", r"its (\d+) shell tests", ["shell_tests"]),
-    ("docs/AETHER_AI_TESTS.md", r"\*\*(\d+) tests, (\d+) passed, (\d+) skipped",
-     ["ai_tests", "ai_passed", "ai_skipped"]),
-    ("ai/README.md", r"control plane: (\d+) tests pass", ["ai_tests"]),
+    ("docs/AETHER_AI_TESTS.md", AI_RULE, ["ai_rule"]),
+    ("ai/README.md", r"control plane: (\d+) tests", ["ai_tests"]),
     ("ai/README.md", r"# (\d+) tests", ["ai_tests"]),
     ("design/tokens-spec.md", r"runs (\d+) checks per run", ["lint_checks"]),
     ("design/tokens-spec.md", r"writes (\d+) SVGs", ["svg_proofs"]),
@@ -230,8 +259,15 @@ def main():
     failures = []
     claims = 0
     claimed = set()
+    symlinks_available, runtime_present = ai_scenario()
 
-    for rel_path, pattern, keys in CLAIMS:
+    for claim in CLAIMS:
+        rel_path, pattern, keys = claim[0], claim[1], claim[2]
+        when = claim[3] if len(claim) > 3 else None
+        if when == "nt" and os.name != "nt":
+            continue
+        if when == "posix" and os.name == "nt":
+            continue
         path = os.path.join(ROOT, rel_path)
         if not os.path.exists(path):
             failures.append(f"{rel_path}: file is missing")
@@ -248,6 +284,32 @@ def main():
         for match in matches:
             claims += 1
             line = text.count("\n", 0, match.start()) + 1
+            if keys == ["ai_rule"]:
+                total, symlink_tests, runtime_tests = (
+                    int(match.group(index)) for index in (1, 2, 3)
+                )
+                claimed.update({"ai_tests", "ai_passed", "ai_skipped"})
+                if total != values["ai_tests"]:
+                    failures.append(
+                        f"{rel_path}:{line} ai_tests: documented {total}, "
+                        f"measured {values['ai_tests']}"
+                    )
+                expected_skipped = (
+                    (0 if symlinks_available else symlink_tests)
+                    + (0 if runtime_present else runtime_tests)
+                )
+                expected_passed = total - expected_skipped
+                if expected_passed != values["ai_passed"]:
+                    failures.append(
+                        f"{rel_path}:{line} ai_passed: documented rule gives "
+                        f"{expected_passed}, measured {values['ai_passed']}"
+                    )
+                if expected_skipped != values["ai_skipped"]:
+                    failures.append(
+                        f"{rel_path}:{line} ai_skipped: documented rule gives "
+                        f"{expected_skipped}, measured {values['ai_skipped']}"
+                    )
+                continue
             for index, key in enumerate(keys, start=1):
                 documented = int(match.group(index))
                 measured = values[key]

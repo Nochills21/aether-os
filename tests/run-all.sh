@@ -232,11 +232,26 @@ fi
 
 # 2b. Aether AI suite -------------------------------------------------------
 if [ -n "$PY" ] && [ -d "$ROOT/ai/aether_ai" ]; then
-    if out=$("$PY" -m unittest discover -s "$ROOT/ai/tests" -t "$ROOT/ai/tests" 2>&1); then
+    if out=$("$PY" -m unittest discover -s "$ROOT/ai/tests" -t "$ROOT/ai/tests" -v 2>&1); then
         pass "ai: $(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'aether_ai ok')"
         ai_skipped=$(printf '%s' "$out" | grep -oE 'skipped=[0-9]+' | grep -oE '[0-9]+' || true)
         if [ "${ai_skipped:-0}" -gt 0 ] 2>/dev/null; then
-            skip "ai: ${ai_skipped} symlink tests skipped (test_broker.TestGrants.test_symlink_escape_is_denied, test_symlink_inside_grant_is_allowed): os.symlink needs SeCreateSymbolicLinkPrivilege on Windows, which this host does not grant; see docs/AETHER_AI_TESTS.md"
+            symlink_lines=$(printf '%s\n' "$out" | grep -F "skipped 'symlinks unavailable on this host'" || true)
+            runtime_lines=$(printf '%s\n' "$out" | grep -F "skipped 'real llama.cpp runtime not fetched" || true)
+            symlink_count=$(printf '%s\n' "$symlink_lines" | grep -c . || true)
+            runtime_count=$(printf '%s\n' "$runtime_lines" | grep -c . || true)
+            other_count=$((ai_skipped - symlink_count - runtime_count))
+            symlink_names=$(printf '%s\n' "$symlink_lines" | sed -E 's/^.*\(([^()]*)\) \.\.\. skipped .*/\1/' | sort | paste -sd ',' - | sed 's/,/, /g')
+            runtime_names=$(printf '%s\n' "$runtime_lines" | sed -E 's/^.*\(([^()]*)\) \.\.\. skipped .*/\1/' | sort | paste -sd ',' - | sed 's/,/, /g')
+            if [ "$runtime_count" -eq 0 ] && [ "$other_count" -eq 0 ]; then
+                skip "ai: ${ai_skipped} symlink tests skipped (${symlink_names}): os.symlink needs SeCreateSymbolicLinkPrivilege on Windows, which this host does not grant; see docs/AETHER_AI_TESTS.md"
+            else
+                detail=""
+                [ "$symlink_count" -gt 0 ] && detail="${symlink_count} symlink tests (${symlink_names}): os.symlink unavailable"
+                [ "$runtime_count" -gt 0 ] && detail="${detail:+${detail}; }${runtime_count} real-runtime tests (${runtime_names}): real llama.cpp runtime not fetched (python ai/scripts/fetch-runtime.py)"
+                [ "$other_count" -gt 0 ] && detail="${detail:+${detail}; }${other_count} other skipped tests"
+                skip "ai: ${ai_skipped} tests skipped (${detail}); see docs/AETHER_AI_TESTS.md"
+            fi
         fi
     else
         fail "ai: aether_ai test suite"
