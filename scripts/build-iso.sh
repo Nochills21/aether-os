@@ -239,6 +239,17 @@ iso="$(find "$LIVE" "$LIVE_WORK" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>
 [ -n "$iso" ] || die "no ISO produced"
 
 mkdir -p "$ROOT/dist"
+# Never overwrite a previous ISO silently: keep it and its checksum in a dated
+# backup folder inside dist/ before the new image takes the standard name.
+if [ -f "$ROOT/dist/$ISO_NAME" ]; then
+    BACKUP_DIR="$ROOT/dist/previous-build-$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -p "$BACKUP_DIR"
+    mv "$ROOT/dist/$ISO_NAME" "$BACKUP_DIR/$ISO_NAME"
+    if [ -f "$ROOT/dist/$ISO_NAME.sha256" ]; then
+        mv "$ROOT/dist/$ISO_NAME.sha256" "$BACKUP_DIR/$ISO_NAME.sha256"
+    fi
+    echo "previous ISO moved to $BACKUP_DIR/$ISO_NAME"
+fi
 cp -v "$iso" "$ROOT/dist/$ISO_NAME"
 ( cd "$ROOT/dist" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256" )
 
