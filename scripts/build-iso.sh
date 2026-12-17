@@ -191,14 +191,21 @@ mkdir -p "$LIVE_WORK"
 # made from a full "cp -a" of the live tree through a write that was in flight.
 for item in config auto; do
     [ -e "$LIVE/$item" ] || die "the live tree has no $item: $LIVE/$item"
+    rm -rf -- "${LIVE_WORK:?}/$item"
     cp -a "$LIVE/$item" "$LIVE_WORK/$item"
 done
 # Optional extras: copy them when they exist. An unconditional cp of a file
 # that is not in the tree stopped the whole build at this line (14 December).
 for item in filesystem.packages includes.chroot build; do
     [ -e "$LIVE/$item" ] || continue
+    rm -rf -- "${LIVE_WORK:?}/$item"
     cp -a "$LIVE/$item" "$LIVE_WORK/$item"
 done
+# live-build skips a stage while its marker exists in .build. The live tree is
+# copied fresh on every run, so clear the chroot and binary markers: package
+# lists, includes, hooks and the ISO must use the current files, not a stale
+# chroot from an earlier build.
+rm -f "$LIVE_WORK"/.build/chroot_* "$LIVE_WORK"/.build/binary_* 2>/dev/null || true
 
 # Install the release shell last so it is the most recent write and cannot be
 # half-read by the copy above. The post-build mount check is the final proof.

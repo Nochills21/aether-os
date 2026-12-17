@@ -11,7 +11,7 @@ repository was run here and its result is recorded. Everything else is marked
 that every specification, module and test this document cites still exists.
 
 Last reconciled: 17 December 2026, against the working tree on branch
-`mission/aether-os-2026-12` after the 15 December 2026 ISO boot test.
+`mission/aether-os-2026-12` after the Batch B2 Linux build and QEMU tests.
 
 ## Status vocabulary
 
@@ -24,13 +24,17 @@ Last reconciled: 17 December 2026, against the working tree on branch
 
 The baseline host limitation is recorded in `docs/HOST_INSPECTION.md`: Windows
 11, no WSL, no Docker, no QEMU, no ISO toolchain, no Linux desktop session.
-WSL Debian is now installed (version 2, stopped), and the 15 December 2026 live
-ISO was built and booted to the Aether desktop under `cage` in QEMU/KVM. That is
-a virtual-machine result, not a physical-hardware result. The operating-system
-layer is **PARTIAL** only where that evidence covers it; physical boot, installer,
-LUKS2, Secure Boot, COSMIC session, Linux AI daemon and AppArmor remain
-unverified. The native shell, engines, AI control plane and management console
-are **PASS/LIMITED** on Windows.
+Batch B2 ran on an active WSL Debian 13.5 trixie host with QEMU 10.0.13/KVM:
+a clean-clone build and a post-fix rebuild produced live ISOs whose logs are in
+`release/b2-2026-12-17/`. The final ISO (`8b9d117b…`) booted to the Aether
+desktop under `cage` with UEFI and BIOS, completed the Welcome wizard, passed
+the lock-screen wrong-password/new-password test, and exercised the `nomodeset`
+failure path to a usable VT2 with one session start. That is a virtual-machine
+result, not a physical-hardware result. The operating-system layer is
+**PARTIAL** only where that evidence covers it; physical boot, installer, LUKS2,
+Secure Boot, COSMIC session, Linux AI daemon, AppArmor, shutdown/reboot and
+hardware devices remain unverified. The native shell, engines, AI control plane
+and management console are **PASS/LIMITED** on Windows.
 
 ## The 23 specifications
 
@@ -87,13 +91,13 @@ early implementation, not as Release 1 scope.
 | Milestone | Scope | Hard dependencies | State |
 | --- | --- | --- | --- |
 | M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 579 shell tests; design proofs generated) |
-| M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **PARTIAL** — live ISO built 15 Dec 2026 and boots to the desktop in QEMU/KVM (`--no-cosmic`); installer, persistence, LUKS2, Secure Boot and physical boot not done |
+| M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **PARTIAL** — B2 17 Dec 2026 QEMU/KVM: clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…` built (`--no-cosmic`), final ISO boots to desktop under UEFI and BIOS, session/wizard/lock screen and `nomodeset` failure path exercised; installer, persistence, LUKS2, Secure Boot and physical boot not done |
 | M2 — Security and recovery layer | AppArmor/bubblewrap/portals, sysupdate A/B, snapper, recovery hooks | M1 | **BLOCKED** |
-| M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; Aether shell under cage **PASS in QEMU** (15 Dec 2026); COSMIC session **BLOCKED** (not built) |
+| M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; Aether shell under cage **PASS in QEMU** (17 Dec 2026 B2: UEFI/BIOS desktop + wizard, lock screen); COSMIC session **BLOCKED** (not built) |
 | M4 — Core applications | Files, Settings, Monitor, Store, Recovery, Hardware, Power, Network, Display & Audio, Assistant | M3 | **PASS/LIMITED** — engines and UI verified here; real Linux service calls untested |
 | M5 — Aether AI V1 | Control plane, on-device inference, Broker, tools, privacy dashboard, reminders | M4, S01–S06 | **PASS on Windows; Linux daemon BLOCKED** |
 | M6 — Management edition | Organization Mode console and Organization Builder, shared catalogs, policy trust, deployment model | M4, M5 | Console and builder **PASS/LIMITED**; policy signatures verify with a pinned Ed25519 key; transport, signing and ISO production **BLOCKED** |
-| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — live ISO exists and boots in QEMU, but no installer, physical matrix, signed artifact or security review |
+| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — live ISO exists and boots in QEMU (B2, 17 Dec 2026), but no installer, physical matrix, signed artifact or security review |
 | M8 — Advanced AI | Voice, screen control, multi-step planning from a real model, user skills | M5 | **NOT STARTED** (planning partially implemented) |
 | M9 — Optional ecosystems | Zen-Lite, Gaming, Dev, Connect hardening | M3, M4 | Native implementations **PASS/LIMITED**; device/engine integration incomplete |
 | M10 — Managed fleet | Remote assistance, hosted/self-hosted transport, IdP sign-in, update delivery | M6, M7 | **NOT STARTED** (interfaces modelled) |
@@ -264,11 +268,11 @@ Ordered by dependency, not by size. Each gap names the first actionable step.
 
 | ID | Gap | Impact | First step | Owner milestone |
 | --- | --- | --- | --- | --- |
-| G1 | **Partially closed:** WSL Debian is installed (version 2, stopped); the 15 Dec 2026 live ISO boots to the Aether desktop in QEMU/KVM. Still missing: COSMIC, installer, persistence, LUKS2, Secure Boot and physical boot tests | Release 1 cannot qualify | Start WSL Debian and follow `docs/RUNBOOK_BUILD_HOST.md`; finish the B2 Linux checks, installer tests and physical hardware tests | M1 |
-| G2 | Aether shell runs under cage in QEMU (15 Dec 2026); the COSMIC session is not built and panel/dock are still drawn inside the shell window | COSMIC desktop integration unproven | Build COSMIC on the Linux host, add session autostart entry, test on hardware | M3 |
+| G1 | **Partially closed:** B2 ran on WSL Debian 13.5 trixie with QEMU 10.0.13/KVM; 17 Dec 2026 ISO `8b9d117b…` boots to the desktop under UEFI and BIOS, wizard/lock screen and `nomodeset` → VT2 failure path verified in QEMU. Still missing: COSMIC, installer, persistence, LUKS2, Secure Boot, shutdown/reboot and physical hardware tests | Release 1 cannot qualify | Add installer, persistence, LUKS2, Secure Boot and physical hardware tests using the runbook; no B2 QEMU item remains open | M1 |
+| G2 | Aether shell runs under cage in QEMU (17 Dec 2026, UEFI/BIOS, wizard and lock-screen input); the COSMIC session is not built and panel/dock are still drawn inside the shell window | COSMIC desktop integration unproven | Build COSMIC on the Linux host, add session autostart entry, test on hardware | M3 |
 | G3 | AI daemon, AF_UNIX socket, AppArmor profile and timer unit are packaged but not installed or run on Linux | AI is only verified on Windows | Install `ai/packaging` on the build host; add a Linux loopback test | M5 |
 | G4 | **Verifier boundary delivered locally:** the console verifies Ed25519 policy envelopes against a pinned key before recording trust. Still missing: a management transport, key distribution, IdP sign-in and remote assistance | Management actions remain local records; envelopes arrive with local console state rather than from a server | Implement the HTTPS client with pinned TLS, key provisioning and a local stub; then IdP sign-in | M10 |
-| G5 | Bootable live ISO exists (15 Dec 2026, booted in QEMU/KVM); no signing host, installer or deployment service | Builder stops at a verified specification | Implement artifact production and signing in an isolated service; PXE/USB from that service | M11 |
+| G5 | Bootable live ISO exists (17 Dec 2026 B2 final `8b9d117b…`, booted in QEMU/KVM); no signing host, installer or deployment service | Builder stops at a verified specification | Implement artifact production and signing in an isolated service; PXE/USB from that service | M11 |
 | G6 | **Closed for the local product:** the Builder now links to the console's saved catalog, re-reads it, and fails closed when it cannot; a deployment service must still confirm catalog and policy agreement at install time | Without that re-check, a device could install from a stale cached image | Deployment-time verification against the signed policy set (needs the M11 transport) | M11 |
 | G7 | No second machine, phone, display or battery | Connect, multi-monitor, power and hardware values are unverified on hardware | Run the device matrix on real hardware | M7 |
 | G8 | Zen-Lite has no web engine; voice, screen control and model-driven planning absent | Release 2 features incomplete | Choose and sandbox an engine; bundle whisper/Piper; gate screen control on a portal | M8/M9 |
@@ -297,10 +301,25 @@ Run after the 15 December 2026 build: ISO build, ISO structure check and a
 QEMU/KVM boot to the Aether desktop under cage. Evidence:
 [release notes](docs/RELEASE_v0.0.1.md),
 [release/aetheros-0.0.1/BOOT_TEST_REPORT.md](release/aetheros-0.0.1/BOOT_TEST_REPORT.md)
-and [BOOT_READINESS.md](BOOT_READINESS.md). The QEMU result is not a physical
-hardware result. Not run, and therefore not claimed: installation, persistence,
-LUKS2, Secure Boot, COSMIC session, Linux AI daemon, AppArmor, package
-installation, physical hardware, multi-monitor, signing and deployment transport.
+and [BOOT_READINESS.md](BOOT_READINESS.md).
+
+Batch B2, recorded 17 December 2026 on WSL Debian 13.5 trixie with QEMU 10.0.13
+and KVM (`scripts/qa-b2.py`):
+
+| Command / check | Result |
+| --- | --- |
+| host bootstrap | `bootstrap: 22 passed, 0 failed`; 12 CPUs, 7764 MiB RAM, `/dev/kvm` writable |
+| clean-clone `scripts/build-iso.sh --no-cosmic` | exit 0; `run-all: 25 passed, 0 failed, 1 skipped`; `boot-assets: 96 passed, 0 failed`; `lint-design: PASS (195 checks, 0 warnings)`; `check-iso: all checks passed`; ISO `3718379b…` (1,374,388,224 bytes) |
+| post-fix incremental rebuild | exit 0; same gate results; `check-iso: all checks passed`; ISO `8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c` (1,375,731,712 bytes); shell SHA-256 `4b3c3c72…` matched |
+| `qa-b2.py uefi` / `bios` | pass; desktop and Welcome wizard at 1280x800 under OVMF and SeaBIOS |
+| `qa-b2.py session` | pass; wizard account password set, wrong password rejected with PAM failure, new password unlocked, `systemctl --failed`: 0 loaded units |
+| `qa-b2.py failure` (`nomodeset`) | pass; session and 224-line doctor log written, `active=tty2`, `fg=2`, `systemctl --failed`: 0 loaded units, starts=1 before and after 8 s, `tty` → `/dev/tty2` on VT2 |
+
+Evidence: [release/b2-2026-12-17/B2_REPORT.md](release/b2-2026-12-17/B2_REPORT.md).
+The QEMU results are not physical-hardware results; no physical machine was
+tested. Not run, and therefore not claimed: installation, persistence, LUKS2,
+Secure Boot, COSMIC session, Linux AI daemon, AppArmor, package installation,
+physical hardware, multi-monitor, signing and deployment transport.
 
 ## Dependency-ordered work queue
 
@@ -309,11 +328,12 @@ before and an after: `bash scripts/measure-memory.sh <row> before`, then the
 same command with `after`. The record, with the process tree, is
 `design/renders/perf/MEMORY.md`.
 
-WSL Debian is installed (stopped) and the 15 December live ISO boots in QEMU/KVM,
-so G1 is partly unblocked. The remaining inventory names the missing environment
-or hardware for each item.
+Batch B2 closed the Linux build-host and QEMU checks on 17 December 2026; G1
+still needs installer, persistence, LUKS2, Secure Boot and physical hardware
+tests. The remaining inventory names the missing environment or hardware for
+each item.
 
-1. **G1** — start the WSL Debian host and run the B2 Linux checks; then add installer, persistence, LUKS2, Secure Boot and physical boot tests using the runbook.
+1. **G1** — add installer, persistence, LUKS2, Secure Boot and physical boot tests using the runbook; no B2 QEMU check remains open.
 2. **G2** — launch the native shell from a real COSMIC session on that host.
 3. **G3** — install and test the AI daemon, socket and AppArmor profile on Linux.
 4. **G10** — map every organization policy key to an OS mechanism and test it.
@@ -328,21 +348,23 @@ or hardware for each item.
 Baseline re-check on 8 December 2026 found no WSL distribution, QEMU, Docker,
 Podman, debootstrap, live-build, xorriso, mksquashfs, Flatpak, gcc or Linux
 cargo on the Windows host, and no TLS client, management server, signing
-service or device agent in the tree. Updated 17 December 2026: WSL Debian is
-installed (version 2, stopped), the 15 December live ISO was built and booted
-in QEMU/KVM, and the G4 verifier boundary is implemented and tested. Still
-absent: physical hardware, installer, signing host or service, management
-transport and device agent. Release 1 remains unqualified.
+service or device agent in the tree. Updated 17 December 2026 after Batch B2:
+WSL Debian 13.5 trixie is active, QEMU 10.0.13/KVM and the build toolchain are
+present, clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…` were built,
+the final ISO passed UEFI/BIOS boot, wizard/lock-screen and `nomodeset` failure
+path checks in QEMU, and the G4 verifier boundary is implemented and tested.
+Still absent: physical hardware results, installer, signing host or service,
+management transport and device agent. Release 1 remains unqualified.
 
 | Item | Current state | What is missing | Concrete unblock |
 | --- | --- | --- | --- |
-| G1 | WSL Debian is installed (version 2, stopped); the 15 Dec 2026 live ISO was built and boots to the desktop in QEMU/KVM | Confirmed trixie build host, installer, persistence, LUKS2, Secure Boot and physical boot tests | Start WSL Debian and finish the B2 Linux checks; follow `docs/RUNBOOK_BUILD_HOST.md`; then test installation and physical hardware |
+| G1 | WSL Debian 13.5 trixie active; 17 Dec 2026 B2 ISO `8b9d117b…` built and verified in QEMU/KVM (UEFI/BIOS, wizard/lock, `nomodeset` failure path) | Installer, persistence, LUKS2, Secure Boot and physical boot tests | Follow `docs/RUNBOOK_BUILD_HOST.md`; add installer and physical hardware tests; no B2 QEMU item remains open |
 | G2 | Aether shell runs under cage in QEMU; COSMIC is not built and panel/dock are inside the shell window | A COSMIC session on Linux and a session autostart entry | Build COSMIC after G1; add the shell autostart unit; test on a real display |
 | G3 | AI packaging and AppArmor profile authored | Linux host, installed systemd units, AF_UNIX socket, AppArmor enforcement | Install `ai/packaging` on the G1 host and run the daemon/socket tests there |
 | G10 | policy keys enforced in the engine only | systemd/portal/AppArmor enforcement points and a managed device to observe | Map each policy key to an OS mechanism, implement the agent, test on a device |
 | G7 | Connect/power/hardware tested against scripted data | Second machine, phone, battery, second display, GPU sensors | Run the hardware matrix on physical devices |
 | G4 residual | Ed25519 verification implemented; envelopes arrive in local console state | HTTPS management service with pinned TLS, key provisioning/rotation, IdP tenant, remote-assistance transport | Implement/point at a server and IdP; provision the pinned key; test sign-in and policy download |
-| G5 | builder produces a verified specification only; a bootable live ISO exists (15 Dec 2026) but is unsigned and has no installer | Signing host/service, installer, PXE/USB deployment service | Produce and sign an artifact on isolated hosts; expose it through a deployment service |
+| G5 | builder produces a verified specification only; a bootable live ISO exists (17 Dec 2026 B2 `8b9d117b…`) but is unsigned and has no installer | Signing host/service, installer, PXE/USB deployment service | Produce and sign an artifact on isolated hosts; expose it through a deployment service |
 | G8 | browser shell, planner, skills surface implemented | Sandboxed web engine, offline whisper/Piper models, COSMIC RemoteDesktop portal, model-driven planning | Choose and bundle an engine and voice models; gate screen control on the portal |
 | G6 residual | builder refreshes from the console and fails closed | Deployment service that re-checks catalog/policy agreement at install | Implement the check in the G5 deployment service and test against a stale image |
 | G9 | deb/Flatpak/update channel scripts authored; the live ISO exists but no installer or package build | Linux packaging toolchain (`flatpak`, `dpkg-deb`) and a signing key | Build installable packages on the G1 host and verify signatures |
@@ -354,7 +376,7 @@ transport and device agent. Release 1 remains unqualified.
 | OR-06 | Trust rules PASS; Ed25519 verification PASS; transport/key distribution BLOCKED | Management server, key lifecycle, signing host | Deliver the G4 transport and key provisioning; then verify a server-signed envelope end to end |
 | OR-12 | Configuration validation only | OIDC/SAML/LDAP provider and a sign-in callback | Stand up the IdP tenant; implement the redirect/callback session flow; test sign-in and sign-out |
 | IB-09, IB-13 | Deployment records PASS; real progress/install BLOCKED | Installation transport, target devices, deployment service | Build the G5 deployment service and test on hardware |
-| IB-10, IB-11 | IB-10: a bootable live ISO exists (15 Dec 2026) via scripts; Builder ISO generation is specification only. IB-11: signing not started | Signing host and Builder ISO-generation work | G1/G5 |
+| IB-10, IB-11 | IB-10: a bootable live ISO exists (17 Dec 2026 B2 `8b9d117b…`) via scripts; Builder ISO generation is specification only. IB-11: signing not started | Signing host and Builder ISO-generation work | G1/G5 |
 
 ## Maintaining this document
 

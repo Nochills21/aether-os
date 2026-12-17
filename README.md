@@ -9,11 +9,18 @@ Status: **M0 done, M1 partial (live ISO boots in QEMU, no installer), M3 partial
 model, AI spec and build harness exist and are checked, and a real Rust shell in
 `shell/` renders every screen from `design/theme.toml` and the Aether Flow
 material table in `design/materials.toml`, with live theme switching, keyboard
-focus and four adaptive rendering modes. The 15 December 2026 image
-`dist/aetheros-0.0.1-amd64.iso` (SHA-256 `fcb04757…`, 1,374,388,224 bytes) boots
-to the Aether desktop under `cage` in QEMU/KVM. No physical machine has been
-booted; the installer, persistence, LUKS2, Secure Boot, COSMIC/Wayland and the
-VM benchmarks are not verified. Evidence: [release notes](docs/RELEASE_v0.0.1.md),
+focus and four adaptive rendering modes. Batch B2 (17 December 2026) built ISO
+`8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
+(1,375,731,712 bytes, `--no-cosmic`) on WSL Debian 13.5 trixie and verified it
+in QEMU/KVM under UEFI and BIOS: desktop and Welcome wizard, wizard account
+setup, lock-screen wrong-password rejection and new-password unlock, and the
+`nomodeset` failure path (session/doctor logs, active usable VT2, no restart
+loop). The 15 December image `dist/aetheros-0.0.1-amd64.iso` (SHA-256
+`fcb04757…`, 1,374,388,224 bytes) is preserved unchanged. **No physical machine
+has been tested**; the installer, persistence, LUKS2, Secure Boot,
+COSMIC/Wayland, physical hardware and VM benchmarks are not verified. Evidence:
+[release/b2-2026-12-17/B2_REPORT.md](release/b2-2026-12-17/B2_REPORT.md),
+[release notes](docs/RELEASE_v0.0.1.md),
 [boot test report](release/aetheros-0.0.1/BOOT_TEST_REPORT.md) and
 [BOOT_READINESS.md](BOOT_READINESS.md). Details are in `MISSION_LOG.md`; the
 host report is `docs/HOST_INSPECTION.md`.
@@ -197,7 +204,7 @@ CI gate covers it.
 | 16 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 109 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 110 paths | `scripts/check-roadmap.py` |
 | 143 AI tests (2 symlink tests skip without symlink privilege; 5 real-runtime tests skip without the fetched runtime) | `ai/tests` suite |
 | 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
 

@@ -1,0 +1,59 @@
+=== date ===
+Thu Dec 17 04:15:20 PM UTC 2026
+=== os-release ===
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+VERSION="13 (trixie)"
+VERSION_CODENAME=trixie
+DEBIAN_VERSION_FULL=13.5
+ID=debian
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+=== uname ===
+Linux Zaid 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+=== cpu/ram/disk ===
+12
+               total        used        free      shared  buff/cache   available
+Mem:            7764         568        6868          19         496        7196
+Swap:           2048           0        2048
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdd       1007G   39G  918G   5% /
+/dev/sdd       1007G   39G  918G   5% /
+/dev/sdd       1007G   39G  918G   5% /
+=== kvm ===
+crw-rw---- 1 root kvm 10, 232 Dec 17 19:00 /dev/kvm
+kvm-writable
+=== packages ===
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+=== qemu ===
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+=== ovmf ===
+-rw-r--r-- 1 root root 3653632 Nov  8  2025 /usr/share/OVMF/OVMF_CODE_4M.fd
+-rw-r--r-- 1 root root 4194304 Nov  8  2025 /usr/share/ovmf/OVMF.fd
+-rw-r--r-- 1 root root  540672 Nov  8  2025 /usr/share/OVMF/OVMF_VARS_4M.fd
+=== repo ===
+mission/aether-os-2026-12
+82657fd84a9a8e3f6b5da5eee27d5e9b1b0de2f2 2026-12-17T19:00:43+03:00 Make count gate and AI skip reporting host-aware

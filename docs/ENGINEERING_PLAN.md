@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0 and B1 are done; B2–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1 and B2 are done; B3–B11 are not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -78,7 +78,7 @@ B1 evidence block below.
 | Boot config copies | `build/live/config/includes.chroot/etc/aether/theme.toml`, `.../materials.toml` and `.../usr/share/doc/aetheros/tokens-spec.md` hash-match `design/theme.toml`, `design/materials.toml` and `design/tokens-spec.md` |
 | Boot checks | `scripts/check-boot-assets.sh`: 96 passed, 0 failed |
 | Design checks | `scripts/lint-design.sh`: 195 checks, 0 warnings |
-| Roadmap check | `scripts/check-roadmap.py`: PASS (23 specifications, 109 paths) |
+| Roadmap check | `scripts/check-roadmap.py`: PASS (23 specifications, 110 paths) |
 | Interaction assertions | `shell/target/release/aether-shell.exe --test-interactions`: `interaction: total 393 passed, 0 failed` |
 | AI tests | `cd ai && python -m unittest discover -s tests -t tests`: `Ran 143 tests` — `OK (skipped=2)`, i.e. 141 passed, 2 skipped |
 | Bootstrap test | `python tests/test_bootstrap.py`: `Ran 2 tests` — `FAILED (failures=2)`; bash receives the driver path as `C:Users…driver.sh: No such file or directory` |
@@ -128,7 +128,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 |---|---|---:|---|---:|---|
 | B0 | Checkpoint and source-control integrity | P0 | — | 1 | [x] Done (17 Dec 2026) |
 | B1 | Host gate fixes and documentation truth | P0 | B0 | 2 | [x] Done (17 Dec 2026) |
-| B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 | [ ] Not started |
+| B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 | [x] Done (17 Dec 2026) |
 | B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [ ] Not started |
 | B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [ ] Not started |
 | B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [ ] Not started |
@@ -364,7 +364,7 @@ line that justifies the 2 AI symlink tests; `check-boot-assets.sh` 96/0;
   ```
 - `bash scripts/check-boot-assets.sh` → `boot-assets: 96 passed, 0 failed`.
 - `bash scripts/lint-design.sh` → `lint-design: PASS (195 checks, 0 warnings)`.
-- `python scripts/check-roadmap.py` → `roadmap: PASS (23 specifications, 109 paths, evidence register present)`.
+- `python scripts/check-roadmap.py` → `roadmap: PASS (23 specifications, 110 paths, evidence register present)`.
 
 ---
 
@@ -427,6 +427,27 @@ changes), `scripts/vm-run.sh` UEFI and BIOS boots, failure-path boot,
 using greetd → `aether-session` → `cage` + `aether-shell`; the failure path is
 observed; the lock screen accepts only the set password; the old ISO is
 preserved; evidence is recorded; physical boot remains NOT TESTED.
+
+**Status: DONE (17 December 2026).** All results are QEMU virtual-machine
+observations on one WSL2 Debian 13.5 trixie host; **no physical hardware was
+tested**. A fresh clone built with `--no-cosmic` produced ISO `3718379b…`
+(1,374,388,224 bytes) and passed `check-iso.sh`. Its `nomodeset` run proved a
+genuine image defect: the image lacked `chvt`, and the wrapper could not write
+`/dev/tty1` or `/dev/tty2` as the live user, so VT1 stayed active. Added `kbd`,
+made the failure messages use `sudo -n tee`, made the VT2 log line conditional
+on `chvt 2` succeeding, and fixed `scripts/build-iso.sh` to replace copied
+config and clear live-build stage markers. The incremental rebuild produced ISO
+`8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
+(1,375,731,712 bytes); full gate 25 passed, 0 failed, 1 skipped; `check-iso.sh`
+passed; shell SHA-256 matched. QEMU 10.0.13/KVM (4 vCPU, 4096 MiB, `-vga std`)
+reproduced the desktop under UEFI and BIOS, completed the Welcome wizard,
+rejected a wrong lock-screen password with PAM failure and unlocked with the
+new password, and on `nomodeset` wrote the session and doctor logs, moved the
+console to VT2 (`active=tty2`, `fg=2`), kept one session start (no restart
+loop) and accepted `tty` input on VT2. The 15 December Windows ISO is untouched.
+Evidence: `release/b2-2026-12-17/B2_REPORT.md` and
+`release/b2-2026-12-17/qa/`; the QA driver is `scripts/qa-b2.py`. No installer,
+persistence, LUKS2, Secure Boot, COSMIC or physical boot was tested.
 
 ---
 

@@ -1,0 +1,5 @@
+mode=uefi
+qemu=/usr/bin/qemu-system-x86_64
+desktop=uefi-desktop.ppm
+nonblack=0.9619
+size=1280x800

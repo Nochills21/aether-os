@@ -45,7 +45,7 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 109 paths.
+- Roadmap checker: 23 specifications, 110 paths.
 - `tests/run-all.sh`: 25 passed, 0 failed, 1 skipped (shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
@@ -1539,3 +1539,71 @@ If a later row needs those, it gets its own row and its own blocked reason.
 **Evidence to record when built.** The sample goal, the model's raw plan, the
 validated steps, each refusal case with its message, the test count before and
 after, and the exact command that produced them.
+
+## Batch B2 — Linux build, boot, session and failure-path evidence (17 December 2026)
+
+Status: **DONE**. All results in this section are QEMU virtual-machine
+observations on one WSL2 Debian 13.5 trixie build host. **No physical hardware
+was tested.** Full report and logs: `release/b2-2026-12-17/B2_REPORT.md`.
+
+- **Host and bootstrap.** WSL Debian 13.5 trixie, kernel
+  `6.18.58.1-microsoft-standard-WSL2`, 12 CPUs, 7764 MiB RAM, `/dev/kvm`
+  writable, QEMU 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1), live-build
+  1:20250505+deb13u1, debootstrap 1.0.141, rustc 1.85.1. The existing
+  `scripts/bootstrap-debian.sh` was executed for the first time: `bootstrap: 22
+  passed, 0 failed`, 35 resolved required packages installed
+  (`release/b2-2026-12-17/host/bootstrap.log`).
+- **Clean-clone build.** A fresh clone of the tracked tree built with
+  `LIVE_WORK=/srv/aetheros-b2-20261217/live bash scripts/build-iso.sh
+  --no-cosmic` exited 0, passed `check-iso.sh`, passed the full gate (`run-all:
+  25 passed, 0 failed, 1 skipped`), and produced ISO `3718379ba6297ec34456dbd3f8fdbb2ef5e7054dbb261c2721ccbd43ae9cc6d3`
+  (1,374,388,224 bytes) with shell SHA-256 `4b3c3c72…`. The 15 December Windows
+  ISO `fcb04757…` was not touched. The first ISO is kept in the WSL host's
+  `previous-build-20261217T182638Z` directory. Log:
+  `release/b2-2026-12-17/build/clean-build.log`.
+- **Genuine failure-path defect found.** The first `nomodeset` QEMU run showed
+  that the image had no `chvt` binary (so `sudo -n chvt 2` failed silently and
+  `/sys/class/tty/tty0/active` stayed `tty1`), and the wrapper ran as the live
+  user, so its `/dev/tty1` and `/dev/tty2` redirects failed with `Permission
+  denied`; the screen showed a shell error instead of the recovery message. The
+  pre-fix evidence is kept in `release/b2-2026-12-17/qa/prefix-failure/`. This
+  was fixed as a proven guest defect, not masked in the QA driver.
+- **Fix.** Added `kbd` (provides `/usr/bin/chvt` and `/usr/bin/fgconsole`) to
+  `build/live/config/package-lists/aether-core.list.chroot`; changed
+  `aether-session` to write the VT1/VT2 messages through `sudo -n tee`, and to
+  log the VT2 switch line only when `sudo -n chvt 2` succeeds; fixed
+  `scripts/build-iso.sh` to replace copied `config`/`auto` directories and
+  clear live-build `chroot_*`/`binary_*` stage markers so an incremental rebuild
+  uses the current tree (and used `${LIVE_WORK:?}` to satisfy ShellCheck).
+- **Post-fix rebuild.** Incremental rebuild on the same host with the cached
+  chroot, all chroot and binary stages rerun: gate `run-all: 25 passed, 0
+  failed, 1 skipped`, `boot-assets: 96 passed, 0 failed`, design lint 195
+  checks with 0 warnings, `check-iso: all checks passed`. Final ISO
+  `8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
+  (1,375,731,712 bytes), `kbd 2.7.1-2`, shell SHA-256 `4b3c3c72…` matched
+  cargo output. Log: `release/b2-2026-12-17/build/fixed-build.log`. This was an
+  incremental rebuild over the clean-clone build, not a second cold build; both
+  logs are included.
+- **QEMU results on the final ISO** (QEMU 10.0.13, KVM, 4 vCPU, 4096 MiB,
+  `-vga std` bochs-drm `0x1234`, `scripts/qa-b2.py`):
+  - UEFI (OVMF) and BIOS (SeaBIOS) boots reached the Aether desktop and Welcome
+    wizard at 1280x800 (nonblack 0.9619); boot-menu captures saved.
+  - Session mode completed the wizard account step (test password `b2pass7`),
+    changed the shadow hash, showed the wrong-password error ("The password did
+    not match this account.") with `auth: pam_authenticate failed` in the
+    session log, and unlocked with the new password (desktop diff 0.0003).
+    Guest checks: kernel `6.12.117+deb13-amd64`, bochs-drm vendor `0x1234`,
+    greetd active, `systemctl --failed` 0 loaded units, `/run/aether-session.log`
+    names `virtual-gpu-llvmpipe`, `cage` and `aether-shell` at 1280x800.
+  - Failure mode (`nomodeset`) wrote `/run/aether-session.log` and a 224-line
+    `/run/aether-doctor.log`, moved the console to VT2 (`active=tty2`,
+    `fg=2`), kept `systemctl --failed` at 0 loaded units, stayed at one
+    `aether-session: start` before and after 8 s (no restart loop), and the VT2
+    console showed the recovery message and accepted typed `tty` → `/dev/tty2`.
+- **Open items.** No physical hardware was tested. Installer, persistence,
+  LUKS2, Secure Boot, COSMIC, shutdown/reboot, Wi-Fi/audio/hardware devices and
+  physical failure-path behaviour remain untested. Session and failure guest
+  checks used direct-kernel QEMU boot of the same ISO's kernel/initrd; UEFI and
+  BIOS captures separately prove firmware-boot desktop/wizard. The final ISO
+  stays on the WSL host; the Windows `dist/` ISO remains the untouched 15
+  December image.

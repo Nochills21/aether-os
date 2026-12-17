@@ -1,0 +1,400 @@
+===== session-log =====
+
+aether-session: start 2026-12-17T18:32:36Z user=aether tty=/dev/tty1
+aether-session: kernel: 6.12.117+deb13-amd64; user: aether (1000); groups: aether adm sudo audio video plugdev users netdev render input systemd-journal
+aether-session: drm nodes: 
+aether-session: attempt: hardware-gles2 (WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1)
+00:00:11.213 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:11.213 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:11.236 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-gles2)
+aether-session: attempt: hardware-gles2-no-modifiers (WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.051 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.051 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.076 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-gles2-no-modifiers)
+aether-session: attempt: hardware-gles2-no-atomic (WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.051 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.051 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.073 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-gles2-no-atomic)
+aether-session: attempt: hardware-vulkan (WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.048 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.048 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.069 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-vulkan)
+aether-session: attempt: software-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.051 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.051 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.073 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (software-llvmpipe)
+aether-session: attempt: pixman (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.050 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.050 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.073 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (pixman)
+aether-session: attempt: no-input-devices (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_LIBINPUT_NO_DEVICES=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.050 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.050 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.070 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (no-input-devices)
+aether-session: the desktop session could not start (last cage status 1)
+aether-session: running aether-doctor
+== AetherOS doctor 2026-12-17T18:33:49Z
+== report: /run/aether-doctor.log
+
+== who and what
+$ id
+$ uname -r
+$ cat /etc/os-release
+$ cat /etc/greetd/config.toml
+$ cat /proc/cmdline
+
+== graphics devices
+$ ls -l /dev/dri
+  (exit 2)
+$ sh -c for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done
+$ sh -c for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done
+
+== graphics stack in this image
+$ sh -c ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"
+$ sh -c ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"
+$ sh -c ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo
+$ sh -c ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null
+$ sh -c ls /usr/share/vulkan/icd.d/ 2>/dev/null
+
+== kernel: graphics and firmware
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10
+
+== session and seat
+$ sh -c loginctl list-sessions 2>&1
+$ sh -c loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20
+$ systemctl status greetd --no-pager --lines=15
+
+== the session log
+$ sh -c tail -n 40 /run/aether-session.log 2>&1
+
+== renderer matrix (cage with /bin/true; status=0 means this renderer works)
+-- hardware-gles2 (WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- hardware-gles2-no-modifiers (WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- hardware-gles2-no-atomic (WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- hardware-vulkan (WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- software-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- pixman (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+
+== compositor alone (expect status 0)
+$ sh -c timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"
+
+== compositor with the shell (expect status 0)
+$ sh -c timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"
+
+== end. Send /run/aether-doctor.log for analysis.
+aether-session: the console is on VT2; the session stays alive so greetd does not restart it
+
+===== doctor-log =====
+
+== AetherOS doctor 2026-12-17T18:33:49Z
+== report: /run/aether-doctor.log
+
+== who and what
+$ id
+uid=0(root) gid=0(root) groups=0(root)
+$ uname -r
+6.12.117+deb13-amd64
+$ cat /etc/os-release
+PRETTY_NAME="AetherOS 0.0.1"
+NAME="AetherOS"
+VERSION_ID="0.0.1"
+VERSION="0.0.1 (first boot)"
+VERSION_CODENAME=trixie
+ID=aetheros
+ID_LIKE=debian
+HOME_URL="https://aetheros.invalid/"
+SUPPORT_URL="https://aetheros.invalid/support"
+BUG_REPORT_URL="https://aetheros.invalid/issues"
+$ cat /etc/greetd/config.toml
+[terminal]
+vt = 1
+
+[default_session]
+command = "/usr/bin/aether-session"
+user = "aether"
+
+[initial_session]
+command = "/usr/bin/aether-session"
+user = "aether"
+$ cat /proc/cmdline
+boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=ttyS0,115200 systemd.show_status=0 nomodeset
+
+== graphics devices
+$ ls -l /dev/dri
+ls: cannot access '/dev/dri': No such file or directory
+  (exit 2)
+$ sh -c for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done
+$ sh -c for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done
+
+== graphics stack in this image
+$ sh -c ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"
+aldebaran_mec.bin
+aldebaran_mec2.bin
+aldebaran_rlc.bin
+aldebaran_sdma.bin
+aldebaran_sjt_mec.bin
+amdgpu firmware files: 638
+$ sh -c ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"
+adlp_dmc.bin
+adlp_dmc_ver2_16.bin
+adlp_guc_69.0.3.bin
+adlp_guc_70.1.1.bin
+adlp_guc_70.bin
+i915 firmware files: 59
+$ sh -c ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo
+crocus_dri.so d3d12_dri.so i915_dri.so iris_dri.so kms_swrast_dri.so libdril_dri.so nouveau_dri.so r300_dri.so r600_dri.so radeonsi_dri.so swrast_dri.so virtio_gpu_dri.so vmwgfx_dri.so zink_dri.so 
+$ sh -c ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null
+/usr/lib/x86_64-linux-gnu/libgallium-25.0.7-2+deb13u1.so
+/usr/lib/x86_64-linux-gnu/libvulkan_gfxstream.so
+/usr/lib/x86_64-linux-gnu/libvulkan_intel.so
+/usr/lib/x86_64-linux-gnu/libvulkan_intel_hasvk.so
+/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+/usr/lib/x86_64-linux-gnu/libvulkan_nouveau.so
+/usr/lib/x86_64-linux-gnu/libvulkan_radeon.so
+/usr/lib/x86_64-linux-gnu/libvulkan_virtio.so
+$ sh -c ls /usr/share/vulkan/icd.d/ 2>/dev/null
+gfxstream_vk_icd.json
+intel_hasvk_icd.json
+intel_icd.json
+lvp_icd.json
+nouveau_icd.json
+radeon_icd.json
+virtio_icd.json
+
+== kernel: graphics and firmware
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40
+Dec 17 18:32:24 localhost.localdomain kernel: Command line: boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=ttyS0,115200 systemd.show_status=0 nomodeset
+Dec 17 18:32:24 localhost.localdomain kernel: Kernel command line: boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=ttyS0,115200 systemd.show_status=0 nomodeset
+Dec 17 18:32:24 localhost.localdomain kernel: Spectre V2 : Enabling Restricted Speculation for firmware calls
+Dec 17 18:32:24 localhost.localdomain kernel: smpboot: CPU0: AMD Ryzen AI 7 445 w/ Radeon 840M (family: 0x1a, model: 0x68, stepping: 0x0)
+Dec 17 18:32:24 localhost.localdomain systemd[1]: Starting modprobe@drm.service - Load Kernel Module drm...
+Dec 17 18:32:24 localhost.localdomain systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+Dec 17 18:32:24 localhost.localdomain kernel: ACPI: bus type drm_connector registered
+Dec 17 18:32:24 localhost.localdomain systemd[1]: modprobe@drm.service: Deactivated successfully.
+Dec 17 18:32:24 localhost.localdomain systemd[1]: Finished modprobe@drm.service - Load Kernel Module drm.
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10
+Dec 17 18:32:24 localhost.localdomain kernel: Command line: boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=ttyS0,115200 systemd.show_status=0 nomodeset
+Dec 17 18:32:24 localhost.localdomain kernel: Kernel command line: boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=ttyS0,115200 systemd.show_status=0 nomodeset
+Dec 17 18:32:24 localhost.localdomain kernel: smpboot: CPU0: AMD Ryzen AI 7 445 w/ Radeon 840M (family: 0x1a, model: 0x68, stepping: 0x0)
+
+== session and seat
+$ sh -c loginctl list-sessions 2>&1
+SESSION  UID USER   SEAT  LEADER CLASS   TTY   IDLE SINCE
+      1 1000 aether seat0 983    user    tty1  no   -
+      2 1000 aether -     997    manager -     no   -
+      3 1000 aether seat0 979    user    tty2  no   -
+      4 1000 aether -     981    user    ttyS0 no   -
+
+4 sessions listed.
+$ sh -c loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20
+Id=1
+User=1000
+Name=aether
+Timestamp=Thu 2026-12-17 18:32:36 UTC
+TimestampMonotonic=21276733
+VTNr=1
+Seat=seat0
+TTY=tty1
+Remote=no
+Service=greetd
+Scope=session-1.scope
+Leader=983
+Audit=1
+Type=tty
+Class=user
+Active=yes
+State=active
+IdleHint=no
+IdleSinceHint=1797532345492000
+IdleSinceHintMonotonic=10618264
+$ systemctl status greetd --no-pager --lines=15
+● greetd.service - Greeter daemon
+     Loaded: loaded (/usr/lib/systemd/system/greetd.service; enabled; preset: enabled)
+    Drop-In: /etc/systemd/system/greetd.service.d
+             └─50-aether.conf
+     Active: active (running) since Thu 2026-12-17 18:32:35 UTC; 1min 14s ago
+ Invocation: af48bf6391424459b8f54a76ad8b050d
+   Main PID: 980 (greetd)
+      Tasks: 1 (limit: 4569)
+     Memory: 3.4M (peak: 4.4M)
+        CPU: 255ms
+     CGroup: /system.slice/greetd.service
+             └─980 greetd
+
+Dec 17 18:32:35 aether systemd[1]: Started greetd.service - Greeter daemon.
+Dec 17 18:32:36 aether greetd[983]: pam_unix(greetd:session): session opened for user aether(uid=1000) by aether(uid=0)
+
+== the session log
+$ sh -c tail -n 40 /run/aether-session.log 2>&1
+00:00:10.050 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.050 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.070 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (no-input-devices)
+aether-session: the desktop session could not start (last cage status 1)
+aether-session: running aether-doctor
+== AetherOS doctor 2026-12-17T18:33:49Z
+== report: /run/aether-doctor.log
+
+== who and what
+$ id
+$ uname -r
+$ cat /etc/os-release
+$ cat /etc/greetd/config.toml
+$ cat /proc/cmdline
+
+== graphics devices
+$ ls -l /dev/dri
+  (exit 2)
+$ sh -c for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done
+$ sh -c for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done
+
+== graphics stack in this image
+$ sh -c ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"
+$ sh -c ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"
+$ sh -c ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo
+$ sh -c ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null
+$ sh -c ls /usr/share/vulkan/icd.d/ 2>/dev/null
+
+== kernel: graphics and firmware
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10
+
+== session and seat
+$ sh -c loginctl list-sessions 2>&1
+$ sh -c loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20
+$ systemctl status greetd --no-pager --lines=15
+
+== the session log
+$ sh -c tail -n 40 /run/aether-session.log 2>&1
+
+== renderer matrix (cage with /bin/true; status=0 means this renderer works)
+-- hardware-gles2 (WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.123 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.123 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.148 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- hardware-gles2-no-modifiers (WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.049 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.049 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.103 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- hardware-gles2-no-atomic (WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.052 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.052 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.102 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- hardware-vulkan (WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.052 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.052 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.134 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- software-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.076 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.076 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.115 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- pixman (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.047 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.047 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.066 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+
+== compositor alone (expect status 0)
+$ sh -c timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"
+00:00:00.000 [ERROR] [../cage.c:299] XDG_RUNTIME_DIR is not set in the environment
+cage-with-true status=1
+
+== compositor with the shell (expect status 0)
+$ sh -c timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"
+00:00:00.000 [ERROR] [../cage.c:299] XDG_RUNTIME_DIR is not set in the environment
+cage-with-shell status=1
+
+== end. Send /run/aether-doctor.log for analysis.
+
+===== files =====
+
+-rw-rw-rw- 1 root root 11471 Dec 17 18:34 /run/aether-doctor.log
+-rw-rw-rw- 1 root root  6255 Dec 17 18:34 /run/aether-session.log
+224 /run/aether-doctor.log
+
+===== vt =====
+
+active=tty2
+fg=2
+
+===== getty =====
+
+active
+active
+[0;1;32m●[0m getty@tty2.service - Getty on tty2
+     Loaded: loaded (]8;;file://aether/usr/lib/systemd/system/getty@.service\/usr/lib/systemd/system/getty@.service]8;;\; [0;1;32menabled[0m; preset: [0;1;32menabled[0m)
+    Drop-In: /run/systemd/generator/getty@tty2.service.d
+             └─]8;;file://aether/run/systemd/generator/getty@tty2.service.d/live-config_autologin.conf\live-config_autologin.conf]8;;\
+     Active: [0;1;32mactive (running)[0m since Thu 2026-12-17 18:32:35 UTC; 2min 22s ago
+ Invocation: 48cd172a0c1b4335a4baf5e243ced23c
+       Docs: ]8;;man:agetty(8)\man:agetty(8)]8;;\
+             ]8;;man:systemd-getty-generator(8)\man:systemd-getty-generator(8)]8;;\
+             ]8;;https://0pointer.de/blog/projects/serial-console.html\https://0pointer.de/blog/projects/serial-console.html]8;;\
+   Main PID: 979 (login)
+      Tasks: 0[0;38:5:245m (limit: 4569)[0m
+     Memory: 968K (peak: 2.2M)
+        CPU: 73ms
+     CGroup: /system.slice/system-getty.slice/getty@tty2.service
+             ‣ 979 "login -- aether"
+
+Dec 17 18:32:35 aether systemd[1]: Started getty@tty2.service - Getty on tty2.
+Dec 17 18:32:36 aether login[979]: pam_unix(login:session): session opened …d=0)
+Hint: Some lines were ellipsized, use -l to show in full.
+
+===== processes =====
+
+    980       1 greetd
+    983     980 /usr/sbin/greetd --session-worker 11
+   1029     983 /bin/sh /usr/bin/aether-session
+
+===== failed =====
+
+[4m [0m[4m [0m[4mUNIT[0m[4m [0m[4mLOAD[0m[4m [0m[4mACTIVE[0m[4m [0m[4mSUB[0m[4m [0m[4mDESCRIPTION[0m
+
+0 loaded units listed.
+active
+
+===== sessions =====
+
+1 1000 aether seat0 983 user    tty1  no [0;38:5:245m-[0m[m
+2 1000 aether [0;38:5:245m-    [0m 997 manager [0;38:5:245m-    [0m no [0;38:5:245m-[0m[m
+3 1000 aether seat0 979 user    tty2  no [0;38:5:245m-[0m[m
+4 1000 aether [0;38:5:245m-    [0m 981 user    ttyS0 no [0;38:5:245m-[0m[m
+[K
+===== starts =====
+
+1
+
+===== doctor =====
+
+$ sh -c timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"
+cage-with-true status=1
+$ sh -c timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"
+cage-with-shell status=1
+== end. Send /run/aether-doctor.log for analysis.
+
+===== starts-after-8s =====
+
+1
+    980       1 greetd
+    983     980 /usr/sbin/greetd --session-worker 11
+   1029     983 /bin/sh /usr/bin/aether-session

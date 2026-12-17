@@ -4,9 +4,13 @@ Purpose: turn one Debian 13 machine into the environment `scripts/build-iso.sh`
 expects, so M1 can start. One script does the install; this page says how to get
 a host, what the script changes, and what has actually been checked.
 
-The script has never been executed anywhere. It was written on Windows, where
-none of these packages exist. Read every PASS below as a statement about static
-or archive evidence, not about an install that happened.
+The script was executed on the WSL2 Debian 13.5 (trixie) host during Batch B2 on
+17 December 2026: `bootstrap: 22 passed, 0 failed`, 35 resolved required
+packages installed, `/dev/kvm` writable. The first version of this page was
+written on Windows, where none of these packages exist; the table below now
+records the real host run and the remaining static/archive checks. Evidence:
+`release/b2-2026-12-17/host/bootstrap.log` and
+`release/b2-2026-12-17/B2_REPORT.md`.
 
 ## Verification state
 
@@ -18,9 +22,10 @@ or archive evidence, not about an install that happened.
 | `--dry-run` mutates nothing | **PASS** (inspection) | every mutating command is wrapped in `run()` or sits in an `if [ "$DRY_RUN" -eq 0 ]` branch |
 | A failed tool check exits non-zero | **PASS** (inspection) | `check()` counts failures; the script exits 1 when the count is non-zero. The same helper text was run in isolation and exited 1 on a false check |
 | One unresolvable name does not abort the install | **PASS** (automated, real code path) | `tests/test_bootstrap.py` sources `scripts/bootstrap-debian.sh` and calls its `plan_packages()` with a stub `apt-cache` first on `PATH`: `just` is reported missing, the other required names still reach the install set, `syslinux-efi` and `libssl-dev` warn and skip, and the call returns 0. 2 tests, OK |
-| Real `apt-cache` resolution on this host | **BLOCKED** | `command -v apt-cache` is empty and `/etc/os-release` is absent on MINGW64_NT-10.0-26300, so there is no apt index here to query. The names were verified against the archive `Packages.gz` instead, as recorded above |
+| Real `apt-cache` resolution on this host | **PASS** on WSL Debian 13.5 trixie (17 Dec 2026) | The bootstrap resolved and installed the required packages (`bootstrap: 22 passed, 0 failed`, 35 resolved required packages); on the Windows authoring host `apt-cache` is absent, and the names were verified against the archive `Packages.gz`, as recorded above. Evidence: `release/b2-2026-12-17/host/bootstrap.log` |
 | shellcheck clean | **PASS** (Windows host) | ShellCheck 0.12.0 is installed in the local toolchain first on PATH for `tests/run-all.sh`; the gate prints `PASS  shellcheck: no warnings at severity warning` |
-| The install itself | **NOT TESTED** | requires a trixie host |
+| The install itself | **PASS** on WSL Debian 13.5 trixie (17 Dec 2026) | `scripts/bootstrap-debian.sh` ran as root: `bootstrap: 22 passed, 0 failed`, 35 resolved required packages installed; log in `release/b2-2026-12-17/host/bootstrap.log` |
+| Build host and QEMU boot (`--no-cosmic`) | **PASS in QEMU only** | B2 built clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…`; final ISO passed UEFI and BIOS boot, wizard, lock screen and `nomodeset` failure path in QEMU/KVM. No physical hardware was tested. Evidence: `release/b2-2026-12-17/B2_REPORT.md` |
 | COSMIC builds with Debian's rustc 1.85.1 | **NOT TESTED** | requires the checkout and a full build |
 
 No package name needed a correction: all 60 resolve in trixie main amd64. The
@@ -160,9 +165,11 @@ that the call exits 0. Running it directly:
 python tests/test_bootstrap.py     # 2 tests, OK
 ```
 
-The stub replaces `apt-cache`; the real index cannot be queried on this host,
-which has no apt at all. That attempt and its result are in `MISSION_LOG.md`.
-The install itself never runs in the test.
+The stub replaces `apt-cache` so the failure path stays deterministic; on the
+Windows authoring host the real index could not be queried, while the WSL
+Debian 13.5 trixie host does have apt and ran the real bootstrap install in B2.
+That attempt and its result are in `MISSION_LOG.md`. The install itself never
+runs in the test.
 
 ## 4. Start M1
 
@@ -175,6 +182,11 @@ scripts/vm-run.sh --disk         # 4 vCPU, 4 GB, VirtIO, UEFI if OVMF present
 
 `build-iso.sh` runs both gates again before it builds, so a red gate stops the
 ISO there rather than an hour later.
+
+Batch B2 ran `LIVE_WORK=/srv/aetheros-b2-20261217/live bash
+scripts/build-iso.sh --no-cosmic` on the WSL host. The clean-clone build and
+the post-fix rebuild, gate results and ISO hash are in
+`release/b2-2026-12-17/B2_REPORT.md`. The bootstrap does not build the image.
 
 **Never ship the fwupdmgr stub.** `shell/src/bin/fwupdmgr-stub.rs` is a test
 double for the firmware test. It is gated behind the `test-tools` cargo feature

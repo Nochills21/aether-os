@@ -1,5 +1,15 @@
 # AetherOS 0.0.1 — release notes
 
+> **Batch B2 update — 17 December 2026:** The image described on this page
+> (`fcb04757…`, 15 December 2026) is preserved unchanged. Batch B2 built and
+> tested a newer candidate,
+> `8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
+> (1,375,731,712 bytes; `--no-cosmic`), on WSL Debian 13.5 trixie. QEMU/KVM
+> results cover UEFI and BIOS boot, the Welcome wizard, lock-screen
+> wrong-password rejection and new-password unlock, and the `nomodeset` failure
+> path to a usable VT2 with one session start. **No physical hardware was
+> tested.** See `release/b2-2026-12-17/B2_REPORT.md`.
+
 ## Image
 
 | Item | Value |

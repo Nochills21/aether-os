@@ -1,0 +1,8 @@
+vt=active=tty2
+fg=2
+starts=1
+starts_after_wait=1
+failed_units=0
+vt2_screenshot=failure-vt2.ppm
+vt2_nonblack=0.07516
+vt2_size=720x400

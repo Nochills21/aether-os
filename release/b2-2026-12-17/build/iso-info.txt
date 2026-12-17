@@ -1,0 +1,25 @@
+=== new ISO ===
+1375731712 bytes  dist/aetheros-0.0.1-amd64.iso
+8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c  dist/aetheros-0.0.1-amd64.iso
+=== preserved WSL build (pre-fix 17 Dec) ===
+3718379ba6297ec34456dbd3f8fdbb2ef5e7054dbb261c2721ccbd43ae9cc6d3  dist/previous-build-20261217T182638Z/aetheros-0.0.1-amd64.iso
+=== preserved Windows ISO (15 Dec, untouched) ===
+fcb04757be7955d069154429e12bb122a20d36ee806d8b5cec5761e7ad4a4ef5  /mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/dist/aetheros-0.0.1-amd64.iso
+=== shell hash in squashfs ===
+4b3c3c727e58eeec090aaf7d6cce4f74e4c39223000b614e87070c46cfc35ec7  -
+=== VT tools inside squashfs ===
+-rwxr-xr-x root/root             14912 2024-12-20 22:11 squashfs-root/usr/bin/chvt
+-rwxr-xr-x root/root             14864 2024-12-20 22:11 squashfs-root/usr/bin/fgconsole
+=== aether-session VT lines inside squashfs ===
+37:    } | sudo -n tee /dev/tty1 >/dev/null 2>&1 || true
+56:    if sudo -n chvt 2 2>/dev/null; then
+62:        "$*" "$LOG" | sudo -n tee /dev/tty2 >/dev/null 2>&1 || true
+=== package list entries ===
+1011
+cage	0.2.0-2
+greetd	0.10.3-4
+kbd	2.7.1-2
+live-config	11.0.5
+live-config-systemd	11.0.5
+=== vmlinuz ===
+14159c607ad9762133db41e479dafecde1d6a5fe715a8d65d292a3262e4b6bed  /mnt/b2iso/live/vmlinuz

@@ -34,7 +34,7 @@ fail() {
         printf '\nAetherOS: %s\n\nLast lines of %s:\n' "$*" "$LOG"
         tail -n 20 "$LOG" 2>/dev/null || true
         printf '\nPress Ctrl+Alt+F2 for a console. Log in as aether, password aether.\n'
-    } > /dev/tty1 2>/dev/null || true
+    } | sudo -n tee /dev/tty1 >/dev/null 2>&1 || true
     printf 'aether-session: %s\n' "$*" >&2
 
     # Collect the facts before the machine is touched again: the graphics
@@ -53,10 +53,13 @@ fail() {
     # this process exits, and that restart takes VT1 back in a loop, so a user
     # cannot read the screen or hold a console. A live text console is the only
     # way out of a failed first boot.
-    sudo -n chvt 2 2>/dev/null || true
-    log "the console is on VT2; the session stays alive so greetd does not restart it"
+    if sudo -n chvt 2 2>/dev/null; then
+        log "the console is on VT2; the session stays alive so greetd does not restart it"
+    else
+        log "could not switch the console to VT2; the session stays alive so greetd does not restart it"
+    fi
     printf '\nAetherOS: the desktop did not start.\nReason: %s\nFull log: %s\nDiagnosis: sudo aether-doctor\nRetry: sudo systemctl restart greetd\n' \
-        "$*" "$LOG" > /dev/tty2 2>/dev/null || true
+        "$*" "$LOG" | sudo -n tee /dev/tty2 >/dev/null 2>&1 || true
 
     # Stay alive instead of exiting. A restart loop hides the reason and takes
     # the console back every few seconds; a sleeping session leaves VT1 calm.

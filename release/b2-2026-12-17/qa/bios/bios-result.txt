@@ -1,0 +1,5 @@
+mode=bios
+qemu=/usr/bin/qemu-system-x86_64
+desktop=bios-desktop.ppm
+nonblack=0.9619
+size=1280x800

@@ -1,0 +1,14 @@
+desktop_before=desktop-after-wizard.ppm
+locked=lock-locked.ppm diff=0.1819
+wrong=lock-wrong-password.ppm diff_vs_locked=0.0018
+unlocked=lock-unlocked.ppm diff_vs_before=0.0003 diff_vs_locked=0.1819
+shadow:
+aether:$y$j9T$MAxO7qzqOqF/ijnmS1nrF1$mxO20UmRvfJXfWk9KeaaOaWitZZ7KV5jGkjOfUXfGr0
+prefs:
+total 12
+drwxrwxr-x 2 aether aether   80 Dec 17 18:31 [0m[01;34m.[0m
+drwxrwxr-x 3 aether aether   60 Dec 17 18:31 [01;34m..[0m
+-rw-rw-r-- 1 aether aether 5322 Dec 17 18:31 session.json
+-rw-rw-r-- 1 aether aether  292 Dec 17 18:31 shell.toml
+auth-log:
+auth: pam_authenticate failed: 7: Authentication failure

@@ -117,6 +117,8 @@ cups-filters
 system-config-printer
 
 # --- system utilities ----------------------------------------------------
+# kbd provides chvt, used by aether-session to move a failed session to VT2.
+kbd
 less
 nano
 htop

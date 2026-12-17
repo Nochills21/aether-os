@@ -8,6 +8,16 @@ Companion pages: `BOOT_REPORT.md`, `docs/FIRST_BOOT_QA.md`
 The live user logs in automatically. No physical machine or USB stick was
 tested after the repair.
 
+> **Batch B2 update — 17 December 2026 (QEMU only):** The current B2 image is
+> `8b9d117b…` (1,375,731,712 bytes), built on WSL Debian 13.5 trixie and verified
+> in QEMU/KVM under UEFI and BIOS with the Welcome wizard, lock-screen
+> wrong-password rejection and new-password unlock, and the `nomodeset` failure
+> path (session/doctor logs, VT2 active and usable, one session start, no restart
+> loop). The 15 December image `fcb04757…` is preserved unchanged. This page's
+> status tables below describe the earlier 12 December image and are kept as
+> history. **No physical hardware was tested.** Evidence:
+> `release/b2-2026-12-17/B2_REPORT.md`.
+
 ## Status legend
 
 - `[x] VERIFIED` — observed working.

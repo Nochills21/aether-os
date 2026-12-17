@@ -3,9 +3,13 @@
 Date: 12 December 2026
 Image: `dist/aetheros-0.0.1-amd64.iso`
 
-> This report covers the image `0376cf2e…`, which had a login prompt. The
-> current image is `fcb04757…`: it boots with no login prompt, and it has not
-> been booted yet. See `release/aetheros-0.0.1/BOOT_TEST_REPORT.md`.
+> This report covers the image `0376cf2e…`, which had a login prompt, and is kept
+> as history. The 15 December image `fcb04757…` is covered by
+> `release/aetheros-0.0.1/BOOT_TEST_REPORT.md` and is preserved unchanged. The
+> Batch B2 17 December image `8b9d117b…` is covered by
+> `release/b2-2026-12-17/B2_REPORT.md`; it passed QEMU/KVM UEFI and BIOS boot,
+> wizard/lock-screen and `nomodeset` failure-path checks. **No physical hardware
+> was tested.**
 Build host: Debian 13 (trixie) under WSL2, 15 GiB RAM, 12 CPUs
 Companion pages: `BOOT_READINESS.md`, `docs/FIRST_BOOT_QA.md`
 
