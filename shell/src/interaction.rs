@@ -280,7 +280,11 @@ fn shortcuts(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32),
     c.truth("Ctrl+Alt+L locks the desktop", h.core.locked, "not locked");
     h.settle(1);
     h.key(Key::Enter, Modifiers::NONE);
-    c.truth("Enter unlocks the lock screen", !h.core.locked, "still locked");
+    c.truth(
+        "Enter does not unlock without a password",
+        h.core.locked,
+        "the lock screen opened without authentication",
+    );
 }
 
 fn alt_tab(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp: f32, c: &mut Checker) {
@@ -1180,7 +1184,6 @@ fn a11y_tree(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) 
             && h.core.a11y_tree.nodes.iter().all(|node| !node.id.starts_with("window:")),
         format!("{:?}", h.core.a11y_tree.find("desktop").map(|node| node.name.clone())),
     );
-    h.key(Key::Enter, Modifiers::NONE);
     h.settle(1);
 }
 
@@ -1281,14 +1284,6 @@ fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f3
     h.click_menu_item(5, 12);
     c.truth("desktop action enables the clock widget", h.core.clock_widget, "widget off");
     h.right_click(point);
-    h.click_menu_item(6, 12);
-    c.truth("desktop action locks the desktop", h.core.locked, "not locked");
-    c.eq("desktop wallpaper stayed on the chosen variant", h.core.wallpaper, Wallpaper::Dusk);
-
-    // Unlock again and use two more menu actions, driven by the same pointer.
-    h.key(Key::Enter, Modifiers::NONE);
-    h.settle(1);
-    h.right_click(point);
     h.click_menu_item(0, 12);
     c.truth(
         "desktop action opens Files",
@@ -1302,6 +1297,10 @@ fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f3
         h.core.windows.iter().any(|w| w.id == WindowId::Settings && w.open),
         "Settings did not open",
     );
+    h.right_click(point);
+    h.click_menu_item(6, 12);
+    c.truth("desktop action locks the desktop", h.core.locked, "not locked");
+    c.eq("desktop wallpaper stayed on the chosen variant", h.core.wallpaper, Wallpaper::Dusk);
 }
 
 /// Missions 24–34 under real input: palette keys, terminal execution and
@@ -1860,6 +1859,104 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/**
+ * The first-boot account form is driven through real input events: a click
+ * focuses a field, text goes to whichever field owns the keyboard, Tab moves
+ * between fields, and validation waits for Next.
+ */
+fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    use crate::screens::welcome;
+
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("welcome"));
+    h.settle(2);
+    c.truth("first run opens the welcome wizard", h.core.welcome_open, "wizard closed");
+    h.core.welcome_state.step = 2;
+    h.settle(2);
+
+    let name = welcome::field_rect(h.screen, 0);
+    h.click(name.center());
+    c.truth("clicking the user name field gives it keyboard focus", h.text_focus(), "no text focus");
+    c.eq("the account step starts with the live account name", h.core.welcome_state.name.clone(), "aether".to_string());
+
+    // The field starts with the live account name, so select-all replaces it.
+    h.key(Key::A, ctrl(false));
+    h.typed("aether");
+    h.settle(1);
+    c.eq("the user name field keeps typed text", h.core.welcome_state.name.clone(), "aether".to_string());
+    c.truth("typing does not fire a desktop shortcut", !h.core.launcher_open, "the launcher opened while typing");
+
+    h.key(Key::A, ctrl(false));
+    h.typed("aeth");
+    h.settle(1);
+    h.key(Key::Backspace, Modifiers::NONE);
+    h.settle(1);
+    c.eq("backspace removes the last character", h.core.welcome_state.name.clone(), "aet".to_string());
+
+    h.key(Key::ArrowLeft, Modifiers::NONE);
+    h.typed("x");
+    h.settle(1);
+    c.eq("the caret can be moved before typing", h.core.welcome_state.name.clone(), "aext".to_string());
+
+    h.key(Key::Tab, Modifiers::NONE);
+    h.typed("secret1");
+    h.settle(1);
+    c.eq("Tab moves focus to the password field", h.core.welcome_state.password.clone(), "secret1".to_string());
+    c.eq("the user name is unchanged by password typing", h.core.welcome_state.name.clone(), "aext".to_string());
+
+    // A short password must keep the person on the step, keep the text, and
+    // say why. Validation runs here, never while typing.
+    h.key(Key::A, ctrl(false));
+    h.typed("abc");
+    h.settle(1);
+    let next = welcome::next_button_rect(h.screen, 2);
+    h.click(next.center());
+    h.settle(1);
+    c.eq("a short password does not advance the step", h.core.welcome_state.step, 2);
+    c.eq("a short password is kept in the field", h.core.welcome_state.password.clone(), "abc".to_string());
+    c.truth("a short password sets a visible message", h.core.welcome_state.error.is_some(), "no error shown");
+
+    // Fix the password and continue.
+    h.click(welcome::field_rect(h.screen, 1).center());
+    h.key(Key::A, ctrl(false));
+    h.typed("secret1");
+    h.settle(1);
+    c.truth("typing clears the previous error", h.core.welcome_state.error.is_none(), "error still shown");
+    h.click(welcome::next_button_rect(h.screen, 2).center());
+    h.settle(1);
+    c.eq("valid input advances to the next step", h.core.welcome_state.step, 3);
+    c.eq("the user name survives the step change", h.core.welcome_state.name.clone(), "aext".to_string());
+    c.eq("the password survives the step change", h.core.welcome_state.password.clone(), "secret1".to_string());
+
+    // An empty name is refused, and Enter in a field continues the step.
+    h.core.welcome_state.step = 2;
+    h.settle(2);
+    h.click(welcome::field_rect(h.screen, 0).center());
+    h.key(Key::A, ctrl(false));
+    h.key(Key::Backspace, Modifiers::NONE);
+    h.settle(1);
+    c.eq("the user name can be cleared", h.core.welcome_state.name.clone(), String::new());
+    h.click(welcome::next_button_rect(h.screen, 2).center());
+    h.settle(1);
+    c.eq("an empty name does not advance", h.core.welcome_state.step, 2);
+    c.truth("an empty name sets a visible message", h.core.welcome_state.error.is_some(), "no error shown");
+
+    h.click(welcome::field_rect(h.screen, 0).center());
+    h.typed("aether");
+    h.settle(1);
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(1);
+    c.eq("Enter in a field continues when the form is valid", h.core.welcome_state.step, 3);
+
+    // The Wi-Fi password is a separate secret field.
+    h.core.welcome_state.step = 3;
+    h.settle(2);
+    h.click(welcome::field_rect(h.screen, 1).center());
+    h.typed("correct horse");
+    h.settle(1);
+    c.eq("the Wi-Fi password field takes its own text", h.core.welcome_state.wifi_password.clone(), "correct horse".to_string());
+    c.eq("typing the password does not fill the network name", h.core.welcome_state.wifi_ssid.clone(), String::new());
+}
+
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
     let mut results = RunSummary { passed: 0, failed: 0, lines: Vec::new() };
     for (size, ppp) in [((1280.0, 800.0), 1.0), ((1920.0, 1080.0), 1.0), ((1280.0, 800.0), 1.5)] {
@@ -1886,6 +1983,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         extensions(args, theme, &mut c);
         console(args, theme, &mut c);
         audio(args, theme, &mut c);
+        welcome_input(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);
         hardware_compat(args, theme, &mut c);

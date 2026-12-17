@@ -14,8 +14,8 @@
 # docs/RUNBOOK_BUILD_HOST.md.
 #
 # Package evidence: every name below was checked against
-# dists/trixie/main/binary-amd64/Packages.gz (68,829 packages, fetched
-# 5 December 2026). Names are split into required, optional and dev groups,
+# dists/trixie/main/binary-amd64/Packages.gz (68,824 packages, re-fetched
+# 11 December 2026). Names are split into required, optional and dev groups,
 # and resolved against the apt index before installing, so one unresolvable
 # name is reported and skipped instead of failing the whole call. Versions and
 # the evidence record are in docs/RUNBOOK_BUILD_HOST.md; MISSION_LOG.md has
@@ -67,11 +67,15 @@ APT_DEV=(
     libdrm-dev libgbm-dev libegl-dev libsystemd-dev
     libpipewire-0.3-dev libpulse-dev
     libfontconfig1-dev libfreetype-dev libexpat1-dev libzstd-dev libclang-dev
+    # The Aether shell (eframe/winit/glow) on Linux: X11, XInput, cursor,
+    # RandR and OpenGL headers. Wayland and xkbcommon are already above.
+    libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
 )
 
 # Filled by plan_packages(); empty until then.
 INSTALL_REQUIRED=(); MISSING_REQUIRED=()
-INSTALL_OPTIONAL=(); MISSING_OPTIONAL=()
+INSTALL_OPTIONAL=(); # shellcheck disable=SC2034
+MISSING_OPTIONAL=()
 INSTALL_DEV=(); MISSING_DEV=()
 
 step() { printf '\n== %s\n' "$*"; }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Aether Shell
+Comment=AetherOS desktop shell
+Exec=/usr/bin/aether-shell --tokens /etc/aether/theme.toml
+TryExec=/usr/bin/aether-shell
+Terminal=false
+OnlyShowIn=COSMIC;
+X-GNOME-Autostart-enabled=true

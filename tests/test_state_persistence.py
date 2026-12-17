@@ -11,7 +11,8 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, "shell", "target", "release", "aether-shell.exe")
+BIN = os.path.join(ROOT, "shell", "target", "release",
+                   "aether-shell.exe" if os.name == "nt" else "aether-shell")
 
 
 def run(*args):

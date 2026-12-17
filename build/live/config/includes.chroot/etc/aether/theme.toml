@@ -1,0 +1,175 @@
+# AetherOS design tokens - the single source of truth for colour, type,
+# spacing, radii, elevation and motion.
+#
+# Art direction: "Quiet Precision" - warm neutral grounds, one copper accent,
+# borders instead of shadow stacks, typography doing the hierarchy work.
+# See docs/DESIGN_DIRECTION.md for the reasoning and the screen specs.
+#
+# Consumers: scripts/generate-theme.py (aether.css, aether.qss, aether.ron),
+# scripts/render-screens.py (layout proofs), scripts/lint-design.sh (the gate),
+# and the runtime theme loader (aether-theme, not built yet).
+#
+# Contract enforced by scripts/lint-design.sh:
+#   - dark and light define exactly the same tokens
+#   - body text >= 4.5:1, controls and focus >= 3:1 (WCAG 2.2 AA)
+#   - accent hue outside the violet band; one accent family only
+#   - radii only from the closed scale; spacing multiples of 4 px (8 px at 16+)
+#   - a strictly ascending type scale, no size below 12 px
+#   - motion <= 240 ms, blur <= 8 px, no gradients, no translucency
+# Run it after every edit: scripts/lint-design.sh
+
+schema = 1
+name = "AetherOS"
+version = "1.1.0"
+
+# --------------------------------------------------------------------------
+# Type. IBM Plex Sans and Plex Mono are SIL Open Font License 1.1, shipped in
+# the ISO as fonts-ibm-plex. Plex has a humanist skeleton and a few deliberate
+# quirks (the open R, the flat-topped a) that keep the UI from reading as the
+# default grotesque every product uses.
+# --------------------------------------------------------------------------
+[fonts]
+ui = "IBM Plex Sans"
+ui-fallback = "Noto Sans"
+mono = "IBM Plex Mono"
+
+[type]
+# One ascending ramp. Window chrome stays at 17; 34 is reserved for the
+# installer and first-boot headline, never for ordinary app content.
+scale = [12, 13, 15, 17, 20, 26, 34]
+body = 15
+body-line = 22
+caption = 12
+meta = 13
+window-title = 17
+heading = 20
+section = 26
+display = 34
+weights = [400, 500, 600]
+
+# --------------------------------------------------------------------------
+# Spacing. A 4 px base grid; 16 px and above land on the 8 px rhythm.
+# --------------------------------------------------------------------------
+[spacing]
+unit = 4
+scale = [4, 8, 12, 16, 24, 32, 48, 64]
+gutter = 16
+window-padding = 24
+
+# --------------------------------------------------------------------------
+# Radii. A closed scale. `xs` is for thumbnails and swatches, `sm` for inputs
+# and buttons, `md` for cards and menus, `lg` for windows and dialogs. `full`
+# is the pill sentinel, restricted to switches, chips and avatars.
+# --------------------------------------------------------------------------
+[radii]
+none = 0
+xs = 2
+sm = 4
+md = 8
+lg = 12
+full = 999
+
+# Which step each component class uses. Every value must exist in the scale
+# above; the linter rejects a component radius that is not a token value.
+[radii.component]
+window = 12
+dialog = 12
+menu = 8
+popover = 8
+card = 8
+control = 4
+input = 4
+thumbnail = 2
+switch = 999
+avatar = 999
+
+# --------------------------------------------------------------------------
+# Motion. Short and functional. Nothing moves unless it explains a state
+# change; the reduced-motion path cross-fades opacity and never translates,
+# scales or parallaxes.
+# --------------------------------------------------------------------------
+[motion]
+instant-ms = 0
+fast-ms = 90
+base-ms = 140
+slow-ms = 220
+easing = "cubic-bezier(0.2, 0, 0, 1)"
+reduced-motion = "opacity-only"
+
+[effects]
+# Depth comes from tonal surfaces and a 1 px border. No blur, no glow, no
+# translucency, no drop shadow larger than 2 px.
+max-blur-px = 0
+translucency = "none"
+shadow-max-px = 2
+
+[interaction]
+focus-ring-width = 2
+focus-ring-offset = 1
+tooltip-delay-ms = 650
+tooltip-hide-ms = 120
+hover-delay-ms = 0
+scrollbar-width = 12
+scrollbar-min-thumb = 32
+double-click-ms = 400
+
+# --------------------------------------------------------------------------
+# Palettes. Warm graphite in dark, warm paper in light. surface-0 is the
+# window background; surface-4 is the highest layer (menus, dialogs). In dark
+# mode lightness rises with elevation; in light mode it rises toward white.
+# Every pair below is measured by the linter.
+# --------------------------------------------------------------------------
+[palette.dark]
+surface-0 = "#11100E"
+surface-1 = "#181613"
+surface-2 = "#1F1C18"
+surface-3 = "#27231E"
+surface-4 = "#302B25"
+
+text-primary = "#F2EDE4"
+text-secondary = "#B9B1A4"
+text-tertiary = "#9A9184"
+text-disabled = "#6E675D"
+
+# Copper: hue ~25 deg, the one saturated family in the product.
+accent = "#D18F5F"
+accent-hover = "#E0A273"
+accent-muted = "#3A2A1E"
+on-accent = "#201207"
+selection = "#3A2A1E"
+
+border-subtle = "#2C2822"
+border-strong = "#7A7164"
+focus-ring = "#EBB07E"
+
+danger = "#E58A7E"
+success = "#8FBF9A"
+warning = "#DDB26A"
+info = "#93B8CE"
+
+[palette.light]
+surface-0 = "#F1EAE0"
+surface-1 = "#F7F2EA"
+surface-2 = "#FBF7F1"
+surface-3 = "#FEFCF8"
+surface-4 = "#FFFFFF"
+
+text-primary = "#1C1813"
+text-secondary = "#4E463C"
+text-tertiary = "#6A6054"
+text-disabled = "#8A8175"
+
+accent = "#8A4F26"
+accent-hover = "#6F3D19"
+accent-muted = "#EADDCB"
+on-accent = "#FFFFFF"
+selection = "#EADDCB"
+
+border-subtle = "#DCD2C4"
+border-strong = "#8B8175"
+focus-ring = "#7A421D"
+
+danger = "#9C3A30"
+success = "#2F6B45"
+warning = "#7A5310"
+info = "#2B5D7D"

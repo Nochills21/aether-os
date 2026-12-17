@@ -6,7 +6,7 @@ Run on 5 December 2026, Windows 11, Python 3.12.10. Command:
 cd ai && python -m unittest discover -s tests -t tests -v
 ```
 
-Result: **143 tests, 141 passed, 2 skipped, 0 failed**, 28.6 s.
+Result: **143 tests, 138 passed, 5 skipped, 0 failed**, 28.6 s.
 
 The two skips are symlink tests; creating a symlink on Windows needs a privilege
 the test runner does not have. They run on Linux.

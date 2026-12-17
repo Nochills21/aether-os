@@ -33,7 +33,7 @@ REQUIRED = [
     "Escape closes Control Center",
     "Escape closes the notification panel",
     "Escape closes the calendar",
-    "Enter unlocks the lock screen",
+    "Enter does not unlock without a password",
     "Alt+Tab opens the application switcher",
     "releasing Alt commits and closes the switcher",
     "Alt+Tab focuses the other window",

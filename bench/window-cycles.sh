@@ -41,6 +41,7 @@ echo "window-cycles: $CYCLES cycles of $APP; $COMP PSS before = $((before / 1024
 
 start_all=$(date +%s%N)
 declare -a times=()
+# shellcheck disable=SC2034
 for i in $(seq 1 "$CYCLES"); do
     t0=$(date +%s%N)
     "$APP" >/dev/null 2>&1 &

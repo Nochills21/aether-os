@@ -176,7 +176,7 @@ pub enum Cmd {
     ToggleShortcuts,
     ToggleWidget,
     LockScreen,
-    UnlockScreen,
+    TryUnlock,
     CycleDockPosition,
     ToggleDockStyle,
     ToggleDockSize,
@@ -522,6 +522,10 @@ pub struct ShellCore {
     pub clock_widget: bool,
     pub dock_hover: [f32; 5],
     pub locked: bool,
+    pub lock_password: String,
+    pub lock_error: Option<String>,
+    pub lock_focus: bool,
+    pub lock_attempts: crate::auth::Attempts,
     pub screen: Rect,
     pub tiling: bool,
     pub workspace_anim: f32,
@@ -713,6 +717,10 @@ impl ShellCore {
             clock_widget: saved.clock_widget || args.widgets,
             dock_hover: [0.0; 5],
             locked: false,
+            lock_password: String::new(),
+            lock_error: None,
+            lock_focus: false,
+            lock_attempts: crate::auth::Attempts::default(),
             screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0)),
             tiling: false,
             workspace_anim: 0.0,
@@ -1998,8 +2006,12 @@ impl ShellCore {
         self.clipboard.monitoring = self.privacy.clipboard_history;
         // The extension folder is not read at boot: no file, no parse, no
         // registered action until a person asks for it or calls one.
+        // The prefs file and CLI were applied before this point. Do not let
+        // an older a11y.txt turn a saved high-contrast choice back off.
+        let saved_high_contrast = self.high_contrast;
+        self.a11y.settings.high_contrast |= saved_high_contrast;
         self.text_scale = self.a11y.settings.text_scale;
-        self.high_contrast = self.a11y.settings.high_contrast;
+        self.high_contrast = saved_high_contrast || self.a11y.settings.high_contrast;
         self.reduced_motion = self.a11y.settings.reduced_motion;
         self.focus.always_visible = self.a11y.settings.always_show_focus;
         if !text("themes.txt").trim().is_empty() {
@@ -2574,8 +2586,33 @@ impl ShellCore {
                 self.clock_widget = !self.clock_widget;
                 self.save_state();
             }
-            Cmd::LockScreen => self.locked = true,
-            Cmd::UnlockScreen => self.locked = false,
+            Cmd::LockScreen => {
+                self.locked = true;
+                self.lock_password.clear();
+                self.lock_error = None;
+                self.lock_focus = true;
+                self.lock_attempts.reset();
+            }
+            Cmd::TryUnlock => {
+                if let Some(seconds) = self.lock_attempts.remaining(std::time::Instant::now()) {
+                    self.lock_error = Some(format!("Too many attempts. Try again in {seconds} s."));
+                    return;
+                }
+                match crate::auth::verify_account_password(&self.lock_password) {
+                    Ok(()) => {
+                        self.locked = false;
+                        self.lock_password.clear();
+                        self.lock_error = None;
+                        self.lock_attempts.reset();
+                    }
+                    Err(error) => {
+                        self.lock_attempts.record_failure(std::time::Instant::now());
+                        self.lock_password.clear();
+                        self.lock_focus = true;
+                        self.lock_error = Some(error);
+                    }
+                }
+            }
             Cmd::CycleDockPosition => {
                 self.dock_position = self.dock_position.next();
                 self.save_state();
@@ -5248,12 +5285,56 @@ impl ShellCore {
                 painter.text(
                     Pos2::new(screen.center().x, screen.center().y + 118.0),
                     Align2::CENTER_CENTER,
-                    "Press Enter to unlock",
+                    "Account password",
                     ty.regular(ty.caption),
                     self.theme.colors.text_tertiary(),
                 );
-                if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape)) {
-                    cmds.push(Cmd::UnlockScreen);
+                let field = Rect::from_center_size(
+                    Pos2::new(screen.center().x, screen.center().y + 152.0),
+                    Vec2::new(300.0, 38.0),
+                );
+                painter.rect_filled(field, self.theme.radii().component("control"), self.theme.colors.surface(2));
+                painter.rect_stroke(
+                    field,
+                    self.theme.radii().component("control"),
+                    Stroke::new(1.0, self.theme.colors.border_subtle()),
+                );
+                let response = ui.put(
+                    field.shrink2(Vec2::new(10.0, 6.0)),
+                    egui::TextEdit::singleline(&mut self.lock_password)
+                        .password(true)
+                        .hint_text("Password")
+                        .font(ty.regular(ty.body))
+                        .text_color(self.theme.colors.text_primary())
+                        .frame(false),
+                );
+                if self.lock_focus {
+                    response.request_focus();
+                    self.lock_focus = false;
+                }
+                if let Some(seconds) = self.lock_attempts.remaining(std::time::Instant::now()) {
+                    painter.text(
+                        Pos2::new(screen.center().x, screen.center().y + 190.0),
+                        Align2::CENTER_CENTER,
+                        format!("Too many attempts. Try again in {seconds} s."),
+                        ty.regular(ty.caption),
+                        self.theme.colors.danger(),
+                    );
+                } else if let Some(error) = &self.lock_error {
+                    painter.text(
+                        Pos2::new(screen.center().x, screen.center().y + 190.0),
+                        Align2::CENTER_CENTER,
+                        error,
+                        ty.regular(ty.caption),
+                        self.theme.colors.danger(),
+                    );
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.lock_password.is_empty() {
+                    cmds.push(Cmd::TryUnlock);
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.lock_password.clear();
+                    self.lock_error = None;
                 }
             });
     }

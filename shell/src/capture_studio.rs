@@ -453,7 +453,7 @@ mod platform {
             if let Some(index) = parts.iter().position(|part| *part == "dimensions:") {
                 if let Some(size) = parts.get(index + 1) {
                     if let Some((w, h)) = size.split_once('x') {
-                        if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
+                        if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) {
                             return (0, 0, w as u32, h as u32);
                         }
                     }

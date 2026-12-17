@@ -15,6 +15,16 @@ pub const COOL_ACCENT: &str = "#5a9ac9";
 pub const LOW_CONTRAST_ACCENT: &str = "#1b1d22";
 pub const PRESETS: [&str; 5] = ["#c98a5a", "#5a9ac9", "#6fbf8f", "#b47ad1", "#c95a6e"];
 
+// Preset accents offered by the Theme Studio and the Aether Hub. These are
+// authoring data (a person picks one), not design tokens, so they live here
+// with the branding presets rather than in widget code.
+pub const STUDIO_EMBER: &str = "#d98b5f";
+pub const STUDIO_STUDY: &str = "#8a5a2b";
+pub const STUDIO_MINT: &str = "#6fae9a";
+pub const STUDIO_VIOLET: &str = "#9b8ad9";
+pub const HUB_DEFAULT_ACCENT: &str = "#b87333";
+pub const HUB_ACCENTS: [&str; 5] = ["#b87333", "#6fae9a", "#9b8ad9", "#c96b6b", "#5f8fd6"];
+
 fn hex_color(value: &str) -> Option<Color32> {
     let hex = value.trim().trim_start_matches('#');
     if hex.len() != 6 {

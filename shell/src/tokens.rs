@@ -362,6 +362,41 @@ pub fn locate_tokens(explicit: Option<&str>) -> Result<PathBuf, String> {
     Err("design/theme.toml not found; pass --tokens <path>".into())
 }
 
+/// Parse a `#rrggbb` colour. The one parser shared by the token file, the
+/// theme editor and branding validation.
+pub fn parse_hex_color(text: &str) -> Option<Color32> {
+    let text = text.trim().trim_start_matches('#');
+    if text.len() != 6 {
+        return None;
+    }
+    let value = u32::from_str_radix(text, 16).ok()?;
+    Some(Color32::from_rgb((value >> 16) as u8, (value >> 8) as u8, value as u8))
+}
+
+pub fn format_hex_color(color: Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
+}
+
+pub fn mix_color(a: Color32, b: Color32, amount: f32) -> Color32 {
+    let mix = |x: u8, y: u8| {
+        (x as f32 * (1.0 - amount) + y as f32 * amount).round().clamp(0.0, 255.0) as u8
+    };
+    Color32::from_rgb(mix(a.r(), b.r()), mix(a.g(), b.g()), mix(a.b(), b.b()))
+}
+
+pub fn color_luminance(color: Color32) -> f32 {
+    (0.2126 * color.r() as f32 + 0.7152 * color.g() as f32 + 0.0722 * color.b() as f32) / 255.0
+}
+
+/// A readable foreground for text drawn on `background`.
+pub fn on_color(background: Color32) -> Color32 {
+    if color_luminance(background) > 0.55 {
+        Color32::from_rgb(18, 18, 20)
+    } else {
+        Color32::WHITE
+    }
+}
+
 /// Contrast ratio for the running palette, used by `--audit` and the tests.
 pub fn contrast(a: Color32, b: Color32) -> f32 {
     fn channel(c: u8) -> f32 {

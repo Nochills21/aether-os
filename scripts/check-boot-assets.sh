@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Static boot-asset check. Fast, no root, no Debian tools.
+#
+# It does not prove the ISO boots. It proves the inputs a boot needs are present
+# and consistent: bootloader and installer switches, live-user credentials,
+# firmware and zram packages, the greetd session, the Aether shell autostart,
+# and shell installation in build-iso.sh. build-iso.sh runs it before the
+# two-hour COSMIC build.
+#
+# Usage: bash scripts/check-boot-assets.sh
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG="$ROOT/build/live/auto/config"
+CORE="$ROOT/build/live/config/package-lists/aether-core.list.chroot"
+DESKTOP="$ROOT/build/live/config/package-lists/aether-desktop.list.chroot"
+BRAND="$ROOT/build/live/config/hooks/live/0100-aether-branding.hook.chroot"
+DEFAULTS="$ROOT/build/live/config/hooks/live/0200-aether-defaults.hook.chroot"
+AUTOSTART="$ROOT/build/live/config/includes.chroot/etc/xdg/autostart/aether-shell.desktop"
+PAM="$ROOT/build/live/config/includes.chroot/etc/pam.d/aether-shell"
+APPDIR="$ROOT/build/live/config/includes.chroot/usr/share/applications/aether-shell.desktop"
+BUILD="$ROOT/scripts/build-iso.sh"
+
+passes=0
+fails=0
+ok() { passes=$((passes + 1)); printf 'PASS  %s\n' "$*"; }
+bad() { fails=$((fails + 1)); printf 'FAIL  %s\n' "$*"; }
+
+has() {
+    local file="$1" text="$2" label="$3"
+    if grep -Fq -- "$text" "$file"; then ok "$label"; else bad "$label (missing: $text)"; fi
+}
+
+has_line() {
+    local file="$1" text="$2" label="$3"
+    if grep -qxF -- "$text" "$file"; then ok "$label"; else bad "$label (missing line: $text)"; fi
+}
+
+# 1. Bootloader, installer, image format, architecture ----------------------
+has "$CONFIG" 'iso-hybrid' 'boot: hybrid ISO/USB image'
+has "$CONFIG" 'grub-efi' 'boot: UEFI grub bootloader'
+has "$CONFIG" 'syslinux' 'boot: BIOS syslinux bootloader'
+has "$CONFIG" '--debian-installer none' 'install: no Debian installer (live-only image)'
+has "$CONFIG" '--firmware-chroot true' 'boot: firmware installed in the chroot'
+has "$CONFIG" '--initsystem systemd' 'boot: systemd init'
+has "$CONFIG" 'non-free-firmware' 'boot: non-free firmware archive enabled'
+has "$CONFIG" '--architectures amd64' 'boot: amd64 only'
+has "$CONFIG" 'username=aether' 'boot: live user is aether'
+has "$CONFIG" 'user-password=aether' 'boot: live password is set'
+has "$CONFIG" 'bootappend-live-failsafe' 'boot: failsafe entry exists'
+has "$CONFIG" 'amdgpu.dcdebugmask=0x10' 'boot: AMD panel self-refresh is off (black screen on AMD laptops)'
+has "$CONFIG" 'i915.enable_psr=0' 'boot: Intel panel self-refresh is off (black screen on Intel laptops)'
+failsafe=$(grep -F 'bootappend-live-failsafe' "$CONFIG")
+case "$failsafe" in
+    *username=aether*) ok 'boot: failsafe entry uses the live user' ;;
+    *) bad 'boot: failsafe entry has no username=aether' ;;
+esac
+if grep -Fq 'quiet' "$CONFIG"; then bad 'boot: quiet is removed so failures are visible'; else ok 'boot: quiet is removed so failures are visible'; fi
+
+# 2. Packages whose absence breaks a common machine --------------------------
+has_line "$CORE" 'systemd-zram-generator' 'packages: zram generator (config in hook)'
+has_line "$CORE" 'firmware-amd-graphics' 'packages: AMD GPU firmware'
+has_line "$CORE" 'firmware-intel-graphics' 'packages: Intel GPU firmware'
+has_line "$CORE" 'firmware-misc-nonfree' 'packages: misc firmware'
+has_line "$CORE" 'firmware-brcm80211' 'packages: Broadcom Wi-Fi firmware'
+has_line "$CORE" 'firmware-mediatek' 'packages: MediaTek Wi-Fi firmware'
+has_line "$CORE" 'amd64-microcode' 'packages: AMD CPU microcode'
+has_line "$CORE" 'intel-microcode' 'packages: Intel CPU microcode'
+has_line "$CORE" 'network-manager' 'packages: NetworkManager'
+has_line "$CORE" 'pipewire' 'packages: PipeWire'
+has_line "$CORE" 'libpam-runtime' 'packages: PAM runtime for the lock screen'
+has_line "$CORE" 'greetd' 'packages: greetd display manager'
+# live-config creates no live user without this package (0030-user-setup).
+has_line "$CORE" 'user-setup' 'packages: user-setup for live-config user creation'
+has_line "$DESKTOP" 'libx11-6' 'packages: X11 runtime for the shell'
+has_line "$DESKTOP" 'libgl1' 'packages: OpenGL runtime for the shell'
+has_line "$DESKTOP" 'libxkbcommon0' 'packages: keyboard handling for Wayland'
+
+# 3. Session, login and shell launch ----------------------------------------
+has "$BRAND" 'cosmic-session' 'session: wayland session runs cosmic-session'
+has "$BRAND" 'systemctl enable greetd.service' 'session: greetd enabled'
+has "$BRAND" 'systemctl set-default graphical.target' 'session: graphical target is default'
+has "$BRAND" '[initial_session]' 'session: live autologin entry present'
+has "$BRAND" 'user = "aether"' 'session: autologin targets the live user'
+has "$BRAND" 'useradd -u "$LIVE_UID" -g "$LIVE_USER"' 'login: live user is created in the image'
+has "$BRAND" 'chpasswd -e' 'login: live password hash is installed'
+has "$BRAND" 'systemctl disable getty@tty1.service' 'login: getty does not fight greetd for VT1'
+has "$BRAND" 'After=live-config.service' 'login: greetd waits for live-config'
+if [ -f "$AUTOSTART" ]; then
+    ok 'shell: autostart file exists'
+    has "$AUTOSTART" 'Exec=/usr/bin/aether-shell --tokens /etc/aether/theme.toml' 'shell: autostart passes the installed theme'
+    has "$AUTOSTART" 'OnlyShowIn=COSMIC;' 'shell: autostart is limited to COSMIC'
+else
+    bad "shell: autostart missing at $AUTOSTART"
+fi
+if [ -f "$APPDIR" ]; then ok 'shell: application entry exists'; else bad "shell: application entry missing at $APPDIR"; fi
+if [ -f "$PAM" ]; then
+    ok 'security: lock-screen PAM service exists'
+    has "$PAM" 'auth include common-auth' 'security: PAM uses the distribution auth stack'
+else
+    bad "security: PAM service missing at $PAM"
+fi
+
+# 4. The image build installs the shell -------------------------------------
+has "$BUILD" 'usr/bin/aether-shell' 'build: shell is installed into the image'
+has "$BUILD" 'design/materials.toml' 'build: materials.toml is installed next to the theme'
+has "$BUILD" 'etc/aether/materials.toml' 'build: materials.toml is checked in the image'
+has "$BUILD" 'cargo build --release' 'build: shell is compiled before packaging'
+has "$BUILD" 'check-iso.sh' 'build: ISO structure check runs on the artefact'
+has "$BUILD" 'check_shell_same' 'build: every shell copy is compared by sha256'
+has "$BUILD" 'shell after the line-ending cleanup' 'build: the shell hash is re-checked after the CR cleanup'
+has "$BUILD" 'shell inside the ISO is a complete, runnable binary' 'build: the shell is verified inside the finished ISO'
+if grep -Fq "o -path '*/usr/bin/aether-*'" "$BUILD"; then
+    bad 'build: the line-ending pass rewrites the shell binary (sed -i corrupts it)'
+else
+    ok 'build: the line-ending pass leaves the shell binary alone'
+fi
+has "$BUILD" 'check-boot-assets.sh' 'build: this check runs in the build preflight'
+SESSION="$ROOT/build/live/config/includes.chroot/usr/bin/aether-session"
+has "$SESSION" '/run/aether-session.log' 'session: failures are logged'
+has "$SESSION" 'LIBGL_ALWAYS_SOFTWARE=1' 'session: software OpenGL fallback exists (vmwgfx dmabuf defect)'
+has "$SESSION" '0x15ad' 'session: VMware PCI vendor id is matched'
+has "$SESSION" '0x1af4' 'session: virtio-gpu PCI vendor id is matched'
+has "$SESSION" 'hardware-gles2' 'session: hardware OpenGL is tried first'
+has "$SESSION" 'WLR_DRM_NO_MODIFIERS=1' 'session: dmabuf modifiers can be disabled (AMD/Intel black screen)'
+has "$SESSION" 'WLR_DRM_NO_ATOMIC=1' 'session: legacy modesetting is tried (older amdgpu/i915)'
+has "$SESSION" 'WLR_RENDERER=vulkan' 'session: Vulkan renderer is tried (RADV/ANV)'
+has "$SESSION" 'WLR_NO_HARDWARE_CURSORS=1' 'session: software cursors avoid AMD/NVIDIA cursor faults'
+has "$SESSION" 'WLR_LIBINPUT_NO_DEVICES=1' 'session: a seat with no input device still starts'
+has "$SESSION" 'MESA_LOADER_DRIVER_OVERRIDE=llvmpipe' 'session: llvmpipe is selected by name, not by a global flag'
+has "$SESSION" 'CLEAR_ENV' 'session: every attempt starts from a clean environment'
+has "$SESSION" 'software-llvmpipe' 'session: software OpenGL is tried before pixman'
+has "$SESSION" 'WLR_RENDERER=pixman' 'session: pixman renderer fallback exists'
+has "$SESSION" 'WLR_RENDERER_ALLOW_SOFTWARE=1' 'session: software rendering is allowed for pixman'
+has "$SESSION" 'WLR_DRM_DEVICES' 'session: each DRM card is tried before failing'
+has "$SESSION" 'XDG_RUNTIME_DIR' 'session: runtime directory is set for manual starts'
+has "$SESSION" '>> /etc/issue' 'session: a failed session writes its reason into the login prompt'
+has "$SESSION" 'chvt 2' 'session: a failed session moves the console to VT2'
+has "$SESSION" 'sleep 3600' 'session: a failed session does not exit, so greetd cannot restart it in a loop'
+has "$SESSION" 'aether-doctor' 'session: the doctor runs before the session gives up'
+has "$SESSION" 'RUST_BACKTRACE=1' 'session: a shell panic keeps its backtrace'
+has "$SESSION" 'driver $(basename' 'session: the graphics driver is recorded in the log'
+DOCTOR="$ROOT/build/live/config/includes.chroot/usr/bin/aether-doctor"
+if [ -f "$DOCTOR" ]; then
+    ok 'doctor: aether-doctor is installed'
+else
+    bad 'doctor: aether-doctor is missing'
+fi
+has "$DOCTOR" 'cage -s -- /bin/true' 'doctor: compositor alone is tested'
+has "$DOCTOR" 'cage -s -- /usr/bin/aether-shell' 'doctor: compositor with the shell is tested'
+has "$DOCTOR" 'renderer matrix' 'doctor: every renderer is tested on this GPU'
+has "$DOCTOR" 'WLR_DRM_NO_MODIFIERS=1' 'doctor: the modifier fix is tested'
+has "$DOCTOR" 'WLR_RENDERER=vulkan' 'doctor: the Vulkan renderer is tested'
+has "$DOCTOR" '/lib/firmware/amdgpu' 'doctor: AMD GPU firmware presence is recorded'
+has "$DOCTOR" 'libvulkan_' 'doctor: Vulkan drivers are listed'
+has "$DOCTOR" 'journalctl -k' 'doctor: kernel graphics and firmware messages are collected'
+has "$DOCTOR" '/sys/class/drm/card*/device' 'doctor: the DRM driver of each card is recorded'
+has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor"' 'build: the doctor stays executable in the image'
+has "$BRAND" 'SESSION_CMD="/usr/bin/aether-session"' 'session: the session command is defined once'
+has "$BRAND" 'command = "$SESSION_CMD"' 'session: greetd starts the session without a greeter'
+if grep -Fq 'agreety' "$BRAND"; then
+    bad 'session: no password-prompt greeter remains in greetd'
+else
+    ok 'session: no password-prompt greeter remains in greetd'
+fi
+TMPFILES="$ROOT/build/live/config/includes.chroot/etc/tmpfiles.d/aether-session.conf"
+if [ -f "$TMPFILES" ]; then
+    has "$TMPFILES" 'f /run/aether-session.log 0666' 'session: log file is writable by the live user'
+else
+    bad 'session: tmpfiles rule for the session log is missing'
+fi
+
+# 5. nftables set order -----------------------------------------------------
+# A named set referenced before its declaration makes nft reject the ruleset.
+if [ -f "$DEFAULTS" ]; then
+    set_line=$(grep -n 'set mdns_allowed' "$DEFAULTS" | head -1 | cut -d: -f1)
+    use_line=$(grep -n '@mdns_allowed' "$DEFAULTS" | head -1 | cut -d: -f1)
+    if [ -n "$set_line" ] && [ -n "$use_line" ] && [ "$set_line" -lt "$use_line" ]; then
+        ok 'services: nftables set is declared before use'
+    else
+        bad 'services: nftables set is used before declaration (set line ${set_line:-none}, use line ${use_line:-none})'
+    fi
+else
+    bad 'services: defaults hook missing'
+fi
+
+# 6. No CRLF in boot scripts ------------------------------------------------
+# A CR before the newline turns /bin/sh into /bin/sh^M inside the chroot.
+crlf=0
+while IFS= read -r file; do
+    if LC_ALL=C grep -q $'\r' "$file" 2>/dev/null; then
+        bad "line endings: CRLF in ${file#"$ROOT/"}"
+        crlf=$((crlf + 1))
+    fi
+done < <(find "$ROOT/build/live" "$ROOT/scripts/build-iso.sh" "$ROOT/scripts/bootstrap-debian.sh" \
+    -type f \( -name '*.sh' -o -name '*.hook.chroot' -o -name 'config' -o -name '*.list.chroot' \) 2>/dev/null)
+[ "$crlf" -eq 0 ] && ok 'line endings: every boot script is LF'
+
+printf '\nboot-assets: %d passed, %d failed\n' "$passes" "$fails"
+[ "$fails" -eq 0 ] || exit 1

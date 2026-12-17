@@ -66,10 +66,10 @@ impl Studio {
         let accent = format_color(base.colors.accent());
         let recipes = vec![
             Recipe::new("quiet", "Copper Quiet", "dark", &accent),
-            Recipe { wallpaper: "dusk".into(), accent: "#d98b5f".into(), ..Recipe::new("ember", "Ember Night", "dark", "#d98b5f") },
-            Recipe { mode: "light".into(), wallpaper: "meadow".into(), accent: "#8a5a2b".into(), ..Recipe::new("study", "Slate Study", "light", "#8a5a2b") },
-            Recipe { accent: "#6fae9a".into(), radius_scale: 1.4, ..Recipe::new("mint", "Mint Workshop", "dark", "#6fae9a") },
-            Recipe { accent: "#9b8ad9".into(), text_scale: 1.1, ..Recipe::new("violet", "Violet Draft", "dark", "#9b8ad9") },
+            Recipe { wallpaper: "dusk".into(), accent: crate::branding::STUDIO_EMBER.into(), ..Recipe::new("ember", "Ember Night", "dark", crate::branding::STUDIO_EMBER) },
+            Recipe { mode: "light".into(), wallpaper: "meadow".into(), accent: crate::branding::STUDIO_STUDY.into(), ..Recipe::new("study", "Slate Study", "light", crate::branding::STUDIO_STUDY) },
+            Recipe { accent: crate::branding::STUDIO_MINT.into(), radius_scale: 1.4, ..Recipe::new("mint", "Mint Workshop", "dark", crate::branding::STUDIO_MINT) },
+            Recipe { accent: crate::branding::STUDIO_VIOLET.into(), text_scale: 1.1, ..Recipe::new("violet", "Violet Draft", "dark", crate::branding::STUDIO_VIOLET) },
         ];
         Self { active: "quiet".into(), recipes, base, notice: None }
     }
@@ -122,7 +122,8 @@ impl Studio {
     }
 
     pub fn set_accent(&mut self, value: &str) -> Result<(), String> {
-        let normalized = parse_color(value).ok_or_else(|| "Use a colour like #b87333.".to_string())?;
+        let normalized = parse_color(value)
+            .ok_or_else(|| format!("Use a colour like {}.", crate::branding::HUB_DEFAULT_ACCENT))?;
         match self.edit(&self.active.clone()) {
             Some(recipe) => {
                 recipe.accent = format_color(normalized);
@@ -164,7 +165,7 @@ impl Studio {
             theme.colors.set("accent", accent);
             theme.colors.set("accent-hover", mix(accent, Color32::WHITE, 0.18));
             theme.colors.set("accent-muted", mix(accent, theme.colors.surface(1), 0.68));
-            theme.colors.set("on-accent", if luminance(accent) > 0.55 { Color32::from_rgb(18, 18, 20) } else { Color32::WHITE });
+            theme.colors.set("on-accent", crate::tokens::on_color(accent));
             theme.colors.set("focus-ring", accent);
             changed.push("accent".into());
         }
@@ -263,25 +264,19 @@ impl Studio {
 }
 
 pub fn parse_color(text: &str) -> Option<Color32> {
-    let text = text.trim().trim_start_matches('#');
-    if text.len() != 6 {
-        return None;
-    }
-    let value = u32::from_str_radix(text, 16).ok()?;
-    Some(Color32::from_rgb((value >> 16) as u8, (value >> 8) as u8, value as u8))
+    crate::tokens::parse_hex_color(text)
 }
 
 pub fn format_color(color: Color32) -> String {
-    format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
+    crate::tokens::format_hex_color(color)
 }
 
 fn mix(a: Color32, b: Color32, amount: f32) -> Color32 {
-    let mix = |x: u8, y: u8| (x as f32 * (1.0 - amount) + y as f32 * amount).round().clamp(0.0, 255.0) as u8;
-    Color32::from_rgb(mix(a.r(), b.r()), mix(a.g(), b.g()), mix(a.b(), b.b()))
+    crate::tokens::mix_color(a, b, amount)
 }
 
 fn luminance(color: Color32) -> f32 {
-    (0.2126 * color.r() as f32 + 0.7152 * color.g() as f32 + 0.0722 * color.b() as f32) / 255.0
+    crate::tokens::color_luminance(color)
 }
 
 #[cfg(test)]
@@ -313,11 +308,12 @@ mod tests {
     fn accent_reaches_the_shared_tokens() {
         let mut studio = Studio::new(base_theme());
         let mut theme = base_theme();
-        studio.set_accent("#6fae9a").unwrap();
+        studio.set_accent(crate::branding::STUDIO_MINT).unwrap();
         let applied = studio.apply(&mut theme);
+        let mint = parse_color(crate::branding::STUDIO_MINT).unwrap();
         assert!(applied.changed.contains(&"accent".to_string()));
-        assert_eq!(theme.colors.accent(), Color32::from_rgb(0x6f, 0xae, 0x9a));
-        assert_eq!(theme.colors.focus_ring(), Color32::from_rgb(0x6f, 0xae, 0x9a));
+        assert_eq!(theme.colors.accent(), mint);
+        assert_eq!(theme.colors.focus_ring(), mint);
         assert_ne!(theme.colors.accent_hover(), theme.colors.accent());
     }
 
@@ -355,13 +351,13 @@ mod tests {
     fn recipes_survive_a_round_trip() {
         let mut studio = Studio::new(base_theme());
         studio.create("Mine").unwrap();
-        studio.set_accent("#334455").unwrap();
+        studio.set_accent(crate::branding::PRESETS[1]).unwrap();
         studio.set_text_scale(1.2);
         studio.cycle_mode();
         let text = studio.render();
         let back = Studio::parse(base_theme(), &text);
         assert!(back.active().id == "mine");
-        assert_eq!(back.active().accent, "#334455");
+        assert_eq!(back.active().accent, crate::branding::PRESETS[1]);
         assert_eq!(back.active().mode, "light");
         assert!((back.active().text_scale - 1.2).abs() < 0.001);
         assert!(back.recipes().iter().any(|recipe| recipe.id == "quiet" && recipe.builtin));
@@ -369,7 +365,8 @@ mod tests {
 
     #[test]
     fn colours_parse_and_format() {
-        assert_eq!(format_color(parse_color("#B87333").unwrap()), "#b87333");
+        let upper = crate::branding::PRESETS[0].to_uppercase();
+        assert_eq!(format_color(parse_color(&upper).unwrap()), crate::branding::PRESETS[0]);
         assert!(parse_color("copper").is_none());
         assert!(parse_color("#12345").is_none());
     }

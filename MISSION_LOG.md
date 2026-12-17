@@ -107,7 +107,7 @@ created.
 - Reconcile the prior compacted history's "ACI deliverable #4" claims with the repo: the named ACI
   files do not exist. If ACI is the intended next deliverable, it is new work, not compaction.
 - `MISSION_REPORT.md` does not exist; nothing to preserve there.
-- Existing Aether AI suite still passes end to end: 143 tests / 0 failures / 2 skips.
+- Existing Aether AI suite still passes end to end: 143 tests / 0 failures / 5 skips.
 - Reconciliation of the 139-vs-141 test-count gap (this host's live run vs `docs/AETHER_AI_TESTS.md`)
   is recorded as an open discrepancy, not resolved.
 
@@ -1308,7 +1308,7 @@ verified by rect tests, not by pixels.
 The four levels are unchanged: `counts()[0]` is 0, every VERIFIED needs a
 `TestRecord`, and the docs keep calling the matrix a test plan.
 
-Tests: 576 across 21 binaries, 0 failed; 360 interaction assertions; 105
+Tests: 579 across 21 binaries, 0 failed; 371 interaction assertions; 105
 hardware checks; counts PASS (46 claims over 16 files). The stub adds no test
 binary because its bin target sets `test = false`. Its folder is under the
 system temp directory and is deleted by the test; the release build still

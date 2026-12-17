@@ -1,0 +1,90 @@
+# AetherOS 0.0.1 — release notes
+
+## Image
+
+| Item | Value |
+|---|---|
+| File | `dist/aetheros-0.0.1-amd64.iso` (also in `release/aetheros-0.0.1/`) |
+| Size | 1,374,388,224 bytes |
+| SHA-256 | `fcb04757be7955d069154429e12bb122a20d36ee806d8b5cec5761e7ad4a4ef5` |
+| Shell SHA-256 | `ed36623edde9a3227bc348d8e5d40c872c9091357be186b9489c23f9aa4640ad` |
+| Base | Debian 13 (trixie), kernel 6.12.117+deb13-amd64 |
+| Desktop | Aether shell under `cage` (COSMIC not included, `--no-cosmic`) |
+
+Check before use:
+
+```bash
+sha256sum -c aetheros-0.0.1-amd64.iso.sha256
+```
+
+## What was wrong
+
+The December 14 image shipped an `aether-shell` 496 bytes shorter than the one
+cargo produced, with bytes missing from the middle. The file still looked like
+an ELF, so the old checks passed, and the loader segfaulted on load. cage
+reported the dead client as its own exit status, so the screen showed a black
+screen or `cage exited with status 139`.
+
+Cause: `scripts/build-iso.sh` ran its CR-stripping `sed -i` over the pattern
+`*/usr/bin/aether-*`, which matched the 23 MB shell binary as well as the two
+shell scripts. sed treats the binary as text, deletes every CR byte that sits
+before a newline byte, and rewrites the file. The first difference from the
+real binary is at byte 1,338,048.
+
+Fix in this build:
+
+- the CR pass matches only text files (`*.sh`, `config`, `*.hook.chroot`), and
+  the two session scripts are cleaned by name;
+- every copy of the shell is compared by sha256 with the cargo output: after
+  the build, after install, after the CR cleanup, in the live work tree, and
+  inside the finished ISO;
+- `scripts/check-iso.sh` runs the shipped shell (`--dump-theme`), and proves
+  the GPU firmware, the Mesa OpenGL and Vulkan drivers, the session fallbacks
+  and the kernel panel fixes are inside the image.
+
+## Graphics fallbacks
+
+`/usr/bin/aether-session` now tries, each from a clean environment:
+
+1. virtual GPU (VMware, virtio-gpu, QEMU std VGA): software OpenGL first;
+2. hardware OpenGL (`WLR_RENDERER=gles2`);
+3. hardware OpenGL with `WLR_DRM_NO_MODIFIERS=1`;
+4. hardware OpenGL with `WLR_DRM_NO_ATOMIC=1`;
+5. Vulkan (`WLR_RENDERER=vulkan`, RADV on AMD, ANV on Intel);
+6. software OpenGL (llvmpipe);
+7. pixman renderer;
+8. each DRM card by name;
+9. no input devices.
+
+Every attempt also disables hardware cursors (`WLR_NO_HARDWARE_CURSORS=1`).
+
+The kernel command line carries `amdgpu.dcdebugmask=0x10` and
+`i915.enable_psr=0`, which switch off panel self-refresh. On many AMD and Intel
+laptops PSR leaves a black screen after the compositor starts even when every
+renderer works.
+
+If every attempt fails, the session runs `aether-doctor`, writes
+`/run/aether-doctor.log`, moves the console to VT2, and stays alive so greetd
+cannot restart it in a loop. `aether-doctor` runs the compositor alone under
+every renderer and names the one that returns status 0.
+
+## Proven
+
+- QEMU boot of this image, `-vga std` (bochs-drm, vendor `0x1234`), KVM accel:
+  the guest session log shows the `virtual-gpu-llvmpipe` attempt, the shell
+  drew the desktop (1280x800), and the monitor screendump shows the Aether
+  desktop with the Welcome wizard. Evidence: `evidence/final-desktop.png`,
+  `evidence/final-desktop.ppm`, `evidence/qemu-final-serial-clean.txt`.
+  Full details: `release/aetheros-0.0.1/BOOT_TEST_REPORT.md` section 3.
+- `scripts/check-iso.sh` on this exact ISO: all checks passed.
+- `scripts/check-boot-assets.sh`: 96 passed, 0 failed.
+
+## Not proven
+
+- No boot on the Acer or the Asus was run for this image.
+- The failure path was not exercised in QEMU: the first renderer worked, so
+  `aether-doctor` was not run in the guest. Run `sudo aether-doctor` on a
+  machine where the desktop does not start and send `/run/aether-doctor.log`.
+- The panel fixes help the symptom; they do not prove the cause on either
+  laptop. See `docs/ACER_BOOT_FAILURE.md` section 6 for the commands to run on
+  the machine.

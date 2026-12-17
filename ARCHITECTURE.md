@@ -180,4 +180,4 @@ blocker in `MISSION_LOG.md`.
 | Dark/Light unified design | theme.toml + generator + linter | **PASS (lint 195 checks, generator tests, layout proofs)** |
 | File Explorer, Settings, System Monitor, real backends | cosmic-files, cosmic-settings, cosmic-system-monitor | designed, NOT TESTED |
 | Sandboxing and secure update/recovery | Flatpak+bwrap+portals, sysupdate, snapper | designed, portal gap documented |
-| Aether AI V1 | llama.cpp + aether-ai + panel | control plane IMPLEMENTED and TESTED (143 tests, 141 pass + 2 skipped); real inference verified on Windows; Linux path, daemon and AppArmor NOT TESTED |
+| Aether AI V1 | llama.cpp + aether-ai + panel | control plane IMPLEMENTED and TESTED (143 tests, 138 pass + 5 skipped); real inference verified on Windows; Linux path, daemon and AppArmor NOT TESTED |

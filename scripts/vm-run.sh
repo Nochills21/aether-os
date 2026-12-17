@@ -11,7 +11,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ISO="$ROOT/dist/aetheros-1.0-amd64.iso"
+ISO="$ROOT/dist/aetheros-0.0.1-amd64.iso"
 DISK="$ROOT/dist/aetheros-test.qcow2"
 CPUS=4
 RAM=4096
@@ -35,31 +35,28 @@ command -v qemu-system-x86_64 >/dev/null || {
 }
 [ -f "$ISO" ] || { echo "vm-run: ISO not found: $ISO" >&2; exit 2; }
 
-args=(
-    -machine q35,accel=kvm:tcg
-    -cpu host
-    -smp "$CPUS"
-    -m "$RAM"
-    -device virtio-vga-gl
-    -display gtk,gl=on
-    -device virtio-net-pci,netdev=n0
-    -netdev user,id=n0
-    -device virtio-rng-pci
-    -device virtio-balloon-pci
-    -usb -device usb-tablet
-)
+args=()
+args+=(-machine q35 accel=kvm:tcg)
+args+=(-cpu host)
+args+=(-smp "$CPUS")
+args+=(-m "$RAM")
+args+=(-device virtio-vga-gl)
+args+=(-display gtk gl=on)
+args+=(-device virtio-net-pci netdev=n0)
+args+=(-netdev user id=n0)
+args+=(-device virtio-rng-pci)
+args+=(-device virtio-balloon-pci)
+args+=(-usb -device usb-tablet)
 
 if [ "$WITH_DISK" -eq 1 ]; then
     [ -f "$DISK" ] || qemu-img create -f qcow2 "$DISK" 24G
-    args+=(-drive file="$DISK",if=virtio,format=qcow2)
+    args+=(-drive file="$DISK" if=virtio format=qcow2)
 fi
 
 if [ -f /usr/share/OVMF/OVMF_CODE.fd ]; then
     cp -n /usr/share/OVMF/OVMF_VARS.fd "$ROOT/dist/OVMF_VARS.fd" 2>/dev/null || true
-    args+=(
-        -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE.fd
-        -drive if=pflash,format=raw,file="$ROOT/dist/OVMF_VARS.fd"
-    )
+    args+=(-drive if=pflash format=raw readonly=on file=/usr/share/OVMF/OVMF_CODE.fd)
+    args+=(-drive if=pflash format=raw file="$ROOT/dist/OVMF_VARS.fd")
 else
     echo "vm-run: OVMF not found, booting legacy BIOS (Secure Boot path untestable)" >&2
 fi

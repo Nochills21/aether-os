@@ -115,6 +115,26 @@ Aether Security Center is a transparency layer. It reports what it can verify an
 - Claim a locked-down state it has not measured.
 - Pretend a host feature is available when it is not.
 
-## 10. Companion implementation note
+## 10. Lock screen authentication
+
+The Aether lock screen verifies the account password before it shows the desktop.
+It never stores a password and never compares a hash itself.
+
+- **Linux:** it calls the system PAM stack through the `aether-shell` service.
+  The installed profile includes `common-auth`, so the distribution's account
+  policy, password hashing and lockout rules apply.
+- **Windows:** it calls `LogonUserW` with the interactive logon type for the
+  current `USERDOMAIN\USERNAME` account. A domain or Microsoft-account logon
+  that the API cannot validate is reported as a failure.
+- An empty password is refused before the operating system is called.
+- Five failed attempts start a 30-second cooldown. A successful authentication
+  clears the counter.
+- `Escape` clears the field; it never unlocks. Only a successful check removes
+  the lock screen.
+
+The Linux PAM path is compiled but has not run on a Linux boot. The Windows
+path was exercised with a deliberately wrong password; it refused the input.
+
+## 11. Companion implementation note
 
 The implementation contract and test harness live alongside the code in the AetherOS shell. This document is the user-facing description of what the center does and how it behaves.

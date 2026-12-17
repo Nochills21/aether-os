@@ -7,10 +7,10 @@ echo "I: AetherOS branding"
 
 # --- identity -------------------------------------------------------------
 cat > /etc/os-release <<'EOF'
-PRETTY_NAME="AetherOS 1.0"
+PRETTY_NAME="AetherOS 0.0.1"
 NAME="AetherOS"
-VERSION_ID="1.0"
-VERSION="1.0 (Core)"
+VERSION_ID="0.0.1"
+VERSION="0.0.1 (first boot)"
 VERSION_CODENAME=trixie
 ID=aetheros
 ID_LIKE=debian
@@ -22,40 +22,97 @@ ln -sf /etc/os-release /usr/lib/os-release
 
 cat > /etc/lsb-release <<'EOF'
 DISTRIB_ID=AetherOS
-DISTRIB_RELEASE=1.0
+DISTRIB_RELEASE=0.0.1
 DISTRIB_CODENAME=trixie
-DISTRIB_DESCRIPTION="AetherOS 1.0"
+DISTRIB_DESCRIPTION="AetherOS 0.0.1"
 EOF
+
+# --- live user ------------------------------------------------------------
+# Create the live account here, in the image, not at boot.
+#
+# Two defects made the first boot fail to log in:
+#   1. live-config 11.0.5 ignores `user-password=` from the kernel command
+#      line and writes a hardcoded password for "live" into the account.
+#   2. live-config only creates a user when the `user-setup` package is
+#      installed (0030-user-setup). It was not installed, so no account was
+#      created at all and every login failed.
+# Creating the account at build time makes the credentials that the boot
+# command line advertises the credentials that exist, and it lets greetd's
+# initial_session find its user no matter when live-config runs.
+LIVE_USER="aether"
+LIVE_UID="1000"
+# SHA-512 crypt of "aether". Regenerate with:
+#   openssl passwd -6 -salt aetheros0 aether
+LIVE_PASS_HASH='$6$aetheros0$L4VXd/LNa0nt8CQuGJ7KaBK4rN2nZw7k//Z9pHyHTbWIFZM4Nr4xmnyJLJlofwkmogfRjfcO8ApjVFK4hXAXS.'
+
+if ! getent group "$LIVE_USER" >/dev/null; then
+    groupadd -g "$LIVE_UID" "$LIVE_USER"
+fi
+if ! id "$LIVE_USER" >/dev/null 2>&1; then
+    # Only groups that exist in this image; a missing one would abort the hook.
+    LIVE_GROUPS=""
+    # adm and systemd-journal let the live user read the journal, so a failed
+    # session or boot can be diagnosed on the machine itself.
+    for g in sudo adm systemd-journal audio video plugdev netdev users input render; do
+        if getent group "$g" >/dev/null; then
+            LIVE_GROUPS="${LIVE_GROUPS:+$LIVE_GROUPS,}$g"
+        fi
+    done
+    useradd -u "$LIVE_UID" -g "$LIVE_USER" -G "$LIVE_GROUPS" \
+        -d "/home/$LIVE_USER" -m -s /bin/bash \
+        -c "AetherOS Live User" "$LIVE_USER"
+fi
+echo "$LIVE_USER:$LIVE_PASS_HASH" | chpasswd -e
+# live-config's 0040-sudo adds this at boot; write it now as well so the
+# account is an administrator even if live-config is skipped.
+install -d -m 0755 /etc/sudoers.d
+cat > /etc/sudoers.d/010-live-user <<EOF
+$LIVE_USER ALL=(ALL) NOPASSWD: ALL
+EOF
+chmod 0440 /etc/sudoers.d/010-live-user
+
+# Home directory skeleton, owned by the live user. The squashfs is read-only;
+# live-boot overlays a writable tmpfs on it, so the home is usable at boot.
+install -d -m 0755 -o "$LIVE_UID" -g "$LIVE_UID" "/home/$LIVE_USER"
+cp -a /etc/skel/. "/home/$LIVE_USER"/ 2>/dev/null || true
+chown -R "$LIVE_UID:$LIVE_UID" "/home/$LIVE_USER"
 
 # --- greetd + COSMIC session ---------------------------------------------
 install -d -m 0755 /etc/greetd /usr/share/wayland-sessions
 
 cat > /usr/share/wayland-sessions/cosmic.desktop <<'EOF'
 [Desktop Entry]
-Name=COSMIC
-Comment=AetherOS desktop
-Exec=cosmic-session
+Name=Aether Desktop
+Comment=AetherOS desktop (COSMIC when installed, Aether shell under cage otherwise)
+Exec=/usr/bin/aether-session
 Type=Application
-DesktopNames=COSMIC
+DesktopNames=COSMIC;Aether;
 EOF
 
-# cosmic-greeter ships with the COSMIC build. If the staged build did not
-# include it, fall back to greetd's own text greeter rather than leaving the
-# system unable to log in at all.
-if [ -x /usr/bin/cosmic-greeter ] || [ -x /usr/bin/cosmic-greeter ]; then
-    GREETER_CMD="cosmic-greeter"
-else
-    echo "W: cosmic-greeter missing; falling back to agreety"
-    GREETER_CMD="agreety --cmd cosmic-session"
-fi
+# The session wrapper picks cosmic-session when it exists, cage + aether-shell
+# otherwise, so this image always reaches a desktop.
+#
+# AetherOS boots without a login prompt. greetd runs the session itself as the
+# live user, for both the first start and any restart, so no greeter and no
+# password prompt ever appears. The account details are set in the Aether
+# welcome wizard after the desktop is up. A text console on VT2 stays
+# available for recovery; it also logs in automatically.
+SESSION_CMD="/usr/bin/aether-session"
 
+# Both sections run the Aether session as the live user. initial_session starts
+# it once at boot; default_session repeats it if the session exits, instead of
+# dropping to a password prompt.
 cat > /etc/greetd/config.toml <<EOF
 [terminal]
 vt = 1
 
 [default_session]
-command = "$GREETER_CMD"
-user = "greeter"
+command = "$SESSION_CMD"
+user = "aether"
+
+[initial_session]
+command = "$SESSION_CMD"
+user = "aether"
 EOF
 
 # greetd needs a greeter user that owns no data.
@@ -63,6 +120,38 @@ if ! id greeter >/dev/null 2>&1; then
     useradd --system --home /var/lib/greetd --shell /usr/sbin/nologin greeter
 fi
 install -d -m 0700 -o greeter -g greeter /var/lib/greetd
+
+# Nothing enables the display manager for us: live-build does not pick one,
+# and the greetd package does not preset itself as default. Without these the
+# image boots to a text console.
+systemctl enable greetd.service
+# greetd owns VT1 (see [terminal] vt above). An agetty on VT1 fights it for the
+# terminal, and the first boot showed the agetty login prompt instead of a
+# desktop. Keep getty off VT1, and keep a console on VT2 for recovery.
+systemctl disable getty@tty1.service >/dev/null 2>&1 || true
+systemctl enable getty@tty2.service >/dev/null 2>&1 || true
+# Wait for live-config so the live user exists when greetd starts. The account
+# is built in, but this keeps the order correct if that ever changes.
+install -d -m 0755 /etc/systemd/system/greetd.service.d
+cat > /etc/systemd/system/greetd.service.d/50-aether.conf <<'EOF'
+[Unit]
+After=live-config.service
+Wants=live-config.service
+EOF
+systemctl enable NetworkManager.service
+systemctl enable bluetooth.service || true
+systemctl set-default graphical.target
+
+# --- console text ---------------------------------------------------------
+# Users see this on the recovery console (VT2), and in the journal.
+cat > /etc/issue <<'EOF'
+AetherOS 0.0.1 \n \l
+
+The desktop starts automatically. No password is needed at boot.
+If the desktop does not start, press Ctrl+Alt+F2 for a console; it logs in
+as aether by itself. The session log is /run/aether-session.log.
+
+EOF
 
 # Portals: route the file chooser to the GTK backend. The COSMIC backend
 # implements Access/FileChooser/ScreenCast/Screenshot/Settings but not
@@ -83,7 +172,7 @@ EOF
 # answer "what is in here and under what terms" without a scavenger hunt.
 install -d -m 0755 /usr/share/doc/aetheros
 cat > /usr/share/doc/aetheros/COMPONENTS.md <<'EOF'
-# AetherOS 1.0 component licences
+# AetherOS 0.0.1 component licences
 
 | Component | Licence |
 |---|---|
@@ -101,4 +190,5 @@ cat > /usr/share/doc/aetheros/COMPONENTS.md <<'EOF'
 | AppArmor | GPL-2.0-only |
 EOF
 
+echo "I: live user $LIVE_USER created with uid $LIVE_UID"
 echo "I: branding done"

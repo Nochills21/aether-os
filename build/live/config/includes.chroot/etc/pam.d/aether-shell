@@ -1,0 +1,5 @@
+# Aether lock screen authentication.
+# Aether never stores or compares passwords itself; this delegates to the
+# distribution's account policy and the usual pam_unix helper.
+auth include common-auth
+account include common-account

@@ -4,6 +4,7 @@
 
 mod activity;
 mod a11y;
+mod auth;
 mod a11y_tree;
 mod app;
 mod audio_center;

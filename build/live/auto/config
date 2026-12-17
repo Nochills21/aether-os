@@ -3,8 +3,19 @@
 # Invoked by scripts/build-iso.sh; must run on Debian 13 (trixie), because
 # live-build's documented requirement is to build on the target distribution.
 #
-# The image is a hybrid ISO/USB with the Debian installer present, so the same
-# media boots live and installs.
+# The image is a hybrid ISO/USB and is live-only: it runs from the stick in RAM
+# and does not install to disk, so no release of 0.0.1 ships an installer.
+# The value must be "none": live-build 2025 still runs lb installer_chroot for
+# "false" and that stage copies cache/bootstrap, which a live-only build does
+# not create. scripts/build-iso.sh also calls the stages directly to avoid it.
+#
+# HTTPS is used for every mirror because plain-HTTP transfers from
+# deb.debian.org stalled mid-package on the build host.
+#
+# --cache-packages false: the package cache makes live-build run debootstrap
+# twice (download-only, then extract). When the archive index moves between the
+# two passes, the second pass extracts a .deb that no longer matches its index
+# and dies with "Tried to extract package, but tar failed". One pass avoids it.
 
 set -e
 
@@ -12,22 +23,29 @@ lb config noauto \
     --mode debian \
     --distribution trixie \
     --architectures amd64 \
+    --mirror-bootstrap "https://deb.debian.org/debian" \
+    --parent-mirror-bootstrap "https://deb.debian.org/debian" \
+    --mirror-chroot "https://deb.debian.org/debian" \
+    --parent-mirror-chroot "https://deb.debian.org/debian" \
+    --mirror-binary "https://deb.debian.org/debian" \
+    --parent-mirror-binary "https://deb.debian.org/debian" \
     --linux-flavours amd64 \
     --binary-images iso-hybrid \
     --archive-areas "main contrib non-free non-free-firmware" \
-    --debian-installer live \
-    --debian-installer-gui true \
-    --bootappend-live "boot=live components quiet splash username=aether hostname=aether" \
-    --bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal" \
+    --debian-installer none \
+    --bootappend-live "boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0" \
+    --bootappend-live-failsafe "boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal" \
     --bootloader "syslinux grub-efi" \
     --memtest none \
     --iso-application "AetherOS" \
     --iso-publisher "AetherOS Project" \
-    --iso-volume "AETHEROS_1_0" \
+    --iso-volume "AETHEROS_0_0_1" \
     --image-name "aetheros" \
     --checksums sha256 \
     --apt-indices false \
     --apt-recommends false \
+    --cache-packages false \
+    --cache-stages true \
     --firmware-chroot true \
     --initsystem systemd \
     --system live \

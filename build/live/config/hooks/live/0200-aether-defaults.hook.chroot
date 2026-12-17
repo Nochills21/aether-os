@@ -5,6 +5,16 @@ set -eu
 
 echo "I: AetherOS defaults"
 
+# The live user must be able to read the journal without sudo: the first thing
+# a failed desktop needs is `journalctl -b -u greetd`, and in the 14 December
+# image that answered "No entries" only because the account was not in these
+# groups yet when the account was created.
+for g in adm systemd-journal; do
+    if getent group "$g" >/dev/null 2>&1 && ! id -nG aether 2>/dev/null | grep -qw "$g"; then
+        usermod -aG "$g" aether
+    fi
+done
+
 # --- zram swap -----------------------------------------------------------
 # 50% of RAM, zstd. Default cap on a 4 GB guest = 2 GB of compressed swap,
 # which is the difference between "opens a browser" and "OOM".
@@ -25,6 +35,13 @@ cat > /etc/nftables.conf <<'EOF'
 flush ruleset
 
 table inet aether {
+    # Named sets must exist before a rule references them, or nft rejects the
+    # whole file and nftables.service fails. Keep this above the chains.
+    set mdns_allowed {
+        type ipv4_addr
+        flags interval
+    }
+
     chain input {
         type filter hook input priority 0; policy drop;
 
@@ -52,11 +69,6 @@ table inet aether {
 
     chain output {
         type filter hook output priority 0; policy accept;
-    }
-
-    set mdns_allowed {
-        type ipv4_addr
-        flags interval
     }
 }
 EOF

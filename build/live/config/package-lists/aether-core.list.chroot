@@ -7,6 +7,7 @@ systemd
 systemd-sysv
 systemd-boot-efi-amd64-signed
 systemd-timesyncd
+systemd-zram-generator
 initramfs-tools
 grub-efi-amd64
 grub-efi-amd64-signed
@@ -16,7 +17,25 @@ firmware-linux-free
 firmware-iwlwifi
 firmware-realtek
 firmware-atheros
+# firmware-b43-installer and firmware-b43legacy-installer are deliberately
+# absent: they download the firmware from a third-party site during install
+# and verify a fixed checksum. When that download fails, dpkg is left broken
+# and the whole image build stops. firmware-brcm80211 already carries newer
+# Broadcom firmware, and the b43 driver has no device in common with the
+# current ones here, so nothing usable is lost.
+firmware-brcm80211
+firmware-mediatek
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics
+firmware-misc-nonfree
 firmware-sof-signed
+
+# --- cpu microcode -------------------------------------------------------
+# Both vendors: the package for the other CPU is inert, and one image must
+# boot on either machine.
+amd64-microcode
+intel-microcode
 
 # --- storage, encryption -------------------------------------------------
 cryptsetup
@@ -59,6 +78,8 @@ nftables
 polkitd
 flatpak
 bubblewrap
+libpam-runtime
+libpam0g
 xdg-desktop-portal
 xdg-desktop-portal-gtk
 libpam-systemd
@@ -76,6 +97,11 @@ fontconfig
 # against the archive with scripts/check-packages.sh. scripts/build-iso.sh
 # builds it and stages it alongside COSMIC.
 dbus
+# live-config's 0030-user-setup component only creates the live user when this
+# package is present. Without it the first boot had no `aether` account at all.
+# The live user is also created in the 0100 branding hook; this keeps the
+# upstream component working if the account is ever removed.
+user-setup
 dbus-user-session
 greetd
 xdg-user-dirs

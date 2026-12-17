@@ -12,7 +12,7 @@ or archive evidence, not about an install that happened.
 
 | Claim | Status | Evidence |
 |---|---|---|
-| Every apt package name is in trixie for amd64 | **PASS** | 55/55 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,829 packages, fetched 5 December 2026) |
+| Every apt package name is in trixie for amd64 | **PASS** | 60/60 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,824 packages, re-checked 11 December 2026; five X11/OpenGL headers added for the Aether shell) |
 | The script parses | **PASS** | `bash -n scripts/bootstrap-debian.sh` |
 | The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 22 passed, 0 failed, 1 skipped |
 | `--dry-run` mutates nothing | **PASS** (inspection) | every mutating command is wrapped in `run()` or sits in an `if [ "$DRY_RUN" -eq 0 ]` branch |
@@ -23,7 +23,9 @@ or archive evidence, not about an install that happened.
 | The install itself | **NOT TESTED** | requires a trixie host |
 | COSMIC builds with Debian's rustc 1.85.1 | **NOT TESTED** | requires the checkout and a full build |
 
-No package name needed a correction: all 55 resolve in trixie main amd64. One
+No package name needed a correction: all 60 resolve in trixie main amd64. The
+five X11/OpenGL development headers added on 11 December 2026 were checked
+against the same index. One
 behaviour did change, from the earlier draft of the script: `just` was treated
 as a soft install and is now a hard requirement, because the archive confirms it
 as `just 1.40.0-1+b1` (amd64). The interactive confirmation prompt for
@@ -106,13 +108,14 @@ What it does, in order:
    runs `apt-get full-upgrade` with conffile prompts keeping the old files. That
    is a real in-place upgrade, with the usual risk; a fresh trixie image is
    preferable.
-3. **Packages.** The 55 names checked above, in three groups. 33 required:
+3. **Packages.** The 60 names checked above, in three groups. 33 required:
    live-build, debootstrap, squashfs-tools, xorriso, the syslinux and grub-efi
    packages named in `build/live/auto/config`, dosfstools, mtools, QEMU with
    OVMF, `just`, the compilers `build-iso.sh` preflights, and `libwayland-dev`.
-   2 optional: `syslinux-efi` and `qemu-system-gui`. 18 dev: the `-dev`
-   headers a COSMIC build needs first. `cargo` and `rustc` join the required
-   group unless `--rustup` is used.
+   2 optional: `syslinux-efi` and `qemu-system-gui`. 23 dev: the `-dev`
+   headers a COSMIC build needs first, plus the X11, XInput, cursor, RandR and
+   OpenGL headers the Aether shell needs on Linux. `cargo` and `rustc` join
+   the required group unless `--rustup` is used.
 
    Every name is resolved with `apt-cache show` after the index update. A name
    the index does not offer is printed once and left out of the install call, so

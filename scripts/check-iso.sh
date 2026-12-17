@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Check a built ISO without booting it.
+#
+# It proves the parts a desktop start depends on are inside the image: the
+# shell is a complete runnable binary, the doctor is present, the graphics
+# stack (GPU firmware, Mesa OpenGL, Vulkan) is installed, the session wrapper
+# carries the driver fallbacks, and the kernel command line has the panel fix.
+#
+# Usage: bash scripts/check-iso.sh [path/to.iso]
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ISO="${1:-$ROOT/dist/aetheros-0.0.1-amd64.iso}"
+fail=0
+ok() { printf 'PASS  %s\n' "$*"; }
+bad() { printf 'FAIL  %s\n' "$*"; fail=1; }
+[ -f "$ISO" ] || { echo "check-iso: no ISO at $ISO" >&2; exit 2; }
+
+if command -v xorriso >/dev/null 2>&1; then
+    el_torito="$(xorriso -indev "$ISO" -report_el_torito plain 2>/dev/null || true)"
+    if printf '%s\n' "$el_torito" | grep -qi 'El Torito'; then
+        ok 'boot: El Torito catalog present'
+    else
+        bad 'boot: no El Torito catalog'
+    fi
+    if printf '%s\n' "$el_torito" | grep -qiE 'UEFI|EFI'; then
+        ok 'boot: UEFI boot entry present'
+    else
+        bad 'boot: no UEFI boot entry'
+    fi
+else
+    echo 'check-iso: xorriso not available; skipping boot entry checks'
+fi
+
+# Two mount points: the ISO itself is a read-only iso9660 filesystem, so a
+# directory cannot be created inside it for the squashfs mount.
+ISO_MNT="$(mktemp -d)"
+SQ_MNT="$(mktemp -d)"
+cleanup() {
+    umount "$SQ_MNT" 2>/dev/null || true
+    umount "$ISO_MNT" 2>/dev/null || true
+    rmdir "$SQ_MNT" "$ISO_MNT" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+mount -o loop,ro "$ISO" "$ISO_MNT" || { bad 'cannot mount the ISO'; exit 2; }
+SQUASH="$ISO_MNT/live/filesystem.squashfs"
+[ -f "$SQUASH" ] || { bad 'no live/filesystem.squashfs inside the ISO'; exit 2; }
+mount -o loop,ro "$SQUASH" "$SQ_MNT" || { bad 'cannot mount the squashfs'; exit 2; }
+SQ="$SQ_MNT"
+
+SHELL="$SQ/usr/bin/aether-shell"
+[ -x "$SHELL" ] || { bad 'the shipped shell is missing or not executable'; exit 2; }
+file -b "$SHELL" | grep -q 'ELF 64-bit LSB' || { bad 'the shipped shell is not a complete ELF'; exit 2; }
+"$SHELL" --dump-theme >/dev/null 2>&1 || { bad 'the shipped shell does not run (--dump-theme failed)'; exit 2; }
+ok 'the shipped shell is a complete, runnable ELF'
+
+DO="$SQ/usr/bin/aether-doctor"
+[ -x "$DO" ] || { bad 'the shipped aether-doctor is missing or not executable'; exit 2; }
+ok 'the shipped aether-doctor is present and executable'
+
+# Graphics stack. A desktop that starts on every GPU needs the firmware and the
+# user-space drivers inside the image, not only in the package list: a package
+# that fails to install leaves a machine with no /dev/dri node and cage exits 1.
+need() {
+    if compgen -G "$SQ/$1" >/dev/null; then ok "$2"; else bad "$2 (missing: $1)"; fi
+}
+need 'lib/firmware/amdgpu/*.bin' 'graphics: AMD GPU firmware is in the image'
+need 'lib/firmware/i915/*.bin' 'graphics: Intel GPU firmware is in the image'
+need 'usr/lib/x86_64-linux-gnu/dri/radeonsi_dri.so' 'graphics: AMD OpenGL driver is in the image'
+need 'usr/lib/x86_64-linux-gnu/dri/iris_dri.so' 'graphics: Intel OpenGL driver is in the image'
+need 'usr/lib/x86_64-linux-gnu/dri/swrast_dri.so' 'graphics: Mesa software rasterizer is in the image'
+need 'usr/lib/x86_64-linux-gnu/libgallium*.so' 'graphics: Mesa gallium driver is in the image'
+need 'usr/lib/x86_64-linux-gnu/libvulkan_radeon.so' 'graphics: AMD Vulkan driver is in the image'
+need 'usr/lib/x86_64-linux-gnu/libvulkan_intel.so' 'graphics: Intel Vulkan driver is in the image'
+need 'usr/share/vulkan/icd.d/radeon_icd.json' 'graphics: AMD Vulkan ICD is registered'
+need 'usr/bin/cage' 'graphics: the cage compositor is in the image'
+
+# Session wrapper. These are the per-driver fallbacks; a wrapper without them
+# gives a black screen on a GPU whose first renderer does not work.
+SESS="$SQ/usr/bin/aether-session"
+[ -x "$SESS" ] || { bad 'the shipped aether-session is missing or not executable'; exit 2; }
+for flag in \
+    'WLR_RENDERER=gles2' \
+    'WLR_DRM_NO_MODIFIERS=1' \
+    'WLR_DRM_NO_ATOMIC=1' \
+    'WLR_RENDERER=vulkan' \
+    'WLR_NO_HARDWARE_CURSORS=1' \
+    'WLR_LIBINPUT_NO_DEVICES=1' \
+    'MESA_LOADER_DRIVER_OVERRIDE=llvmpipe' \
+    'WLR_RENDERER=pixman'; do
+    if grep -Fq -- "$flag" "$SESS"; then
+        ok "session: $flag is in the shipped wrapper"
+    else
+        bad "session: $flag is missing from the shipped wrapper"
+    fi
+done
+
+# Kernel command line. Panel self-refresh on AMD and Intel laptops leaves a
+# black screen after the compositor starts, so the fix must be in the boot
+# entries, not only in the source tree.
+cmdline_hits=0
+for f in "$ISO_MNT"/boot/grub/grub.cfg "$ISO_MNT"/isolinux/*.cfg "$ISO_MNT"/boot/isolinux/*.cfg; do
+    [ -f "$f" ] || continue
+    if grep -Fq 'boot=live' "$f"; then
+        cmdline_hits=$((cmdline_hits + 1))
+        if grep -Fq 'amdgpu.dcdebugmask=0x10' "$f"; then
+            ok "boot: AMD panel fix is in ${f#"$ISO_MNT"/}"
+        else
+            bad "boot: AMD panel fix is missing from ${f#"$ISO_MNT"/}"
+        fi
+        if grep -Fq 'i915.enable_psr=0' "$f"; then
+            ok "boot: Intel panel fix is in ${f#"$ISO_MNT"/}"
+        else
+            bad "boot: Intel panel fix is missing from ${f#"$ISO_MNT"/}"
+        fi
+    fi
+done
+[ "$cmdline_hits" -gt 0 ] || bad 'boot: no live boot entry found in the ISO'
+
+if [ "$fail" -eq 0 ]; then
+    echo 'check-iso: all checks passed'
+    exit 0
+else
+    echo 'check-iso: some checks failed'
+    exit 1
+fi

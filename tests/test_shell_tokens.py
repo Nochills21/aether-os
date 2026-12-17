@@ -15,7 +15,8 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "shell", "src")
-BIN = os.path.join(ROOT, "shell", "target", "release", "aether-shell.exe")
+BIN = os.path.join(ROOT, "shell", "target", "release",
+                   "aether-shell.exe" if os.name == "nt" else "aether-shell")
 LIVE = os.path.join(ROOT, "design", "renders", "live")
 
 HEX = re.compile(r"#[0-9A-Fa-f]{6}\b")

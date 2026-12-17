@@ -105,7 +105,7 @@ impl Default for HubState {
             section: Section::Home,
             query: String::new(),
             new_name: String::new(),
-            accent: "#b87333".into(),
+            accent: crate::branding::HUB_DEFAULT_ACCENT.into(),
             region_note: "400×300 from the top-left corner".into(),
             picked_workflow: 0,
             picked_shot: 0,
@@ -1065,7 +1065,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             cy += 40.0;
             u.text(Pos2::new(area.left(), cy), "Accent", u.ty.body, true);
             cy += 22.0;
-            let accents = ["#b87333", "#6fae9a", "#9b8ad9", "#c96b6b", "#5f8fd6"];
+            let accents = crate::branding::HUB_ACCENTS;
             let mut x = area.left();
             for accent in accents {
                 let rect = Rect::from_min_size(Pos2::new(x, cy), Vec2::new(54.0, 24.0));

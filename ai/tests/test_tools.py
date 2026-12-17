@@ -152,8 +152,12 @@ class TestAppLaunch(RTTestCase):
         self.assertFalse(result.ok)
 
     def test_launch_is_dry_run_by_default(self) -> None:
-        self.rt.broker.grant_apps(["python"])
-        result = self.rt.registry.invoke(self.rt.ctx, "apps.launch", {"app": "python"})
+        # Use an interpreter that exists on this host. Debian ships python3
+        # only; Windows ships python.
+        import shutil as _shutil
+        app = next((name for name in ("python", "python3") if _shutil.which(name)), "python3")
+        self.rt.broker.grant_apps([app])
+        result = self.rt.registry.invoke(self.rt.ctx, "apps.launch", {"app": app})
         self.assertTrue(result.ok, result.message)
         self.assertTrue(result.data["dry_run"])
         self.assertIn("dry-run", result.message)

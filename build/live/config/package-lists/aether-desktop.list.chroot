@@ -8,15 +8,27 @@
 # Anything added here must exist in Debian trixie. A missing package fails
 # `lb build` loudly, which is the behaviour we want.
 
+# --- compositor fallback -------------------------------------------------
+# cage is a single-window Wayland kiosk compositor. The core image uses it to
+# run the Aether shell when COSMIC is not present; /usr/bin/aether-session
+# prefers cosmic-session when it exists.
+cage
+
 # --- desktop-adjacent utilities COSMIC relies on -------------------------
 # xdg-desktop-portal-cosmic comes from the COSMIC source stage, not from the
 # archive (not packaged in trixie; scripts/check-packages.sh verifies).
 libgl1-mesa-dri
 mesa-vulkan-drivers
+libgl1
 libegl1
 libgles2
 libwayland-client0
 libxkbcommon0
+# winit/glow links these at runtime; without them the shell exits at startup.
+libx11-6
+libxcursor1
+libxrandr2
+libxi6
 xwayland
 x11-xserver-utils
 at-spi2-core
