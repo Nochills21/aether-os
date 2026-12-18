@@ -18,10 +18,10 @@ pub struct SettingsState {
     pub bar_init: bool,
 }
 
-const SECTIONS: [&str; 6] = ["Appearance", "Motion", "Display", "Aether AI", "Apps", "About"];
+const SECTIONS: [&str; 7] = ["Appearance", "Motion", "Display", "Aether AI", "Apps", "System", "About"];
 
 /// Searchable rows: (label, section index).
-const SETTING_INDEX: [(&str, usize); 22] = [
+const SETTING_INDEX: [(&str, usize); 25] = [
     ("Theme, light or dark", 0),
     ("Accent colour", 0),
     ("Text size", 0),
@@ -40,10 +40,13 @@ const SETTING_INDEX: [(&str, usize); 22] = [
     ("Open Aether Power", 4),
     ("Open Aether Connect", 4),
     ("Open Aether Spaces", 4),
-    ("Version", 5),
-    ("Design language", 5),
-    ("Toolkit", 5),
-    ("License", 5),
+    ("System services and tools", 5),
+    ("Wi-Fi and Bluetooth switches", 5),
+    ("Power profile switches", 5),
+    ("Version", 6),
+    ("Design language", 6),
+    ("Toolkit", 6),
+    ("License", 6),
 ];
 
 pub fn draw(
@@ -61,6 +64,7 @@ pub fn draw(
     tokens_path: &str,
     materials: &crate::materials::Materials,
     glass_opts: crate::materials::GlassOptions,
+    integration: &crate::integration::Integration,
 ) {
     let painter = ui.painter().clone();
     painter.rect_filled(body, 0.0, theme.colors.surface(0));
@@ -149,11 +153,12 @@ pub fn draw(
         }
         let color = if active { theme.colors.text_primary() } else { theme.colors.text_secondary() };
         painter.text(Pos2::new(rect.left() + 30.0, rect.center().y), Align2::LEFT_CENTER, SECTIONS[*index], ty.regular(ty.body), color);
-        let glyph = match *index {
+                    let glyph = match *index {
             0 => Icon::Sun,
             1 => Icon::Window,
             2 => Icon::Monitor,
             3 => Icon::Aether,
+            5 => Icon::ControlCenter,
             _ => Icon::Doc,
         };
         widgets::icon(
@@ -444,6 +449,83 @@ pub fn draw(
             if widgets::activated(ui.ctx(), &response, focus.ring == Some(response.rect)) {
                 cmds.push(Cmd::Open(WindowId::Spaces));
             }
+        }
+        5 => {
+            painter.text(Pos2::new(content.left(), y), Align2::LEFT_TOP, "Read from the services on this machine. A control whose tool is missing is off and says why.", ty.regular(ty.meta), theme.colors.text_secondary());
+            let refresh = Rect::from_min_size(Pos2::new(content.right() - 104.0, content.top() - 4.0), Vec2::new(104.0, 28.0));
+            let response = widgets::button_in(ui, theme, ty, focus, refresh, "Refresh", widgets::ButtonKind::Secondary);
+            if widgets::activated(ui.ctx(), &response, focus.visible && focus.ring == Some(refresh)) {
+                cmds.push(Cmd::RefreshIntegration);
+            }
+            y += 30.0;
+            for area in crate::integration::Area::ALL {
+                let available = integration.area_available(area);
+                let reason = integration.area_reason(area);
+                painter.text(Pos2::new(content.left(), y), Align2::LEFT_TOP, area.label(), ty.medium(ty.caption), theme.colors.text_primary());
+                let clipped = widgets::ellipsis(&painter, &reason, ty.regular(ty.caption), width - 190.0);
+                painter.text(
+                    Pos2::new(content.left() + 170.0, y),
+                    Align2::LEFT_TOP,
+                    clipped,
+                    ty.regular(ty.caption),
+                    if available { theme.colors.text_secondary() } else { theme.colors.text_tertiary() },
+                );
+                painter.circle_filled(
+                    Pos2::new(content.right() - 6.0, y + 7.0),
+                    3.0,
+                    if available { theme.colors.success() } else { theme.colors.text_disabled() },
+                );
+                y += 22.0;
+            }
+            y += 6.0;
+            divider(&painter, theme, content.left(), y, width);
+            y += 14.0;
+            painter.text(Pos2::new(content.left(), y), Align2::LEFT_TOP, "Quick actions", ty.medium(ty.body), theme.colors.text_primary());
+            y += 24.0;
+            let actions = [
+                (crate::integration::Action::WifiOn, "Wi-Fi on"),
+                (crate::integration::Action::WifiOff, "Wi-Fi off"),
+                (crate::integration::Action::BluetoothOn, "Bluetooth on"),
+                (crate::integration::Action::BluetoothOff, "Bluetooth off"),
+                (crate::integration::Action::PowerSaver, "Power saver"),
+                (crate::integration::Action::PowerBalanced, "Balanced"),
+                (crate::integration::Action::PowerPerformance, "Performance"),
+            ];
+            let mut x = content.left();
+            for (action, label) in actions {
+                let enabled = integration.available(action.tool());
+                let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(112.0, 28.0));
+                let response = ui.interact(rect, egui::Id::new(("integration-action", label)), Sense::click());
+                let focused = focus.register(response.id, rect);
+                painter.rect_filled(rect, theme.radii().component("control"), if enabled { theme.colors.surface(2) } else { theme.colors.surface(1) });
+                painter.rect_stroke(rect, theme.radii().component("control"), Stroke::new(1.0, theme.colors.border_subtle()));
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    ty.medium(ty.meta),
+                    if enabled { theme.colors.text_primary() } else { theme.colors.text_disabled() },
+                );
+                if focused {
+                    widgets::focus_ring(&painter, theme, rect);
+                }
+                if enabled && widgets::activated(ui.ctx(), &response, focused) {
+                    cmds.push(Cmd::IntegrationAction(action));
+                }
+                x += 118.0;
+                if x + 112.0 > content.right() {
+                    x = content.left();
+                    y += 34.0;
+                }
+            }
+            y += 38.0;
+            painter.text(
+                Pos2::new(content.left(), y),
+                Align2::LEFT_TOP,
+                "A disabled action has no tool on this machine and never pretends to act. Changes use fixed arguments and polkit when available.",
+                ty.regular(ty.caption),
+                theme.colors.text_tertiary(),
+            );
         }
         _ => {
             painter.text(Pos2::new(content.left(), y), Align2::LEFT_TOP, "AetherOS", ty.semibold(theme.typ().section), theme.colors.text_primary());

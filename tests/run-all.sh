@@ -90,6 +90,18 @@ else
     skip "master blueprint (no Python 3.11+)"
 fi
 
+# 1b-quater. Linux integration map and health readers -----------------------
+if [ -n "$PY" ]; then
+    if out=$("$PY" "$ROOT/tests/test_linux_integration.py" 2>&1); then
+        pass "linux: integration map and health readers ($(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'ok'))"
+    else
+        fail "linux: integration map and health readers"
+        printf '%s\n' "$out" | tail -30
+    fi
+else
+    skip "linux integration (no Python 3.11+)"
+fi
+
 # 1c. theme generator -------------------------------------------------------
 if [ -n "$PY" ]; then
     if out=$("$PY" "$ROOT/tests/test_theme_generator.py" 2>&1); then
@@ -368,6 +380,9 @@ required=(
     "ai/packaging/apparmor/usr.bin.aether-ai"
     "Aether_OS_Master_Build_Blueprint.md"
     "tests/test_blueprint.py"
+    "docs/LINUX_INTEGRATION.md"
+    "tests/test_linux_integration.py"
+    "scripts/qa-linux-integration.sh"
 )
 missing=0
 for rel in "${required[@]}"; do

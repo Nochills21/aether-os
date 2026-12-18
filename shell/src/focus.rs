@@ -60,6 +60,8 @@ pub struct Profile {
     /// Applications this profile wants open. None means "do not touch windows".
     pub open_apps: Option<Vec<String>>,
     pub desktop: Option<usize>,
+    /// Shortcut set id to apply with this profile, when set.
+    pub shortcuts: Option<String>,
 }
 
 impl Profile {
@@ -75,6 +77,7 @@ impl Profile {
             volume: None,
             open_apps: None,
             desktop: None,
+            shortcuts: None,
         }
     }
 }
@@ -90,6 +93,23 @@ pub struct Effects {
     pub volume: Option<f32>,
     pub open_apps: Option<Vec<String>>,
     pub desktop: Option<usize>,
+    pub shortcuts: Option<String>,
+}
+
+/// Optional schedule. Off by default; when enabled the shell writes one local
+/// systemd user timer and nothing else runs in the background.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Schedule {
+    pub enabled: bool,
+    pub start: String,
+    pub end: String,
+    pub profile: String,
+}
+
+impl Default for Schedule {
+    fn default() -> Self {
+        Self { enabled: false, start: "22:00".into(), end: "07:00".into(), profile: "deep-work".into() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -137,12 +157,13 @@ pub struct Focus {
     active: Option<String>,
     rules: Vec<Rule>,
     next_rule: u64,
+    schedule: Schedule,
     pub notice: Option<String>,
 }
 
 impl Focus {
     pub fn new() -> Self {
-        let mut focus = Self { profiles: Vec::new(), active: None, rules: Vec::new(), next_rule: 1, notice: None };
+        let mut focus = Self { profiles: Vec::new(), active: None, rules: Vec::new(), next_rule: 1, schedule: Schedule::default(), notice: None };
         focus.profiles.push(Profile {
             open_apps: Some(vec!["files".into(), "assistant".into(), "terminal".into()]),
             desktop: Some(0),
@@ -253,6 +274,7 @@ impl Focus {
             volume: profile.volume,
             open_apps: profile.open_apps.clone(),
             desktop: profile.desktop,
+            shortcuts: profile.shortcuts.clone(),
         })
     }
 
@@ -304,6 +326,57 @@ impl Focus {
         &self.rules
     }
 
+    pub fn schedule(&self) -> &Schedule {
+        &self.schedule
+    }
+
+    /// Turn the optional schedule on or off. Times are local HH:MM.
+    pub fn set_schedule(&mut self, enabled: bool, start: &str, end: &str, profile: &str) -> Result<(), String> {
+        if !valid_time(start) || !valid_time(end) {
+            return Err("Use HH:MM for both schedule times.".into());
+        }
+        if start == end {
+            return Err("The start and end times must differ.".into());
+        }
+        if self.profile(profile).is_none() {
+            return Err("Choose an existing profile for the schedule.".into());
+        }
+        self.schedule = Schedule { enabled, start: start.into(), end: end.into(), profile: profile.into() };
+        Ok(())
+    }
+
+    /// The one local user timer pair, only when the schedule is enabled.
+    pub fn timer_units(&self) -> Option<(String, String)> {
+        if !self.schedule.enabled {
+            return None;
+        }
+        let service = "[Unit]\nDescription=Aether focus schedule tick\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/aether-shell --focus-schedule-tick\n".to_string();
+        let timer = format!(
+            "[Unit]\nDescription=Aether focus schedule\n\n[Timer]\nOnCalendar=*-*-* {}:00\nOnCalendar=*-*-* {}:00\nPersistent=false\nUnit=aether-focus.service\n\n[Install]\nWantedBy=timers.target\n",
+            self.schedule.start, self.schedule.end
+        );
+        Some((service, timer))
+    }
+
+    /// Write or remove the user timer files. Returns the files written.
+    pub fn write_timer(&self, dir: &std::path::Path) -> Result<Vec<String>, String> {
+        let service = dir.join("aether-focus.service");
+        let timer = dir.join("aether-focus.timer");
+        match self.timer_units() {
+            Some((service_text, timer_text)) => {
+                std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+                std::fs::write(&service, service_text).map_err(|error| format!("{}: {error}", service.display()))?;
+                std::fs::write(&timer, timer_text).map_err(|error| format!("{}: {error}", timer.display()))?;
+                Ok(vec![service.display().to_string(), timer.display().to_string()])
+            }
+            None => {
+                let _ = std::fs::remove_file(&service);
+                let _ = std::fs::remove_file(&timer);
+                Ok(Vec::new())
+            }
+        }
+    }
+
     /// The profile a rule asks for, if the trigger matches.
     pub fn match_startup(&self) -> Option<String> {
         self.match_trigger(&Trigger::Startup)
@@ -325,10 +398,10 @@ impl Focus {
     }
 
     pub fn render(&self) -> String {
-        let mut out = String::from("# Aether focus profiles\n# profile|name|notifications|mode|accent|volume|desktop|apps|active\n");
+        let mut out = String::from(                "# Aether focus profiles\n# profile|name|notifications|mode|accent|volume|desktop|apps|shortcuts|active\n");
         for profile in &self.profiles {
             out.push_str(&format!(
-                "{}|{}|{}|{}|{}|{}|{}|{}|{}\n",
+                "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}\n",
                 profile.id,
                 encode(&profile.name),
                 profile.notifications.key(),
@@ -337,6 +410,7 @@ impl Focus {
                 profile.volume.map(|value| format!("{value:.2}")).unwrap_or_default(),
                 profile.desktop.map(|value| value.to_string()).unwrap_or_default(),
                 profile.open_apps.as_ref().map(|apps| apps.join(",")).unwrap_or_default(),
+                profile.shortcuts.clone().unwrap_or_default(),
                 if self.active_id() == Some(profile.id.as_str()) { "yes" } else { "no" },
             ));
         }
@@ -344,6 +418,14 @@ impl Focus {
         for rule in &self.rules {
             out.push_str(&format!("{}|{}|{}|{}\n", rule.id, rule.trigger.text(), rule.profile, if rule.enabled { "yes" } else { "no" }));
         }
+        out.push_str("# schedule|enabled|start|end|profile\n");
+        out.push_str(&format!(
+            "schedule|{}|{}|{}|{}\n",
+            if self.schedule.enabled { "yes" } else { "no" },
+            self.schedule.start,
+            self.schedule.end,
+            self.schedule.profile
+        ));
         out
     }
 
@@ -351,6 +433,7 @@ impl Focus {
         let mut focus = Focus::new();
         let mut custom: Vec<Profile> = Vec::new();
         let mut rules: Vec<Rule> = Vec::new();
+        let mut schedule: Option<Schedule> = None;
         let mut active: Option<String> = None;
         for line in text.lines() {
             let line = line.trim();
@@ -358,7 +441,7 @@ impl Focus {
                 continue;
             }
             let parts: Vec<&str> = line.split('|').collect();
-            if parts.len() == 9 {
+            if parts.len() == 9 || parts.len() == 10 {
                 let id = parts[0].to_string();
                 let mut profile = if let Some(existing) = Focus::new().profile(&id).cloned() {
                     existing
@@ -380,7 +463,13 @@ impl Focus {
                 } else {
                     Some(parts[7].split(',').filter(|app| !app.is_empty()).map(str::to_string).collect())
                 };
-                if parts[8] == "yes" {
+                let active_field = if parts.len() == 10 {
+                    profile.shortcuts = if parts[8].is_empty() { None } else { Some(parts[8].into()) };
+                    parts[9]
+                } else {
+                    parts[8]
+                };
+                if active_field == "yes" {
                     active = Some(id.clone());
                 }
                 if focus.profile(&id).is_some() {
@@ -394,6 +483,10 @@ impl Focus {
                 if let (Ok(id), Some(trigger)) = (parts[0].parse::<u64>(), Trigger::parse(parts[1])) {
                     rules.push(Rule { id, trigger, profile: parts[2].into(), enabled: parts[3] == "yes" });
                 }
+            } else if parts.len() == 5 && parts[0] == "schedule" {
+                if valid_time(parts[2]) && valid_time(parts[3]) {
+                    schedule = Some(Schedule { enabled: parts[1] == "yes", start: parts[2].into(), end: parts[3].into(), profile: parts[4].into() });
+                }
             }
         }
         for profile in custom {
@@ -404,8 +497,40 @@ impl Focus {
             focus.rules = rules;
         }
         focus.active = active.filter(|id| focus.profile(id).is_some());
+        if let Some(schedule) = schedule {
+            if focus.profile(&schedule.profile).is_some() {
+                focus.schedule = schedule;
+            }
+        }
         focus
     }
+}
+
+/// True when `now` (HH:MM) is inside the window. A window that crosses midnight
+/// (start later than end) is handled.
+pub fn in_window(start: &str, end: &str, now: &str) -> bool {
+    let (Some(start), Some(end), Some(now)) = (minutes(start), minutes(end), minutes(now)) else {
+        return false;
+    };
+    if start <= end {
+        now >= start && now < end
+    } else {
+        now >= start || now < end
+    }
+}
+
+fn minutes(value: &str) -> Option<u32> {
+    let (hour, minute) = value.split_once(':')?;
+    let hour: u32 = hour.parse().ok()?;
+    let minute: u32 = minute.parse().ok()?;
+    if hour > 23 || minute > 59 {
+        return None;
+    }
+    Some(hour * 60 + minute)
+}
+
+pub fn valid_time(value: &str) -> bool {
+    minutes(value).is_some()
 }
 
 fn encode(text: &str) -> String {
@@ -507,5 +632,51 @@ mod tests {
         assert_eq!(back.match_desktop(2).as_deref(), Some("night"));
         assert!(back.profile("development").unwrap().builtin);
         assert_eq!(back.profile("study").unwrap().mode.as_deref(), Some("light"));
+    }
+
+    #[test]
+    fn shortcuts_round_trip_with_a_profile() {
+        let mut focus = Focus::new();
+        focus.profile_mut("deep-work").unwrap().shortcuts = Some("minimal".into());
+        let effects = focus.activate("deep-work").unwrap();
+        assert_eq!(effects.shortcuts.as_deref(), Some("minimal"));
+        let back = Focus::parse(&focus.render());
+        assert_eq!(back.profile("deep-work").unwrap().shortcuts.as_deref(), Some("minimal"));
+        assert_eq!(back.active_id(), Some("deep-work"));
+    }
+
+    #[test]
+    fn schedule_is_off_by_default_and_writes_one_timer_only_when_enabled() {
+        let mut focus = Focus::new();
+        assert!(!focus.schedule().enabled);
+        assert!(focus.timer_units().is_none());
+        assert!(focus.set_schedule(true, "25:00", "07:00", "deep-work").is_err());
+        assert!(focus.set_schedule(true, "22:00", "22:00", "deep-work").is_err());
+        assert!(focus.set_schedule(true, "22:00", "07:00", "missing").is_err());
+        focus.set_schedule(true, "22:00", "07:00", "deep-work").unwrap();
+        let (service, timer) = focus.timer_units().expect("timer units");
+        assert!(service.contains("--focus-schedule-tick"));
+        assert!(timer.contains("OnCalendar=*-*-* 22:00:00") && timer.contains("OnCalendar=*-*-* 07:00:00"));
+        let dir = std::env::temp_dir().join(format!("aether-focus-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let written = focus.write_timer(&dir).unwrap();
+        assert_eq!(written.len(), 2);
+        assert!(dir.join("aether-focus.timer").exists());
+        focus.set_schedule(false, "22:00", "07:00", "deep-work").unwrap();
+        assert!(focus.write_timer(&dir).unwrap().is_empty());
+        assert!(!dir.join("aether-focus.timer").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        let back = Focus::parse(&focus.render());
+        assert!(!back.schedule().enabled);
+    }
+
+    #[test]
+    fn schedule_window_handles_midnight() {
+        assert!(in_window("22:00", "07:00", "23:30"));
+        assert!(in_window("22:00", "07:00", "06:59"));
+        assert!(!in_window("22:00", "07:00", "12:00"));
+        assert!(in_window("09:00", "17:00", "12:00"));
+        assert!(!in_window("09:00", "17:00", "18:00"));
+        assert!(!in_window("bad", "17:00", "12:00"));
     }
 }

@@ -45,8 +45,8 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 110 paths.
-- `tests/run-all.sh`: 26 passed, 0 failed, 1 skipped after Batch B3 (B1/B2 recorded 25 before the blueprint test; shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
+- Roadmap checker: 23 specifications, 116 paths.
+- `tests/run-all.sh`: 27 passed, 0 failed, 1 skipped after Batch B4 (B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -1643,3 +1643,64 @@ ecosystem additions with purpose, priority, real state and delivery batch, a
 - **Open items.** Physical hardware, installer, persistence, LUKS2, Secure
   Boot, COSMIC, Linux service integration, Connect service and rescue remain as
   listed in the blueprint status matrix and roadmap (B4–B11).
+
+
+## Batch B4 — Control Centre, System Health and Focus integration (18 December 2026)
+
+Status: **PARTIAL — host work done, Linux probe run on WSL, QEMU guest probe not
+run**. No physical hardware was tested.
+
+- **Integration audit.** `docs/LINUX_INTEGRATION.md` records the feature →
+  service → command → fallback map, the audit of every engine
+  (`display_audio`, `network`, `power`, `hardware`, `health`, `focus`, `prefs`,
+  `updates`, `security`, `security_support`) and the new `shell/src/integration.rs`
+  capability map. It probes 26 tools with `--version`, reports a reason per
+  area, and runs mutations with fixed argument lists (`nmcli radio wifi on|off`,
+  `bluetoothctl power on|off`, `powerprofilesctl set ...`), prefixing `pkexec`
+  when not root and polkit is present. No shell string, no secret in argv or
+  logs.
+- **Control Centre and Settings.** The Control Centre quick panel now shows a
+  System services block (Wi-Fi, Bluetooth, power availability, network name and
+  the missing tools) with an Open button to Settings → System. Settings has a
+  new System section listing all 15 areas with the answering tool or the reason
+  they are off; quick actions are enabled only when their tool answered.
+- **System Health.** `shell/src/health.rs` adds real Linux readers for load
+  averages, GPU driver (`/sys/class/drm`), temperatures (`/sys/class/hwmon`),
+  battery (`/sys/class/power_supply`), network state (`/sys/class/net`), failed
+  units (`systemctl --failed`), recent errors (`journalctl -p err -b -n 20`),
+  boot time (`systemd-analyze`) and SMART (`smartctl -H`, read-only). History
+  stays bounded at 180 samples; sampling runs only while the Hub System section
+  is on screen (`Health::set_active`); there is no daemon. New flags
+  `--test-health` and `--health-probe`.
+- **Focus.** Profiles now carry an optional shortcut set and apply to the real
+  notification store (`dnd` and the new `important_only` filter), the shell
+  volume and Linux `pactl`, theme mode, desktop and shortcuts. The optional
+  schedule is off by default; when enabled it writes one local systemd user
+  timer pair (`aether-focus.service`, `aether-focus.timer`) and
+  `--focus-schedule-tick` applies the profile inside the window and leaves it
+  outside. Disabling removes both files.
+- **Fixtures and tests.** `tests/fixtures/linux/` holds 19 recorded file
+  formats; `shell/tests/test_health.rs` and `shell/tests/test_focus.rs` add 11
+  integration tests; `tests/test_linux_integration.py` (7 tests) runs both
+  self-tests and checks the map, fixtures, probe script and fixed-argv rule.
+  `tests/run-all.sh` runs it and lists `docs/LINUX_INTEGRATION.md`,
+  `tests/test_linux_integration.py` and `scripts/qa-linux-integration.sh` as
+  required files (38).
+- **Verification (observed).**
+  - `cargo test --tests`: 600 passed, 0 failed across 23 binaries.
+  - `aether-shell --test-health`: 36 passed, 0 failed.
+  - `aether-shell --test-integration`: 21 passed, 0 failed.
+  - `aether-shell --test-interactions`: 393 passed, 0 failed.
+  - `python tests/test_linux_integration.py`: 7 tests OK.
+  - `bash tests/run-all.sh`: 27 passed, 0 failed, 1 skipped (the 2 AI symlink
+    tests skipped on this Windows host).
+  - WSL Debian 13.5 Linux build of the shell succeeded; the probe
+    `scripts/qa-linux-integration.sh` passed with 0 failed and read real values:
+    `cpu_percent=4.4`, `memory_percent=6.9`, `loadavg=8.08,6.35,3.39`,
+    `gpu=card0 driver=faux_driver`, `battery=BAT1 percent=67 status=Discharging`,
+    `network=eth0 state=up`; `wpctl` and `nmcli` were not installed and were
+    reported as such; `boot_total_ms` and `smart` were unavailable on WSL.
+- **Open items.** The QEMU guest probe of a rebuilt ISO was not run in B4 (the
+  B2 ISO predates these flags), so the guest probe stays TARGET-UNVERIFIED.
+  Wi-Fi, Bluetooth, audio, temperature, battery and external-display hardware
+  stay NOT TESTED. B5–B11 are not started.

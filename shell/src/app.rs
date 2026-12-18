@@ -198,6 +198,9 @@ pub enum Cmd {
     ToggleContrast,
     CloseMenu,
     Toast(String),
+    IntegrationAction(crate::integration::Action),
+    RefreshIntegration,
+    FocusSchedule(bool),
     Quit,
     Welcome,
     Undo,
@@ -418,6 +421,8 @@ pub struct ShellCore {
     pub library: crate::library::Library,
     pub files2: crate::fileops::Files2,
     pub health: crate::health::Health,
+    /// Which Linux services and fixed-argv tools this machine has (Batch B4).
+    pub integration: crate::integration::Integration,
     /// Uptime, frame time, command time, memory and the trace (mission 57).
     pub obs: crate::observability::Observability,
     pub theme_studio: crate::theme_studio::Studio,
@@ -621,6 +626,7 @@ impl ShellCore {
             library: crate::library::Library::new(),
             files2: crate::fileops::Files2::new(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::temp_dir().join("aether-trash")),
             health: crate::health::Health::new(),
+            integration: crate::integration::Integration::real(),
             obs: crate::observability::Observability::new(),
             theme_studio: crate::theme_studio::Studio::new(theme.clone()),
             widgets: crate::widgets_system::Widgets::new(),
@@ -1451,6 +1457,7 @@ impl ShellCore {
             "focus.off" => {
                 if let Some(effects) = self.focus_profiles.deactivate() {
                     self.notices.dnd = false;
+                    self.notices.important_only = false;
                     self.save_extras();
                     Ok(format!("{} is off", effects.name))
                 } else {
@@ -1909,11 +1916,23 @@ impl ShellCore {
 
     fn apply_focus(&mut self, effects: &crate::focus::Effects) {
         self.notices.dnd = effects.notifications == Some(crate::focus::Notifications::None);
+        self.notices.important_only = effects.notifications == Some(crate::focus::Notifications::Important);
         if let Some(volume) = effects.volume {
-            self.volume = volume;
+            self.volume = volume.clamp(0.0, 1.0);
+            self.audio.set_master(self.volume);
+            // The shell volume is the real volume on Windows; on Linux the
+            // profile also writes the system output through pactl.
+            #[cfg(not(windows))]
+            {
+                let _ = self.audio.apply();
+            }
         }
         if let Some(mode) = &effects.mode {
             self.theme = self.theme.with_mode(if mode == "light" { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark });
+        }
+        if let Some(shortcuts) = &effects.shortcuts {
+            self.shortcuts = crate::shortcuts::Shortcuts::parse(shortcuts);
+            self.save_shortcuts();
         }
         if let Some(apps) = &effects.open_apps {
             for app in apps {
@@ -1929,8 +1948,31 @@ impl ShellCore {
                 self.switch_desktop(desktop);
             }
         }
+        let _ = self.focus_profiles.write_timer(&self.config_dir.join("systemd/user"));
         self.emit("focus.activated", &[("profile", &effects.profile)]);
         self.save_extras();
+    }
+
+    /// One local user timer tick: apply the scheduled profile inside its window,
+    /// leave it outside. Does nothing when the schedule is off.
+    pub fn focus_schedule_tick(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let schedule = self.focus_profiles.schedule().clone();
+        if !schedule.enabled {
+            return Ok(());
+        }
+        let now = chrono::Local::now().format("%H:%M").to_string();
+        if crate::focus::in_window(&schedule.start, &schedule.end, &now) {
+            if self.focus_profiles.active_id() != Some(schedule.profile.as_str()) {
+                if let Ok(effects) = self.focus_profiles.activate(&schedule.profile) {
+                    self.apply_focus(&effects);
+                }
+            }
+        } else if self.focus_profiles.active_id() == Some(schedule.profile.as_str()) {
+            if let Some(effects) = self.focus_profiles.deactivate() {
+                self.apply_focus(&effects);
+            }
+        }
+        Ok(())
     }
 
     fn apply_profile_effects(&mut self, effects: &crate::profiles::Effects) {
@@ -2816,6 +2858,33 @@ impl ShellCore {
             Cmd::CloseMenu => self.menu = None,
             Cmd::Welcome => self.welcome_open = false,
             Cmd::Toast(message) => self.toast = Some((message, Instant::now())),
+            Cmd::IntegrationAction(action) => {
+                let message = match self.integration.run_action(action) {
+                    Ok(done) => done,
+                    Err(why) => why,
+                };
+                self.toast = Some((message, Instant::now()));
+            }
+            Cmd::RefreshIntegration => {
+                self.integration = crate::integration::Integration::real();
+                self.toast = Some(("Service map refreshed".into(), Instant::now()));
+            }
+            Cmd::FocusSchedule(enabled) => {
+                let schedule = self.focus_profiles.schedule().clone();
+                match self.focus_profiles.set_schedule(enabled, &schedule.start, &schedule.end, &schedule.profile) {
+                    Ok(()) => {
+                        let written = self.focus_profiles.write_timer(&self.config_dir.join("systemd/user"));
+                        let message = match written {
+                            Ok(files) if files.is_empty() => "Focus schedule is off; the user timer was removed".to_string(),
+                            Ok(files) => format!("Focus schedule is on; {} user timer file(s) written", files.len()),
+                            Err(why) => format!("Focus schedule saved, but the timer was not written: {why}"),
+                        };
+                        self.toast = Some((message, Instant::now()));
+                        self.save_extras();
+                    }
+                    Err(why) => self.toast = Some((why, Instant::now())),
+                }
+            }
             Cmd::Quit => std::process::exit(0),
             Cmd::OpenPath(path) => {
                 self.files.open_path(path);
@@ -4034,6 +4103,9 @@ impl ShellCore {
 
     pub fn draw(&mut self, ctx: &egui::Context) {
         self.frames += 1;
+        // Health samples only while its surface is on screen; the Hub System
+        // section turns this back on in the same frame.
+        self.health.set_active(false);
         // Frame time and memory come from the running shell, not from a timer.
         if self.modules.is_on("tool.observability") {
             self.obs.tick_frame();
@@ -4439,6 +4511,7 @@ impl ShellCore {
                         &mut self.display_audio,
                         &self.materials,
                         glass_opts,
+                        &self.integration,
                     );
                 }
                 if self.welcome_open {
@@ -5646,6 +5719,7 @@ impl ShellCore {
                         &tokens_path,
                         &self.materials,
                         glass_opts,
+                        &self.integration,
                     ),
                     WindowId::Monitor => {
                         let store_status = self.store.status_label();

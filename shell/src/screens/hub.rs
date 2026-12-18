@@ -828,6 +828,13 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                 cmds.push(Cmd::IntelExec("focus.off".into(), Vec::new()));
             }
             cy += 40.0;
+            let schedule = core.focus_profiles.schedule().clone();
+            let sched = Rect::from_min_size(Pos2::new(area.left(), cy), Vec2::new(170.0, 26.0));
+            if u.button(sched, "focus-schedule", if schedule.enabled { "Schedule: on" } else { "Schedule: off" }, schedule.enabled, true) {
+                cmds.push(Cmd::FocusSchedule(!schedule.enabled));
+            }
+            u.faint(Pos2::new(sched.right() + 10.0, cy + 7.0), &format!("{} to {} · {} · off by default, one local user timer", schedule.start, schedule.end, schedule.profile));
+            cy += 36.0;
             u.text(Pos2::new(area.left(), cy), "Rules", u.ty.body, true);
             cy += 22.0;
             if core.focus_profiles.rules().is_empty() {
@@ -945,6 +952,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             }
         }
         Section::System => {
+            core.health.set_active(true);
             core.health.refresh(false);
             let verdict = core.health.verdict();
             u.text(Pos2::new(area.left(), cy), verdict.0, u.ty.body, true);
@@ -963,6 +971,48 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
             if let Some(sample) = core.health.latest() {
                 for process in sample.processes.iter().take(3) {
                     u.faint(Pos2::new(area.left(), cy), &format!("{} · {} · pid {}", process.name, crate::health::human_size(process.memory), process.pid));
+                    cy += 18.0;
+                }
+                if let Some((one, five, fifteen)) = sample.load {
+                    u.faint(Pos2::new(area.left(), cy), &format!("Load {one:.2} · {five:.2} · {fifteen:.2}"));
+                    cy += 18.0;
+                }
+                for gpu in sample.gpus.iter().take(2) {
+                    u.faint(Pos2::new(area.left(), cy), &format!("GPU {} · driver {}", gpu.card, gpu.driver));
+                    cy += 18.0;
+                }
+                for temp in sample.temperatures.iter().take(3) {
+                    u.faint(Pos2::new(area.left(), cy), &format!("{} · {:.0} C", temp.label, temp.celsius));
+                    cy += 18.0;
+                }
+                if let Some(battery) = &sample.battery {
+                    u.faint(Pos2::new(area.left(), cy), &format!("{} · {:.0}% · {}", battery.name, battery.percent, battery.status));
+                    cy += 18.0;
+                }
+                if let Some(total) = sample.boot.as_ref().and_then(|boot| boot.total_ms) {
+                    u.faint(Pos2::new(area.left(), cy), &format!("Boot {:.1} s", total as f32 / 1000.0));
+                    cy += 18.0;
+                }
+                for unit in sample.failed_units.iter().take(3) {
+                    u.faint(Pos2::new(area.left(), cy), &format!("Failed unit: {unit}"));
+                    cy += 18.0;
+                }
+                for error in sample.recent_errors.iter().take(2) {
+                    let clipped = widgets::ellipsis(&u.painter, error, u.ty.regular(u.ty.caption), area.width() - 20.0);
+                    u.faint(Pos2::new(area.left(), cy), &format!("Error: {clipped}"));
+                    cy += 18.0;
+                }
+                for disk in sample.smart.iter().take(2) {
+                    let verdict = match disk.passed {
+                        Some(true) => "PASSED",
+                        Some(false) => "FAILED",
+                        None => "unknown",
+                    };
+                    u.faint(Pos2::new(area.left(), cy), &format!("SMART {} · {}", disk.device, verdict));
+                    cy += 18.0;
+                }
+                for net in sample.network.iter().take(2) {
+                    u.faint(Pos2::new(area.left(), cy), &format!("Network {} · {}", net.name, net.state));
                     cy += 18.0;
                 }
             }

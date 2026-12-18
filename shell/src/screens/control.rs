@@ -27,7 +27,8 @@ pub fn draw(
     reduce_transparency: bool,
     high_contrast: bool,
     display_audio: &mut crate::display_audio::DisplayAudio,
-    materials: &crate::materials::Materials, glass_opts: crate::materials::GlassOptions) {
+    materials: &crate::materials::Materials, glass_opts: crate::materials::GlassOptions,
+    integration: &crate::integration::Integration) {
     let painter = ui.painter().clone();
     let width = 372.0_f32.min(screen.width() - 32.0);
     let height = (screen.height() - 64.0).clamp(620.0, 780.0);
@@ -142,18 +143,48 @@ pub fn draw(
 
     divider(&painter, theme, left, right, y);
     y += 14.0;
-    painter.text(Pos2::new(left, y), Align2::LEFT_TOP, "Network", ty.medium(ty.body), theme.colors.text_primary());
+    painter.text(Pos2::new(left, y), Align2::LEFT_TOP, "System services", ty.medium(ty.body), theme.colors.text_primary());
     painter.circle_filled(Pos2::new(right - 8.0, y + 8.0), 3.5, if network_up { theme.colors.success() } else { theme.colors.text_disabled() });
+    let open_system = Rect::from_min_size(Pos2::new(right - 58.0, y - 6.0), Vec2::new(46.0, 22.0));
+    let response = widgets::button_in(ui, theme, ty, focus, open_system, "Open", widgets::ButtonKind::Ghost);
+    if widgets::activated(ui.ctx(), &response, focus.visible && focus.ring == Some(open_system)) {
+        cmds.push(Cmd::SettingsSection(5));
+        cmds.push(Cmd::Open(WindowId::Settings));
+    }
+    let wifi = integration.available(crate::integration::Tool::Nmcli);
+    let bluetooth = integration.available(crate::integration::Tool::Bluetoothctl);
+    let power = integration.available(crate::integration::Tool::PowerProfilesCtl);
     let label = if network_name.is_empty() { "No interface".to_string() } else { network_name.to_string() };
     painter.text(
-        Pos2::new(right - 20.0, y),
-        Align2::RIGHT_TOP,
-        widgets::ellipsis(&painter, &label, ty.regular(ty.meta), 190.0),
-        ty.regular(ty.meta),
+        Pos2::new(left, y + 22.0),
+        Align2::LEFT_TOP,
+        format!("Wi-Fi {} · Bluetooth {} · Power {}", if wifi { "on" } else { "off" }, if bluetooth { "on" } else { "off" }, if power { "on" } else { "off" }),
+        ty.regular(ty.caption),
         theme.colors.text_secondary(),
     );
-    painter.text(Pos2::new(left, y + 24.0), Align2::LEFT_TOP, "Read from the host, not a switch this shell owns", ty.regular(ty.caption), theme.colors.text_tertiary());
-    y += 52.0;
+    let reason = if wifi && bluetooth && power {
+        format!("Network: {label}")
+    } else {
+        let missing = [
+            (!wifi, "nmcli"),
+            (!bluetooth, "bluetoothctl"),
+            (!power, "powerprofilesctl"),
+        ]
+        .iter()
+        .filter(|(off, _)| *off)
+        .map(|(_, name)| *name)
+        .collect::<Vec<_>>()
+        .join(", ");
+        format!("Not available here: {missing}")
+    };
+    painter.text(
+        Pos2::new(left, y + 38.0),
+        Align2::LEFT_TOP,
+        widgets::ellipsis(&painter, &reason, ty.regular(ty.caption), right - left),
+        ty.regular(ty.caption),
+        theme.colors.text_tertiary(),
+    );
+    y += 60.0;
 
     // Display and audio quick controls: the same engine the window uses.
     divider(&painter, theme, left, right, y);

@@ -245,3 +245,16 @@ states, from demo data with no system reads.
   (off at start-up).
 - Saved VPN secrets remain in NetworkManager's keyring; Aether neither reads nor
   displays them.
+
+
+## Batch B4 note
+
+- The integration map probes `nmcli`, `resolvectl`, `rfkill`, `wg` and
+  `openvpn` with `--version`. Settings -> System enables the Wi-Fi on/off
+  buttons only when `nmcli` answered; they run `nmcli radio wifi on|off` with
+  fixed arguments. Bluetooth power uses `bluetoothctl power on|off`.
+- The Control Centre System services block shows Wi-Fi, Bluetooth and power
+  availability and names the missing tools.
+- No Wi-Fi password or secret is an argument or a log line. The WSL Linux probe
+  is recorded in `MISSION_LOG.md` Batch B4; no radio exists in QEMU or on this
+  host, so Wi-Fi and Bluetooth hardware stay NOT TESTED.

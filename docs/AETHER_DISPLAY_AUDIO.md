@@ -231,7 +231,7 @@ both places.
 `wlr-randr`, `xrandr`, `pactl`, `gsettings`, `colormgr` and `bluetoothctl`
 output, so it is safe on any host.
 
-`cargo test --tests` includes this file and reports **579 tests across 21 test
+`cargo test --tests` includes this file and reports **600 tests across 23 test
 binaries, 0 failed**. `cargo build --release` exits 0.
 
 Captured states from `--capture-all` include every section at 1280×800 and
@@ -283,3 +283,14 @@ Design limits that remain even on real hardware:
   system-wide display manager configuration.
 
 These limits are deliberate: a control that would be a lie is not drawn.
+
+
+## Batch B4 note
+
+- The integration map probes `wlr-randr`, `xrandr`, `brightnessctl`, `pactl`
+  and `wpctl` with `--version`. Settings -> System lists the display and audio
+  areas with the answering tool or the reason they are off.
+- Focus profiles apply their volume to the shell volume and, on Linux, to the
+  system output through `pactl` with fixed arguments.
+- The WSL Linux probe is recorded in `MISSION_LOG.md` Batch B4. Audio hardware,
+  external displays and brightness on physical hardware stay NOT TESTED.

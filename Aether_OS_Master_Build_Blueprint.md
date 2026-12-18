@@ -195,22 +195,22 @@ real Linux functionality and record what cannot act.
 
 | Item | Purpose | Priority | Real state | Delivery batch |
 |---|---|---|---|---|
-| Control Centre | One quick panel and Settings coverage for appearance, display, audio, network, power, services, privacy | P1 | Shell UI and engines exist (`shell/src/screens/control.rs`); HOST-VERIFIED, real Linux services TARGET-UNVERIFIED | B4 |
-| System Health | CPU, memory, GPU, temperature, battery, disk, failed units and recent errors with bounded history | P1 | `shell/src/health.rs` parsers and history exist; HOST-VERIFIED parser tests, screen/guest probe incomplete | B4 |
+| Control Centre | One quick panel and Settings coverage for appearance, display, audio, network, power, services, privacy | P1 | B4: quick panel shows Wi-Fi/Bluetooth/power availability and reasons; Settings → System lists all 15 areas and disables controls whose tool is missing (`shell/src/integration.rs`, `shell/src/screens/control.rs`, `shell/src/screens/settings.rs`); HOST-VERIFIED, WSL Linux probe recorded, QEMU guest probe TARGET-UNVERIFIED | B4 |
+| System Health | CPU, memory, GPU, temperature, battery, disk, failed units and recent errors with bounded history | P1 | B4: real readers for `/proc`, `/sys`, `df`, `systemctl`, `journalctl`, `systemd-analyze`, `smartctl`; sampling only while the surface is open (`shell/src/health.rs`, `tests/fixtures/linux/`); HOST-VERIFIED, WSL Linux probe recorded, QEMU guest probe TARGET-UNVERIFIED | B4 |
 | App Shelf | Curated app catalog and package management | P1 | `shell/src/store.rs` and `shell/src/screens/store.rs` exist; HOST-VERIFIED scripted runner, real APT install/remove absent | B5 |
 | Rescue | Offline recovery menu and boot entry without the desktop | P1 | Recovery engine/UI exist (`shell/src/recovery.rs`, `shell/src/screens/recovery.rs`); no rescue menu binary or boot entry | B6 |
-| Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | `shell/src/focus.rs` profiles and effects exist; HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
+| Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | B4: profiles apply to the real notification store (`dnd`, `important_only`), shell volume and Linux `pactl`, theme, desktop and shortcuts; optional schedule off by default writes one local user timer (`shell/src/focus.rs`, `shell/src/app.rs`); HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
 | Connect | Discover, pair, connect and transfer files with another Aether device | P1 | Shell engine/window exist (`shell/src/connect.rs`, `shell/src/screens/connect.rs`, 130 checks); the `aether-connect` service is missing | B7 |
 | Welcome | First-boot wizard for language, account, Wi-Fi, privacy and personalisation | P0 | `shell/src/screens/welcome.rs` exists; **VERIFIED in QEMU** (B2 wizard captures and account step) | Done (B2); polish in B4/B8 |
-| Quick Settings | Fast access to theme, volume, brightness, connectivity and display from the notification footer | P1 | Shares Control Center state (`shell/src/screens/control.rs`, `shell/src/screens/menus.rs`); HOST-VERIFIED, real services TARGET-UNVERIFIED | B4 |
+| Quick Settings | Fast access to theme, volume, brightness, connectivity and display from the notification footer | P1 | Shares Control Center state (`shell/src/screens/control.rs`, `shell/src/screens/menus.rs`); B4 adds the service availability block and a link to Settings → System; HOST-VERIFIED, real services TARGET-UNVERIFIED | B4 |
 | Search | Universal search across apps, settings, actions, desktops, files and terminal | P1 | `shell/src/palette.rs`; HOST-VERIFIED; file walk is shallow (depth 2, 240 entries) | B4 |
 | Files | File manager operations, search, removable media | P0 | `shell/src/fileops.rs`, `shell/src/screens/files.rs` and Hub file views exist; HOST-VERIFIED, Linux disk/portal behaviour TARGET-UNVERIFIED | B4 |
-| Notifications | Bounded history, categories, actions and quick settings footer | P0 | `shell/src/notifications.rs` and panel footer exist; HOST-VERIFIED, Linux session bus TARGET-UNVERIFIED | B4 |
+| Notifications | Bounded history, categories, actions and quick settings footer | P0 | `shell/src/notifications.rs` and panel footer exist; B4 adds the `important_only` focus filter; HOST-VERIFIED, Linux session bus TARGET-UNVERIFIED | B4 |
 | Clipboard | Clipboard history and copy/paste control | P1 | `shell/src/clipboard.rs`; HOST-VERIFIED; Flatpak portal clipboard gap documented in ADR-0008 | B4/B9 |
 | Capture | Screenshot/screen recording studio with bounded store | P1 | `shell/src/capture.rs`, `shell/src/capture_studio.rs`; HOST-VERIFIED, Linux screencast TARGET-UNVERIFIED | B4/B10 |
 | Backup | Backup targets, snapshots and restore | P1 | Backup/snapshot engine in `shell/src/recovery.rs`; HOST-VERIFIED scripted, restore not proven on Linux | B8 |
 | Update | Update channel views, schedule and rollback UI | P1 | `shell/src/updates.rs` and recovery update views; HOST-VERIFIED, A/B `systemd-sysupdate` not implemented | B8/B10 |
-| Network Tools | Wi-Fi/Ethernet/VPN/DNS diagnosis and state | P0 | `shell/src/network.rs`, `shell/src/screens/network.rs`, NetworkManager in image; HOST-VERIFIED, no radio in QEMU | B4 |
+| Network Tools | Wi-Fi/Ethernet/VPN/DNS diagnosis and state | P0 | `shell/src/network.rs`, `shell/src/screens/network.rs`, NetworkManager in image; B4 adds `nmcli radio wifi on|off` and `bluetoothctl power on|off` actions with fixed argv; HOST-VERIFIED, no radio in QEMU | B4 |
 | Themes | Token-driven light/dark, glass modes and runtime theme studio | P1 | `design/theme.toml`, `shell/src/theme_studio.rs`; **VERIFIED** host lint and captures; runtime reload NOT IMPLEMENTED per ADR-0014 | B10 |
 
 ## Security
@@ -394,7 +394,8 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 | Native shell and interaction suite | **HOST-VERIFIED** | `shell/tests/`; `tests/test_interactions.py`; `README.md` | Linux interaction pass limited to B2 wizard/lock; real service actions TARGET-UNVERIFIED |
 | Design tokens and lint | **HOST-VERIFIED** | `scripts/lint-design.sh`; `design/renders/live/` | Runtime theme watcher not implemented (ADR-0014) |
 | AI control plane and local inference | **HOST-VERIFIED** | `ai/tests/`; `ai/README.md`; `docs/AETHER_AI_TESTS.md` | Linux daemon, socket and AppArmor TARGET-UNVERIFIED (G3) |
-| Engines for control, health, focus, store, network, power, display, hardware, recovery | **HOST-VERIFIED** | `docs/IMPLEMENTATION_ROADMAP.md`; `shell/tests/`; `docs/V0_1_IMPLEMENTATION_MATRIX.md` | Real Linux service actions TARGET-UNVERIFIED; B4/B5 work planned |
+| Engines for control, health, focus, store, network, power, display, hardware, recovery | **HOST-VERIFIED** | `docs/IMPLEMENTATION_ROADMAP.md`; `shell/tests/`; `docs/V0_1_IMPLEMENTATION_MATRIX.md` | Real Linux service actions TARGET-UNVERIFIED; B5 Store backend planned |
+| Linux integration map, health readers and focus schedule (B4) | **HOST-VERIFIED; Linux probe on WSL; QEMU guest TARGET-UNVERIFIED** | `docs/LINUX_INTEGRATION.md`; `tests/test_linux_integration.py`; `tests/fixtures/linux/`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 | QEMU guest probe of a rebuilt ISO not run; Wi-Fi, Bluetooth, battery, audio and temperature hardware NOT TESTED |
 | Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
 | ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence, LUKS2, Secure Boot, shutdown/reboot missing |
 | `aether-connect` service | **PLANNED/BLOCKED** | `shell/src/connect/engine.rs` (service check); `docs/AETHER_CONNECT.md` | Implement crate and loopback tests in B7 |
@@ -431,8 +432,10 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
 5. The live image is live-only (`--debian-installer none`) and has passwordless
    sudo for the live user; this is not the installed-system policy.
 6. Most shell engines are verified only against scripted/Windows backends;
-   Linux service actions (NetworkManager, PipeWire, UPower, polkit, nftables,
-   AppArmor, APT, Flatpak) are TARGET-UNVERIFIED.
+   B4 added the Linux integration map, real health readers and the focus
+   schedule, but Linux service actions (NetworkManager, PipeWire, UPower,
+   polkit, nftables, AppArmor, APT, Flatpak) are still TARGET-UNVERIFIED on
+   the target image, and the QEMU guest probe was not run in B4.
 7. `aether-connect` service, `aether-rescue`, the AI daemon installation and the
    A/B update model are not implemented.
 8. Browser has no web engine; voice and screen control are not implemented.
@@ -513,7 +516,7 @@ evidence.
 | Optional LUKS2 install boots with passphrase | Not started | B8 |
 | AetherOS Rescue entry boots and exports diagnostics | Not started | B6 |
 | Real package install/remove/update through the Store | Not started | B5 |
-| Linux integration probe for control, health, focus, network, power, audio, display | Not started | B4 |
+| Linux integration probe for control, health, focus, network, power, audio, display | Done on host and WSL Linux; QEMU guest probe not run | `docs/LINUX_INTEGRATION.md`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 |
 | Connect service loopback pair/transfer tests in the image | Not started | B7 |
 | Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Not started | B9 |
 | Performance numbers (boot, login, idle memory, launch) on the target | Not started; no Linux benchmarks | B10 |
@@ -522,7 +525,7 @@ evidence.
 
 ## Roadmap
 
-Status after Batch B3 on branch `mission/aether-os-2026-12`:
+Status after Batch B4 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -530,7 +533,7 @@ Status after Batch B3 on branch `mission/aether-os-2026-12`:
 | B1 | Host gate fixes and documentation truth | Done |
 | B2 | Linux build, boot and session verification | Done (QEMU only; no physical hardware) |
 | B3 | Master blueprint and truth pass | Done (this document, `tests/test_blueprint.py`, doc truth pass) |
-| B4 | Control Centre, System Health and Focus integration | Not started |
+| B4 | Control Centre, System Health and Focus integration | Done on host and WSL Linux; QEMU guest probe not run |
 | B5 | App Shelf / Store real package backend | Not started |
 | B6 | Aether Rescue offline environment | Not started |
 | B7 | Aether Connect service | Not started |
@@ -560,7 +563,11 @@ physical run is recorded.
 - `ARCHITECTURE.md` — architecture, service table and memory estimates.
 - `docs/ADR.md` — architecture decision records.
 - `docs/THREAT_MODEL.md` — assets, adversaries, mitigations and residual risk.
-- `MISSION_LOG.md` — chronological record including B0, B1, B2 and B3.
+- `MISSION_LOG.md` — chronological record including B0, B1, B2, B3 and B4.
+- `docs/LINUX_INTEGRATION.md` — B4 feature → service → command → fallback map
+  and engine audit.
+- `scripts/qa-linux-integration.sh`, `tests/test_linux_integration.py`,
+  `tests/fixtures/linux/` — B4 Linux probe, checks and recorded fixtures.
 - `README.md` — front page summary and documented counts.
 - `tests/run-all.sh` — host gate that runs the blueprint test.
 - `scripts/qa-b2.py` — QEMU B2 driver used for the committed evidence.

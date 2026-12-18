@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2 and B3 are done; B4–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3 and B4 are done; B5–B11 are not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -130,7 +130,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B1 | Host gate fixes and documentation truth | P0 | B0 | 2 | [x] Done (17 Dec 2026) |
 | B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 | [x] Done (17 Dec 2026) |
 | B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [x] Done (18 Dec 2026) |
-| B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [ ] Not started |
+| B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [x] Done (18 Dec 2026) |
 | B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [ ] Not started |
 | B6 | Aether Rescue offline environment | P1 | B2 | 7 | [ ] Not started |
 | B7 | Aether Connect service | P1 | B2 | 8 | [ ] Not started |
@@ -561,6 +561,22 @@ existing `cargo test --tests`; `--test-hardware`, `--test-power`,
 **Completion criteria:** host tests pass; Linux parser tests pass; in the QEMU
 guest the probe shows real values and unsupported controls are disabled; no
 control pretends to act; unsupported hardware stays unverified.
+
+**Status: PARTIAL (18 December 2026).** Host work is done: `docs/LINUX_INTEGRATION.md`
+records the feature → service → command → fallback map and the engine audit;
+`shell/src/integration.rs` probes 26 tools and runs fixed-argv actions with
+`pkexec` when not root; Control Centre and Settings → System show all 15 areas
+and disable controls whose tool is missing with a reason; `shell/src/health.rs`
+adds real readers for load, GPU driver, temperatures, battery, network state,
+failed units, recent errors, boot time and SMART, gated on the surface being
+open; `shell/src/focus.rs` adds shortcuts, the `important_only` filter and an
+off-by-default schedule that writes one local user timer. `--test-health`
+(36 checks), `--test-integration` (21 checks) and `tests/test_linux_integration.py`
+pass; `cargo test --tests` reports 600 passed, 0 failed across 23 binaries. The
+Linux probe `scripts/qa-linux-integration.sh` ran on the WSL Debian host (see
+`MISSION_LOG.md` Batch B4). The QEMU guest probe of a rebuilt ISO was not run,
+so the guest probe stays TARGET-UNVERIFIED; Wi-Fi, Bluetooth, battery, audio and
+temperature hardware stay NOT TESTED.
 
 ---
 

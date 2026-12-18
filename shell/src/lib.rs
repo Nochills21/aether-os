@@ -25,6 +25,7 @@ pub mod fileops;
 pub mod focus;
 pub mod hardware_compat;
 pub mod health;
+pub mod integration;
 pub mod intel;
 pub mod library;
 pub mod privacy;

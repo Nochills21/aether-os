@@ -1,0 +1,4 @@
+Filesystem     1024-blocks      Used Available Capacity Mounted on
+/dev/sda2         40000000  12000000  28000000      30% /
+tmpfs              4000000         0   4000000       0% /run
+/dev/sda1           523264     12000    511264       3% /boot/efi

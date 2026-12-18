@@ -170,3 +170,16 @@ document; `tests/run-all.sh` runs it with the rest of the suite.
   no battery, no Linux kernel and no measurement equipment. Detection,
   transitions, suspend/resume and dimming are exercised against the scripted
   harness; they have not been observed on physical hardware.
+
+
+## 9. Batch B4 note
+
+- Settings -> System shows whether `powerprofilesctl` and `upower` answered the
+  probe. The power profile buttons run `powerprofilesctl set power-saver`,
+  `balanced` or `performance` with fixed arguments only when the tool is
+  present; otherwise they are disabled with the reason.
+- System Health reads battery capacity and status from
+  `/sys/class/power_supply` and raises a warning below 10% while discharging.
+- The Linux probe on the WSL host is recorded in `MISSION_LOG.md` Batch B4.
+  Battery, suspend and power-profile behaviour on physical hardware have not
+  been observed on physical hardware and stay NOT TESTED.

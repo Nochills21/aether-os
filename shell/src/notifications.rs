@@ -92,6 +92,9 @@ pub struct Center {
     pub next_id: u64,
     /// Do Not Disturb keeps the history and stops banners.
     pub dnd: bool,
+    /// Focus "Only important ones": banners stay off for Apps, Transfers and AI.
+    #[serde(default)]
+    pub important_only: bool,
     #[serde(skip)]
     pub notice: Option<String>,
 }
@@ -104,7 +107,7 @@ impl Default for Center {
 
 impl Center {
     pub fn new() -> Self {
-        Self { items: Vec::new(), next_id: 1, dnd: false, notice: None }
+        Self { items: Vec::new(), next_id: 1, dnd: false, important_only: false, notice: None }
     }
 
     pub fn push(&mut self, category: Category, title: &str, body: &str, at: i64) -> u64 {
@@ -141,6 +144,14 @@ impl Center {
 
     pub fn banner(&self) -> bool {
         !self.dnd
+    }
+
+    /// Whether a banner for this category is allowed right now.
+    pub fn banner_for(&self, category: Category) -> bool {
+        if self.dnd {
+            return false;
+        }
+        !self.important_only || matches!(category, Category::System | Category::Security)
     }
 
     pub fn unread(&self) -> usize {
@@ -200,6 +211,7 @@ impl Center {
             "schema": 1,
             "next_id": self.next_id,
             "dnd": self.dnd,
+            "important_only": self.important_only,
             "items": self.items,
         });
         serde_json::to_string_pretty(&body).unwrap_or_else(|_| "{}".into())
@@ -213,12 +225,14 @@ impl Center {
             #[serde(default)]
             dnd: bool,
             #[serde(default)]
+            important_only: bool,
+            #[serde(default)]
             items: Vec<Notification>,
         }
         match serde_json::from_str::<File>(text) {
             Ok(file) => {
                 let next_id = file.next_id.max(file.items.iter().map(|item| item.id + 1).max().unwrap_or(1));
-                Center { items: file.items, next_id, dnd: file.dnd, notice: None }
+                Center { items: file.items, next_id, dnd: file.dnd, important_only: file.important_only, notice: None }
             }
             Err(_) => {
                 let mut center = Center::new();

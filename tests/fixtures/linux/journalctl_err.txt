@@ -1,0 +1,2 @@
+2026-12-18T09:00:01+0000 host kernel: i915 0000:00:02.0: firmware: failed to load i915/adlp_dmc.bin
+2026-12-18T09:00:04+0000 host bluetoothd[812]: Failed to set mode: Blocked through rfkill (0x12)

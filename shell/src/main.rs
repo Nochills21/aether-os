@@ -19,6 +19,7 @@ mod dock_thumbs;
 mod fileops;
 mod focus;
 mod health;
+mod integration;
 mod hardware_compat;
 mod intel;
 mod library;
@@ -130,6 +131,10 @@ pub struct Args {
     pub test_store: bool,
     pub test_recovery: bool,
     pub test_hardware: bool,
+    pub test_health: bool,
+    pub test_integration: bool,
+    pub health_probe: bool,
+    pub focus_schedule_tick: bool,
     pub test_power: bool,
     pub test_connect: bool,
     pub test_network: bool,
@@ -321,6 +326,10 @@ impl Default for Args {
             test_store: false,
             test_recovery: false,
             test_hardware: false,
+            test_health: false,
+            test_integration: false,
+            health_probe: false,
+            focus_schedule_tick: false,
             test_power: false,
             test_connect: false,
             test_network: false,
@@ -438,6 +447,10 @@ fn parse_args() -> Result<Args, String> {
             "--test-store" => args.test_store = true,
             "--test-recovery" => args.test_recovery = true,
             "--test-hardware" => args.test_hardware = true,
+            "--test-health" => args.test_health = true,
+            "--test-integration" => args.test_integration = true,
+            "--health-probe" => args.health_probe = true,
+            "--focus-schedule-tick" => args.focus_schedule_tick = true,
             "--test-power" => args.test_power = true,
             "--test-connect" => args.test_connect = true,
             "--test-network" => args.test_network = true,
@@ -517,7 +530,7 @@ fn parse_args() -> Result<Args, String> {
                     "aether-shell [--screen <name>] [--size WxH] [--mode dark|light] [--scale N]\n\
                      [--borderless] [--capture PATH] [--capture-all DIR] [--audit] [--tokens PATH]\n\
                      screens: desktop files settings monitor assistant store recovery hardware power connect network display-audio dev launcher control-center menus skills\n\
-                     [--test-store] [--test-recovery] [--test-hardware] [--test-power] [--test-connect] [--test-network] [--test-display-audio] [--test-dev] [--test-spaces] [--test-security] [--test-skills] [--test-organization] [--test-builder] [--test-clipboard] [--test-window-capture]"
+                     [--test-store] [--test-recovery] [--test-hardware] [--test-health] [--test-integration] [--health-probe] [--test-power] [--test-connect] [--test-network] [--test-display-audio] [--test-dev] [--test-spaces] [--test-security] [--test-skills] [--test-organization] [--test-builder] [--test-clipboard] [--test-window-capture]"
                 );
                 std::process::exit(0);
             }
@@ -549,6 +562,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.test_hardware {
         std::process::exit(hardware::self_test());
+    }
+    if args.test_health {
+        std::process::exit(health::self_test());
+    }
+    if args.test_integration {
+        std::process::exit(integration::self_test());
+    }
+    if args.health_probe {
+        match health::probe_lines() {
+            Ok(lines) => {
+                for line in lines {
+                    println!("{line}");
+                }
+                std::process::exit(0);
+            }
+            Err(why) => {
+                println!("error={why}");
+                std::process::exit(1);
+            }
+        }
     }
     if args.test_power {
         std::process::exit(power::self_test());
@@ -610,6 +643,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if args.audit {
         app::audit(&theme);
+        return Ok(());
+    }
+
+    if args.focus_schedule_tick {
+        let mut core = app::ShellCore::new(args.clone(), theme.clone());
+        core.focus_schedule_tick()?;
         return Ok(());
     }
 

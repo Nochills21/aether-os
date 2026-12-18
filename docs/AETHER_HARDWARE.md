@@ -273,3 +273,15 @@ appear, then checks the source and document exist. It is part of
   overlap, and leave room for the note. No pixel-level check exists.
 - It cannot mark a device VERIFIED. Only a recorded run on that physical machine
   can, and none exists for v0.0.1.
+
+
+## Batch B4 note
+
+- The integration map (`docs/LINUX_INTEGRATION.md`) probes `smartctl`, `lsblk`
+  and `udisksctl` with `--version` and disables the hardware rows when they are
+  missing.
+- System Health reads the GPU driver from `/sys/class/drm`, temperatures from
+  `/sys/class/hwmon` and SMART health from `smartctl -H` (read-only, at most
+  four disks). A missing file or tool leaves the row empty.
+- These are fixtures, not physical machines. No physical hardware has been
+  tested in B4 either.

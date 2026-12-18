@@ -11,9 +11,11 @@ repository was run here and its result is recorded. Everything else is marked
 that every specification, module and test this document cites still exists.
 
 Last reconciled: 18 December 2026, against the working tree on branch
-`mission/aether-os-2026-12` after Batch B3. Batch B2 recorded the Linux build
+`mission/aether-os-2026-12` after Batch B4. Batch B2 recorded the Linux build
 and QEMU tests; Batch B3 added the root `Aether_OS_Master_Build_Blueprint.md`,
-its test and a documentation truth pass.
+its test and a documentation truth pass; Batch B4 added
+`docs/LINUX_INTEGRATION.md`, the integration map, real health readers, the
+Focus schedule and `tests/test_linux_integration.py`.
 
 ## Status vocabulary
 
@@ -92,7 +94,7 @@ early implementation, not as Release 1 scope.
 
 | Milestone | Scope | Hard dependencies | State |
 | --- | --- | --- | --- |
-| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 579 shell tests; design proofs generated) |
+| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 600 shell tests; design proofs generated) |
 | M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **PARTIAL** — B2 17 Dec 2026 QEMU/KVM: clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…` built (`--no-cosmic`), final ISO boots to desktop under UEFI and BIOS, session/wizard/lock screen and `nomodeset` failure path exercised; installer, persistence, LUKS2, Secure Boot and physical boot not done |
 | M2 — Security and recovery layer | AppArmor/bubblewrap/portals, sysupdate A/B, snapper, recovery hooks | M1 | **BLOCKED** |
 | M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; Aether shell under cage **PASS in QEMU** (17 Dec 2026 B2: UEFI/BIOS desktop + wizard, lock screen); COSMIC session **BLOCKED** (not built) |
@@ -290,13 +292,17 @@ results refreshed 17 December 2026 after B1.
 | Command | Result |
 | --- | --- |
 | `cargo build --release` (in `shell/`) | exit 0 |
-| `cargo test --tests` (in `shell/`) | **579 passed, 0 failed** across 21 binaries, including 25 organization and 26 builder tests |
+| `cargo test --tests` (in `shell/`) | **600 passed, 0 failed** across 23 binaries, including 25 organization and 26 builder tests |
 | `aether-shell --test-organization` | 111 checks, 0 failures |
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
-| `bash tests/run-all.sh` | **26 passed, 0 failed, 1 skipped** after B3 (B1/B2 recorded 25 before the blueprint test; ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
+| `bash tests/run-all.sh` | **27 passed, 0 failed, 1 skipped** after B4 (B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
 | `python tests/test_blueprint.py` | 6 tests pass (B3): blueprint headings, cited paths, status labels, ecosystem items, NOT TESTED hardware rows and evidence links on positive claims |
+| `aether-shell --test-health` | 36 passed, 0 failed (B4): `/proc`, `/sys`, `df`, `systemctl`, `journalctl`, `systemd-analyze` and `smartctl` fixtures; sampling gated on the surface being open |
+| `aether-shell --test-integration` | 21 passed, 0 failed (B4): 26-tool capability probe, fixed-argv actions, `pkexec` path, no shell string, no secret |
+| `python tests/test_linux_integration.py` | 7 tests pass (B4): self-tests, fixtures, integration map, Control Centre/Settings reasons and probe script |
+| `scripts/qa-linux-integration.sh` on WSL Debian 13.5 | 0 failed (B4): real `cpu_percent=4.4`, `memory_percent=6.9`, `loadavg=8.08,6.35,3.39`, `gpu=card0 driver=faux_driver`, `battery=BAT1 percent=67 status=Discharging`, `network=eth0 state=up`; `wpctl`/`nmcli` absent and reported; `boot_total_ms`/`smart` unavailable on WSL |
 | `ls design/renders/live` | **249** files: 248 compiled captures plus `CONTRAST.md`; 22 of them Image Builder |
 | `scripts/check-roadmap.py` | every path and specification cited here exists |
 
@@ -331,6 +337,22 @@ service, COSMIC, A/B updates and physical hardware as planned, blocked or NOT
 TESTED. Not run, and therefore not claimed: installation, persistence, LUKS2,
 Secure Boot, COSMIC session, Linux AI daemon, AppArmor, package installation,
 physical hardware, multi-monitor, signing and deployment transport.
+
+Batch B4, recorded 18 December 2026 on the Windows host and the WSL Debian
+13.5 host: `docs/LINUX_INTEGRATION.md` maps every feature to its service,
+fixed command and fallback; `shell/src/integration.rs` probes 26 tools and runs
+fixed-argv actions; Control Centre and Settings → System show all 15 areas and
+disable controls whose tool is missing; `shell/src/health.rs` adds real readers
+for load, GPU driver, temperatures, battery, network state, failed units,
+recent errors, boot time and SMART, gated on the surface being open;
+`shell/src/focus.rs` adds shortcuts, the `important_only` filter and an
+off-by-default schedule that writes one local user timer. `cargo test --tests`
+reports 600 passed, 0 failed across 23 binaries; `--test-health` 36 passed;
+`--test-integration` 21 passed; `tests/test_linux_integration.py` 7 tests OK;
+`bash tests/run-all.sh` reports 27 passed, 0 failed, 1 skipped. The WSL Linux
+probe passed with 0 failed. Not run, and therefore not claimed: the QEMU guest
+probe of a rebuilt ISO, and any physical Wi-Fi, Bluetooth, audio, temperature,
+battery or external-display hardware.
 
 ## Dependency-ordered work queue
 

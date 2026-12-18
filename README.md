@@ -28,7 +28,13 @@ host report is `docs/HOST_INSPECTION.md`. Batch B3 (18 December 2026) adds
 the root as the evidence-based source of truth, checked by
 `tests/test_blueprint.py` in the host gate; it keeps installer, persistence,
 LUKS2, COSMIC, rescue, the Connect service and all physical hardware as
-planned, blocked or NOT TESTED.
+planned, blocked or NOT TESTED. Batch B4 (18 December 2026) adds
+[docs/LINUX_INTEGRATION.md](docs/LINUX_INTEGRATION.md): the feature → service →
+command → fallback map, real System Health readers, the Focus schedule and the
+Control Centre / Settings → System capability rows. A control whose tool is
+missing is disabled with a reason. The Linux probe ran on the WSL Debian host;
+the QEMU guest probe of a rebuilt ISO was not run, and no physical hardware was
+tested.
 
 ## Liquid Desktop
 
@@ -202,7 +208,7 @@ CI gate covers it.
 
 | Count | Measured from |
 | --- | --- |
-| 579 shell tests, 21 test binaries, 0 failures | `cargo test --tests` |
+| 600 shell tests, 23 test binaries, 0 failures | `cargo test --tests` |
 | 393 on Windows, 392 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
@@ -210,7 +216,7 @@ CI gate covers it.
 | 16 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 110 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 116 paths | `scripts/check-roadmap.py` |
 | 143 AI tests (2 symlink tests skip without symlink privilege; 5 real-runtime tests skip without the fetched runtime) | `ai/tests` suite |
 | 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
 
