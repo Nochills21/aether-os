@@ -10,8 +10,10 @@ repository was run here and its result is recorded. Everything else is marked
 **LIMITED**, **BLOCKED** or **NOT STARTED**. `scripts/check-roadmap.py` verifies
 that every specification, module and test this document cites still exists.
 
-Last reconciled: 17 December 2026, against the working tree on branch
-`mission/aether-os-2026-12` after the Batch B2 Linux build and QEMU tests.
+Last reconciled: 18 December 2026, against the working tree on branch
+`mission/aether-os-2026-12` after Batch B3. Batch B2 recorded the Linux build
+and QEMU tests; Batch B3 added the root `Aether_OS_Master_Build_Blueprint.md`,
+its test and a documentation truth pass.
 
 ## Status vocabulary
 
@@ -293,7 +295,8 @@ results refreshed 17 December 2026 after B1.
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
-| `bash tests/run-all.sh` | **25 passed, 0 failed, 1 skipped** (ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
+| `bash tests/run-all.sh` | **26 passed, 0 failed, 1 skipped** after B3 (B1/B2 recorded 25 before the blueprint test; ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
+| `python tests/test_blueprint.py` | 6 tests pass (B3): blueprint headings, cited paths, status labels, ecosystem items, NOT TESTED hardware rows and evidence links on positive claims |
 | `ls design/renders/live` | **249** files: 248 compiled captures plus `CONTRAST.md`; 22 of them Image Builder |
 | `scripts/check-roadmap.py` | every path and specification cited here exists |
 
@@ -317,7 +320,15 @@ and KVM (`scripts/qa-b2.py`):
 
 Evidence: [release/b2-2026-12-17/B2_REPORT.md](release/b2-2026-12-17/B2_REPORT.md).
 The QEMU results are not physical-hardware results; no physical machine was
-tested. Not run, and therefore not claimed: installation, persistence, LUKS2,
+tested.
+
+Batch B3, recorded 18 December 2026 on the Windows host: the evidence-based
+master blueprint `Aether_OS_Master_Build_Blueprint.md` exists at the root and
+passes `python tests/test_blueprint.py` (6 tests); `bash tests/run-all.sh`
+reports 26 passed, 0 failed, 1 skipped; documented counts and the roadmap check
+stay green. The blueprint keeps installer, persistence, LUKS2, rescue, Connect
+service, COSMIC, A/B updates and physical hardware as planned, blocked or NOT
+TESTED. Not run, and therefore not claimed: installation, persistence, LUKS2,
 Secure Boot, COSMIC session, Linux AI daemon, AppArmor, package installation,
 physical hardware, multi-monitor, signing and deployment transport.
 

@@ -1,10 +1,12 @@
 # AetherOS v0.1 implementation matrix
 
-Reconciled 17 December 2026 against the working tree, not a plan from memory,
-after Batch B2. Evidence commands are the same ones `tests/run-all.sh` runs. No
+Reconciled 18 December 2026 against the working tree, not a plan from memory,
+after Batch B3. Evidence commands are the same ones `tests/run-all.sh` runs. No
 item is marked verified unless its result was observed. QEMU/KVM results are
 recorded separately from physical hardware; no physical machine has been booted.
-B2 evidence is in `release/b2-2026-12-17/B2_REPORT.md`.
+B2 evidence is in `release/b2-2026-12-17/B2_REPORT.md`. B3 adds the root
+`Aether_OS_Master_Build_Blueprint.md` as the evidence-based source of truth,
+checked by `tests/test_blueprint.py` inside the host gate.
 
 ## Status
 
@@ -38,6 +40,7 @@ B2 evidence is in `release/b2-2026-12-17/B2_REPORT.md`.
 | Developer environment | **Complete** | Terminal, SDK manifest, extensions, dev console; independent of Kiln. | Preserve. |
 | Performance | **Partial on Windows** | Idle memory, frame pacing, command time and trace tools; no physical-hardware or Linux benchmark numbers. B2 QEMU runs are functional checks, not benchmarks. | Measure boot, login, idle and launches on the live image and physical hardware. |
 | Security | **Partial** | Lock authentication fixed; Linux PAM lock/unlock exercised in B2 QEMU; permissions, firewall rules, AppArmor packaging and signed update channel exist. | Test firewall, sandbox and Secure Boot status on the live image/hardware; physical PAM remains untested. |
+| Master blueprint and documentation truth | **Complete on this host** | `Aether_OS_Master_Build_Blueprint.md` at the root; `tests/test_blueprint.py` (6 tests) in `tests/run-all.sh`; roadmap check (23 specifications, 110 paths); documented-count check (46 claims over 16 files). The blueprint keeps hardware rows NOT TESTED and planned work labelled PLANNED/BLOCKED. | Update the blueprint and re-run its test in every later batch; keep physical rows NOT TESTED until a recorded physical run. |
 | Release engineering | **Partial** | The 15 Dec 2026 ISO has a SHA-256 sidecar, release notes, boot test report and build manifest in release/aetheros-0.0.1/; dist/ and release/ copies match and are preserved. Batch B2 adds `release/b2-2026-12-17/` with host/build logs, ISO hash `8b9d117b…`, QEMU UEFI/BIOS/session/failure evidence and `B2_REPORT.md`. No installer, signed artifact or physical qualification. | Installer, signing, physical qualification and install guide. |
 
 ## Ordered plan and dependencies

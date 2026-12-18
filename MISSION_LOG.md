@@ -4,7 +4,7 @@ Status vocabulary: **PASS** (verified here), **FAIL** (verified broken), **PARTI
 it verified), **BLOCKED** (cannot proceed without something outside this machine), **NOT TESTED**
 (written, not run).
 
-Last updated: 17 December 2026.
+Last updated: 18 December 2026.
 
 ## Compacted state (this session — Aether OS original design identity directive; Mission 24 started)
 
@@ -46,7 +46,7 @@ Verified on this host (files + live runs):
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 110 paths.
-- `tests/run-all.sh`: 25 passed, 0 failed, 1 skipped (shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
+- `tests/run-all.sh`: 26 passed, 0 failed, 1 skipped after Batch B3 (B1/B2 recorded 25 before the blueprint test; shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -1607,3 +1607,39 @@ was tested.** Full report and logs: `release/b2-2026-12-17/B2_REPORT.md`.
   BIOS captures separately prove firmware-boot desktop/wizard. The final ISO
   stays on the WSL host; the Windows `dist/` ISO remains the untouched 15
   December image.
+
+## Batch B3 — Master blueprint and truth pass (18 December 2026)
+
+Status: **DONE**. This is a documentation and test batch. No code, image or
+physical-hardware claim was changed; **no physical hardware was tested**.
+
+- **New root document.** `Aether_OS_Master_Build_Blueprint.md` records the real
+  architecture (Debian 13 + Rust/egui shell + greetd + cage, live-build, native
+  modules, AI control plane, optional COSMIC, planned installer), the 17 mission
+ecosystem additions with purpose, priority, real state and delivery batch, a
+  five-label status matrix (`VERIFIED`, `HOST-VERIFIED`, `TARGET-UNVERIFIED`,
+  `PARTIAL`, `PLANNED/BLOCKED`), and the required sections: boot chain, live and
+  installed disk layouts, service inventory, design system, permission model,
+  privacy/no-telemetry policy, update and recovery model, installability plan,
+  performance budgets (host and Linux targets separate), known limitations,
+  risks, dependencies, decision log, release qualification checklist and the
+  B0–B11 roadmap. Hardware rows stay NOT TESTED.
+- **New test.** `tests/test_blueprint.py` has 6 tests: required headings,
+  every named repository path exists, status labels and B0–B11 roadmap present,
+  all 17 ecosystem items listed, hardware rows stay NOT TESTED (apart from the
+  labelled QEMU rows), and no positive "implemented" claim lacks an evidence
+  link on its line. It is wired into `tests/run-all.sh` and the structural file
+  list (35 required files).
+- **Truth pass.** `docs/ENGINEERING_PLAN.md` marks B3 done with its evidence;
+  `README.md` points to the blueprint; `docs/IMPLEMENTATION_ROADMAP.md`,
+  `docs/V0_1_IMPLEMENTATION_MATRIX.md` and `docs/RUNBOOK_BUILD_HOST.md` are
+  reconciled to the B3 state. The blueprint marks installer, persistence,
+  LUKS2, rescue, Connect service, A/B updates, COSMIC and physical hardware as
+  planned, blocked or NOT TESTED exactly as the B2 evidence requires.
+- **Verification.** `python tests/test_blueprint.py`, `python scripts/check-roadmap.py`
+  (23 specifications, 110 paths) and `python tests/check_counts.py` (46 claims
+  over 16 files) pass; `bash tests/run-all.sh` reports 26 passed, 0 failed, 1
+  skipped on this Windows host.
+- **Open items.** Physical hardware, installer, persistence, LUKS2, Secure
+  Boot, COSMIC, Linux service integration, Connect service and rescue remain as
+  listed in the blueprint status matrix and roadmap (B4–B11).

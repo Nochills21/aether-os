@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1 and B2 are done; B3–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2 and B3 are done; B4–B11 are not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -129,7 +129,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B0 | Checkpoint and source-control integrity | P0 | — | 1 | [x] Done (17 Dec 2026) |
 | B1 | Host gate fixes and documentation truth | P0 | B0 | 2 | [x] Done (17 Dec 2026) |
 | B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 | [x] Done (17 Dec 2026) |
-| B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [ ] Not started |
+| B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [x] Done (18 Dec 2026) |
 | B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [ ] Not started |
 | B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [ ] Not started |
 | B6 | Aether Rescue offline environment | P1 | B2 | 7 | [ ] Not started |
@@ -492,6 +492,16 @@ batch commit and re-run the test. Do not copy unverified claims from old docs.
 **Completion criteria:** the blueprint exists at root with all required
 sections; every status is evidence-based; the test passes; no planned feature
 is described as working.
+
+**Status: DONE (18 December 2026).** `Aether_OS_Master_Build_Blueprint.md`
+exists at the repository root with all required sections, the 17 ecosystem
+additions, the five-label status matrix, hardware rows kept NOT TESTED, the
+B0–B11 roadmap and the evidence index. `tests/test_blueprint.py` checks the
+headings, linked and cited paths, ecosystem items, status labels, hardware rows
+and evidence links on positive claims; it is wired into `tests/run-all.sh`.
+`python scripts/check-roadmap.py` passes (23 specifications, 110 paths) and
+`python tests/check_counts.py` passes (46 claims over 16 files). The file is a
+review document: no code, image or physical-hardware claim changed.
 
 ---
 

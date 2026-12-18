@@ -23,7 +23,12 @@ COSMIC/Wayland, physical hardware and VM benchmarks are not verified. Evidence:
 [release notes](docs/RELEASE_v0.0.1.md),
 [boot test report](release/aetheros-0.0.1/BOOT_TEST_REPORT.md) and
 [BOOT_READINESS.md](BOOT_READINESS.md). Details are in `MISSION_LOG.md`; the
-host report is `docs/HOST_INSPECTION.md`.
+host report is `docs/HOST_INSPECTION.md`. Batch B3 (18 December 2026) adds
+[Aether_OS_Master_Build_Blueprint.md](Aether_OS_Master_Build_Blueprint.md) at
+the root as the evidence-based source of truth, checked by
+`tests/test_blueprint.py` in the host gate; it keeps installer, persistence,
+LUKS2, COSMIC, rescue, the Connect service and all physical hardware as
+planned, blocked or NOT TESTED.
 
 ## Liquid Desktop
 
@@ -127,6 +132,7 @@ TESTED, BLOCKED or UNVERIFIED in every document that mentions them.
 ## Layout
 
 ```
+Aether_OS_Master_Build_Blueprint.md  evidence-based master blueprint: architecture, status, gaps, ecosystem, roadmap
 ARCHITECTURE.md            boot chain, disk layout, services, memory budget
 MISSION_LOG.md             milestone status, commands, blockers, next steps
 design/theme.toml          the only place colour, type, spacing, radii live

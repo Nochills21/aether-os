@@ -1,0 +1,569 @@
+# AetherOS Master Build Blueprint
+
+Status: current as of Batch B3 (18 December 2026), branch
+`mission/aether-os-2026-12`. This is the single evidence-based source of truth
+for what AetherOS is, what is built, what is verified, and what is planned.
+Where this document and an older page disagree, this document and the newest
+`MISSION_LOG.md` entry win until the older page is updated.
+
+Evidence labels used in this document and in the status matrix:
+
+| Label | Meaning |
+|---|---|
+| **VERIFIED** | A command or QEMU run executed and its result is recorded. QEMU results say so and are never physical-hardware results. |
+| **HOST-VERIFIED** | Verified on the Windows development host only (unit tests, offscreen rendering, scripted runners). |
+| **TARGET-UNVERIFIED** | Code and host tests exist, but it has not run on the Linux target image or a real service. |
+| **PARTIAL** | Some parts work and a named part is missing or unverified. |
+| **PLANNED/BLOCKED** | Specified, not built; or blocked by a missing environment, hardware or account. |
+
+**No physical machine has been tested.** Physical boot, Wi-Fi, Bluetooth,
+suspend, audio, touchpad, external displays, Secure Boot, webcam, battery and
+printer stay **NOT TESTED**.
+
+## Vision
+
+AetherOS is a lightweight, honest, Debian 13 based Linux desktop. It keeps
+mature upstream components instead of rewriting them, draws its own native shell
+from one token file, runs a local AI assistant with an explicit permission
+broker, and refuses to present planned work as working. Every claim in this
+blueprint names the evidence that supports it.
+
+The mission keeps the current stack: Debian 13 (trixie), Linux 6.12, Rust/egui
+shell, greetd, cage, systemd, NetworkManager, PipeWire/WirePlumber, APT,
+Flatpak (optional), nftables and AppArmor. COSMIC stays an optional future
+session and is not built by default. No Kiln or Klim integration is allowed.
+
+## Hardware tiers
+
+The tiers are design targets, not verified support. No tier has a physical
+machine result yet; the hardware test matrix has 0 verified rows.
+
+| Tier | Description | Target | State |
+|---|---|---|---|
+| Reference VM | 4 vCPU, 4096 MiB RAM, `-vga std` bochs-drm, UEFI OVMF and SeaBIOS | Boot, desktop, wizard, lock screen, failure console | **VERIFIED in QEMU only** (B2) |
+| Tier 1 laptop/desktop | x86-64, 4 GB RAM or more, integrated Intel/AMD graphics, Intel/Realtek/MediaTek Wi-Fi, Ethernet, SATA/NVMe | Live desktop, installer, suspend, audio, touchpad | **NOT TESTED** |
+| Tier 2 | Dedicated GPU (AMD/NVIDIA), multiple displays, printer, webcam, Bluetooth | Driver state, hotplug, peripherals | **NOT TESTED** |
+| Tier 3 | Secure Boot firmware, signed boot chain, recovery media | Signed boot and verified updates | **PLANNED/BLOCKED** |
+
+## Foundation
+
+- Base: Debian 13.5 trixie amd64, Debian 6.12 LTS kernel; the B2 image kernel
+  is `6.12.117+deb13-amd64`.
+- Build system: live-build 1:20250505+deb13u1 on a WSL2 Debian 13.5 trixie
+  host with QEMU 10.0.13 and KVM. Bootstrap: `bootstrap: 22 passed, 0 failed`.
+- Source control: branch `mission/aether-os-2026-12`; pre-mission checkpoint tag
+  `checkpoint/pre-mission-2026-12-17`; clean-clone boot-configuration test
+  `tests/test_tracked_assets.py`.
+- Native shell: one Rust binary `shell/target/release/aether-shell`, built with
+  eframe/egui 0.29 on glow (ADR-0016). It supplies the desktop, screens, engines
+  and offscreen captures.
+- AI: Python package `ai/aether_ai` with a local llama.cpp runtime; the daemon,
+  AF_UNIX socket, AppArmor profile and systemd units exist in `ai/packaging`
+  but are not installed or tested on Linux.
+- Gate: `bash tests/run-all.sh` on the Windows host covers unit tests, clean
+  clone, design lint, AI suite, counts, syntax, ShellCheck, structure and
+  secrets. B3 adds `tests/test_blueprint.py` to the gate.
+
+## Architecture
+
+```
+Firmware (UEFI GRUB or BIOS isolinux)
+  -> Linux 6.12 kernel + initramfs
+  -> systemd
+  -> live-config autologin on tty1 (live user aether, no installer yet)
+  -> greetd -> /usr/bin/aether-session
+  -> cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+```
+
+- **Shell and engines.** The native egui shell owns the windows, screens and
+  engines: `shell/src/app.rs` and the modules under `shell/src/` (health, focus,
+  store, recovery, hardware, power, network, display_audio, connect, dev,
+  gaming, browser, organization, builder, security, updates and others).
+- **Session.** `build/live/config/includes.chroot/usr/bin/aether-session` is the
+  greetd session wrapper. It logs to `/run/aether-session.log`, tries software
+  renderers when hardware GL fails, runs `aether-doctor` on failure, writes the
+  recovery message to VT1/VT2 with `sudo -n tee`, and switches to VT2 with
+  `sudo -n chvt 2`. The QEMU session log names `virtual-gpu-llvmpipe`, `cage`
+  and `aether-shell 0.1.0 size=1280x800` (evidence:
+  `release/b2-2026-12-17/B2_REPORT.md`).
+- **Diagnostics.** `build/live/config/includes.chroot/usr/bin/aether-doctor`
+  writes `/run/aether-doctor.log`; the B2 failure run produced 224 lines with
+  `cage-with-true status=1` and `cage-with-shell status=1` on a guest with no
+  DRM device.
+- **AI control plane.** `ai/aether_ai` runs as short-lived CLI processes; there
+  is no installed daemon on Linux. The capability broker, tool registry,
+  grammar-constrained tool choice, loopback-only inference client, audit log
+  and planner exist and are HOST-VERIFIED (`ai/tests/`); the daemon is
+  PLANNED/BLOCKED until installed on Linux (gap G3).
+- **Optional session.** COSMIC 1.12 from pinned source is the target desktop of
+  ADR-0005 but is not built by default; the B2 image is `--no-cosmic` and uses
+  cage. COSMIC stays PLANNED/BLOCKED.
+
+## Boot chain
+
+| Stage | Live image (verified in QEMU) | Installed system (planned) |
+|---|---|---|
+| Firmware | UEFI GRUB (`grub-efi`) and BIOS isolinux, both captured in B2 | UEFI first with ESP + GRUB; BIOS best effort |
+| Bootloader entry | Normal entry plus failsafe (`nomodeset`) entry in the live config | GRUB with normal and AetherOS Rescue entries (B6/B8) |
+| Kernel | Debian 6.12 LTS with initramfs | Same kernel from ESP or `/boot` |
+| Init | systemd | systemd |
+| User session | live-config auto-login user `aether` (password `aether`) | greetd with a real user account and password, no passwordless sudo |
+| Desktop | greetd -> `aether-session` -> cage + `aether-shell` | Same greetd -> `aether-session` chain |
+
+QEMU UEFI and BIOS firmware boots reached the desktop and Welcome wizard at
+1280x800 in B2. Session and failure guest checks used direct `-kernel`/`-initrd`
+boot of the same ISO; the B2 report states that distinction.
+
+## Disk layouts
+
+**Live image (built and verified).** Hybrid ISO/USB (`iso-hybrid`), BIOS
+isolinux plus UEFI GRUB El Torito, live-only (`--debian-installer none`), no
+persistence partition or overlay, live user `aether` with a RAM-backed home.
+The B2 final ISO is `8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
+(1,375,731,712 bytes), built `--no-cosmic`, with 1011 entries in
+`live/filesystem.packages`; `check-iso.sh` passed.
+
+**Installed system (PLANNED, B8).** Not built or tested. Planned default layout
+from the engineering plan: GPT partition table, ESP (vfat), ext4 root with
+`/home` inside root, UEFI first, optional LUKS2 encryption. ADR-0004 records the
+longer-term target of LUKS2 over btrfs subvolumes for A/B updates; the B8
+installer plan is the nearer milestone and the ADR/formats decision will be
+recorded in ADR-0017 during B8. Nothing is claimed as installed or persistent
+until a QEMU blank-disk install boots without the ISO.
+
+## Service inventory
+
+The inventory lists what the live image installs and what was actually observed.
+Observed states are from B2 QEMU guest checks.
+
+| Component / unit | State in image | Observed | Notes |
+|---|---|---|---|
+| `systemd`, journald, udevd, logind | Installed | QEMU booted to systemd; `systemctl --failed` reported 0 loaded units | Base |
+| `greetd` 0.10.3-4 | Installed | Active in QEMU session and failure runs | Starts `aether-session` |
+| `getty@tty2` | Enabled on failure path | Active (running) in the failure run | Used as the recovery console |
+| `cage` 0.2.0-2 | Installed | Session process chain shows cage + aether-shell | Compositor fallback when COSMIC is absent |
+| `NetworkManager`, `iw`, `rfkill` | Installed | Not probed in QEMU | Wi-Fi/Ethernet real use TARGET-UNVERIFIED |
+| `pipewire`, `wireplumber`, `bluez` | Installed | Not probed in QEMU | Audio/Bluetooth TARGET-UNVERIFIED |
+| `udisks2`, `snapper`, `cryptsetup`, `btrfs-progs` | Installed | Not exercised | Storage/snapshot/LUKS2 TARGET-UNVERIFIED |
+| `nftables`, `apparmor`, `polkitd`, `sudo`, `flatpak` | Installed | Firewall policy and AppArmor enforcement not probed | TARGET-UNVERIFIED |
+| `cups` | Installed | Not probed | Printer TARGET-UNVERIFIED |
+| `systemd-timesyncd`, `systemd-zram-generator` | Installed | Not measured | zram not measured |
+| `aether-session`, `aether-doctor`, `aether-shell` | Installed in the image | QEMU session and failure runs | `kbd` 2.7.1-2 provides `chvt` and `fgconsole` |
+| `aether-connect` | Absent | Connect window reports the service missing | PLANNED (B7) |
+| `aether-rescue` | Absent | Not present | PLANNED (B6) |
+| `aether-ai` daemon | Not installed | CLI only | Packaging exists, not installed (G3) |
+| `cosmic-session` | Not built | Absent in `--no-cosmic` | PLANNED/BLOCKED (ADR-0005) |
+
+## Desktop
+
+- The native shell in `shell/src/` draws every window: desktop, dock, panel,
+  launcher, lock screen, notifications, windows/workspaces, palette, terminal,
+  Hub sections, Control Center, Settings, Files, Store, Recovery, Hardware,
+  Power, Network, Display & Audio, Assistant, Connect, Organization, Builder,
+  Gaming, Developer and Browser surfaces. Captures: 248 live captures in
+  `design/renders/live/`.
+- Desktop behaviours covered by the 393-assertion interaction suite on Windows
+  (392 on Linux): window move/resize/snap/tile, up to 8 virtual desktops, dock
+  on four edges, notifications, calendar, OSD, Alt+Tab, lock screen, palette,
+  terminal, clipboard history and session restore. These are **HOST-VERIFIED**.
+- On the live image, B2 verified in QEMU that the desktop and Welcome wizard
+  appear under UEFI and BIOS, the wizard completes the account step, and the
+  lock screen rejects a wrong password through Linux PAM and unlocks with the
+  new password. Evidence: `release/b2-2026-12-17/B2_REPORT.md`.
+- COSMIC integration (shell embedded in or launched from a real COSMIC session)
+  is PLANNED/BLOCKED (gap G2).
+
+## Design system
+
+Quiet Precision: warm graphite and paper surfaces, one copper accent, IBM Plex
+Sans and Plex Mono, 1 px borders instead of shadow stacks. `design/theme.toml`
+is the only source of colour, type, spacing, radii and motion;
+`design/materials.toml` owns Aether Flow opacity, border, blur and fallback.
+`scripts/lint-design.sh` passes 195 checks with 0 warnings, `design/renders/`
+holds 57 SVG layout proofs and `design/renders/live/` holds 248 compiled
+captures (HOST-VERIFIED). The live image ships copies under
+`build/live/config/includes.chroot/etc/aether/theme.toml` and `materials.toml`
+that match `design/` (checked by `tests/test_tracked_assets.py`).
+
+## Applications
+
+Core applications exist as shell windows and engines; offscreen captures prove
+layout, not Linux service behaviour. B4–B8 and B10 convert the partial ones to
+real Linux functionality and record what cannot act.
+
+### Mission ecosystem additions
+
+| Item | Purpose | Priority | Real state | Delivery batch |
+|---|---|---|---|---|
+| Control Centre | One quick panel and Settings coverage for appearance, display, audio, network, power, services, privacy | P1 | Shell UI and engines exist (`shell/src/screens/control.rs`); HOST-VERIFIED, real Linux services TARGET-UNVERIFIED | B4 |
+| System Health | CPU, memory, GPU, temperature, battery, disk, failed units and recent errors with bounded history | P1 | `shell/src/health.rs` parsers and history exist; HOST-VERIFIED parser tests, screen/guest probe incomplete | B4 |
+| App Shelf | Curated app catalog and package management | P1 | `shell/src/store.rs` and `shell/src/screens/store.rs` exist; HOST-VERIFIED scripted runner, real APT install/remove absent | B5 |
+| Rescue | Offline recovery menu and boot entry without the desktop | P1 | Recovery engine/UI exist (`shell/src/recovery.rs`, `shell/src/screens/recovery.rs`); no rescue menu binary or boot entry | B6 |
+| Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | `shell/src/focus.rs` profiles and effects exist; HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
+| Connect | Discover, pair, connect and transfer files with another Aether device | P1 | Shell engine/window exist (`shell/src/connect.rs`, `shell/src/screens/connect.rs`, 130 checks); the `aether-connect` service is missing | B7 |
+| Welcome | First-boot wizard for language, account, Wi-Fi, privacy and personalisation | P0 | `shell/src/screens/welcome.rs` exists; **VERIFIED in QEMU** (B2 wizard captures and account step) | Done (B2); polish in B4/B8 |
+| Quick Settings | Fast access to theme, volume, brightness, connectivity and display from the notification footer | P1 | Shares Control Center state (`shell/src/screens/control.rs`, `shell/src/screens/menus.rs`); HOST-VERIFIED, real services TARGET-UNVERIFIED | B4 |
+| Search | Universal search across apps, settings, actions, desktops, files and terminal | P1 | `shell/src/palette.rs`; HOST-VERIFIED; file walk is shallow (depth 2, 240 entries) | B4 |
+| Files | File manager operations, search, removable media | P0 | `shell/src/fileops.rs`, `shell/src/screens/files.rs` and Hub file views exist; HOST-VERIFIED, Linux disk/portal behaviour TARGET-UNVERIFIED | B4 |
+| Notifications | Bounded history, categories, actions and quick settings footer | P0 | `shell/src/notifications.rs` and panel footer exist; HOST-VERIFIED, Linux session bus TARGET-UNVERIFIED | B4 |
+| Clipboard | Clipboard history and copy/paste control | P1 | `shell/src/clipboard.rs`; HOST-VERIFIED; Flatpak portal clipboard gap documented in ADR-0008 | B4/B9 |
+| Capture | Screenshot/screen recording studio with bounded store | P1 | `shell/src/capture.rs`, `shell/src/capture_studio.rs`; HOST-VERIFIED, Linux screencast TARGET-UNVERIFIED | B4/B10 |
+| Backup | Backup targets, snapshots and restore | P1 | Backup/snapshot engine in `shell/src/recovery.rs`; HOST-VERIFIED scripted, restore not proven on Linux | B8 |
+| Update | Update channel views, schedule and rollback UI | P1 | `shell/src/updates.rs` and recovery update views; HOST-VERIFIED, A/B `systemd-sysupdate` not implemented | B8/B10 |
+| Network Tools | Wi-Fi/Ethernet/VPN/DNS diagnosis and state | P0 | `shell/src/network.rs`, `shell/src/screens/network.rs`, NetworkManager in image; HOST-VERIFIED, no radio in QEMU | B4 |
+| Themes | Token-driven light/dark, glass modes and runtime theme studio | P1 | `design/theme.toml`, `shell/src/theme_studio.rs`; **VERIFIED** host lint and captures; runtime reload NOT IMPLEMENTED per ADR-0014 | B10 |
+
+## Security
+
+- **Authentication.** The lock screen uses real Windows `LogonUserW` or Linux
+  PAM through `build/live/config/includes.chroot/etc/pam.d/aether-shell`. Empty
+  passwords are refused and five failures start a 30-second cooldown. The Linux
+  PAM path was exercised in B2 QEMU: a wrong password showed the error and
+  `/run/aether-session.log` recorded `auth: pam_authenticate failed: 7:
+  Authentication failure`; the new password unlocked. Physical PAM remains
+  NOT TESTED.
+- **Firewall and sandboxing.** The image installs nftables, AppArmor, polkitd,
+  bubblewrap and Flatpak; ADR-0008 and ADR-0009 specify the sandbox and
+  default-deny firewall. Their rules are not loaded or probed as part of B2;
+  state is TARGET-UNVERIFIED, and policy enforcement at the OS layer is gap G10.
+- **Secure Boot.** shim-signed and signed GRUB packages are installed, but the
+  image is unsigned and Secure Boot was not tested. ADR-0010 scopes this as
+  PLANNED/BLOCKED.
+- **AI security.** The capability broker in `ai/aether_ai/broker.py` enforces
+  grants, protected paths and symlink/mount boundaries; the tool registry has
+  no shell, exec or file-write tool; inference is loopback-only. These are
+  HOST-VERIFIED by 143 AI tests. Linux AppArmor and daemon confinement are
+  TARGET-UNVERIFIED.
+- **Updates.** Update operations are a recovery-engine and UI surface only;
+  no signed artifact, no A/B systemd-sysupdate slot and no secure-boot chain
+  exist yet. State: PLANNED/BLOCKED.
+
+## Permission model
+
+- **Linux layer.** The live image uses the `aether` live user. In the B2
+  failure run the session wrapper used `sudo -n tee` and `sudo -n chvt 2`,
+  which proves the live user has non-interactive sudo in the live image; the
+  installed system is planned to use polkit/sudo properly with no passwordless
+  sudo (B8). PAM controls the lock screen.
+- **Shell layer.** The shell's Intelligence Layer is an action registry with
+  argument checks and grants; `shell/src/skills.rs` carries the capability
+  contract. Many hub modules require approval before actions.
+- **AI layer.** `ai/aether_ai/broker.py` is the single capability broker for AI
+  tools: explicit grants, protected paths, exclusions, approval-gated
+  consequential steps and an append-only audit log. Host-tested; not installed
+  on Linux.
+- **Organization layer.** Organization Mode defines 17 permissions and 8
+  least-privilege roles, signed policy envelopes verified with a pinned Ed25519
+  key, and fail-closed offline cache. These are engine-level guarantees;
+  OS-layer enforcement is the remaining gap G10.
+- **Live permission evidence.** `release/b2-2026-12-17/B2_REPORT.md` records
+  that VT1/VT2 writes and `chvt` worked through `sudo -n` in the failure path.
+
+## Privacy and no-telemetry policy
+
+No telemetry, no ads, and no uploads without an explicit user action (ADR-0015).
+The image installs no telemetry or crash-upload service; the gate's secrets
+check rejects private key and API key patterns in shipped trees. AI history,
+memory and the activity log stay local; memory is opt-in and the audit log has
+no delete API. The AI forms one model runtime and loopback-only inference
+client; a real second device or external network path is not used. The Linux
+image has not had an independent network-capture audit, so "no unexpected
+network traffic" is TARGET-UNVERIFIED.
+
+## Updates and recovery
+
+- **Package updates.** APT is the package manager; `shell/src/updates.rs` and
+  `shell/src/store.rs` construct package-manager actions. Real install/remove
+  and update runs are PLANNED (B5, B10).
+- **OS updates and rollback.** ADR-0003 specifies `systemd-sysupdate` with A/B
+  slots and signed transfer files. Not implemented; there is no installed
+  system, no sysupdate config and no rollback test. State: PLANNED/BLOCKED.
+- **Snapshots and backup.** `shell/src/recovery.rs` models snapper/restic
+  engines, backup targets and restore views; `--test-recovery` (115 checks) is
+  HOST-VERIFIED with a scripted runner. Restore has not been proven on a
+  disposable Linux system.
+- **Recovery UI.** `shell/src/screens/recovery.rs` exists; the offline rescue
+  menu, the AetherOS Rescue boot entries and log/USB export are PLANNED (B6).
+- **Failure recovery.** The live image already handles a session failure: it
+  writes `/run/aether-session.log` and `/run/aether-doctor.log`, prints the
+  reason and log path on VT1/VT2, moves to VT2 and keeps one session start (B2
+  QEMU evidence in `release/b2-2026-12-17/B2_REPORT.md`).
+
+## Installability plan
+
+Nothing here is built or tested yet; these are the B8 and B6 deliverables.
+
+- **Persistence (8A, PLANNED).** Add a persistence boot entry and live-boot
+  persistence configuration on a persistence partition or overlay file.
+  Acceptance: a saved file, Wi-Fi profile and setting survive a QEMU reboot.
+- **Installer (8B, PLANNED).** Evaluate Calamares on Debian 13 and record
+  ADR-0017 (fallback: Debian live installer). Branding, locale, keyboard,
+  partitioning (automatic GPT + ESP + ext4 root with home inside, manual with
+  confirmation), unpackfs from the live squashfs, user creation and password
+  policy, hostname, bootloader and display manager. Add an "Install AetherOS"
+  entry; remove the `--debian-installer none` restriction for the installable
+  image.
+- **Partitioning and user creation (8B, PLANNED).** GPT, ESP, root filesystem;
+  a real user account with password; polkit/sudo without passwordless sudo;
+  correct fstab, initramfs and GRUB EFI entry. UEFI first, BIOS best effort.
+- **LUKS2 (8C, PLANNED).** Optional LUKS2 in the installer partition page with
+  clear forgotten-passphrase warnings; acceptance is an encrypted install that
+  boots with the passphrase in QEMU. If the Calamares flow cannot be completed,
+  ship the unencrypted installer and record encryption as PLANNED with the
+  exact blocker.
+- **Recovery alignment (8D/B6, PLANNED).** Installed GRUB gains an AetherOS
+  Rescue entry; `/usr/bin/aether-rescue` provides read-only diagnostics, log
+  export, guarded filesystem/bootloader/package repair and backup; destructive
+  branches are tested only on disposable QEMU disks.
+- **Acceptance gate.** A QEMU blank-disk install boots without the ISO to the
+  desktop, accepts a real user login, survives reboot with persistence and
+  boots an LUKS2 install with the passphrase; any unfinished step is recorded
+  PARTIAL or BLOCKED with its blocker.
+
+## Performance budgets
+
+Host measurements and Linux targets are kept separate; no Linux benchmark has
+been run and the B2 QEMU runs are functional checks, not benchmarks.
+
+| Item | Host measurement | Linux target | State |
+|---|---|---|---|
+| AI control plane memory | 26.7 MB working set (gate: `ai/scripts/measure-control-plane.py`) | Under 50 MB control plane; model memory reported separately | HOST-VERIFIED; Linux number NOT MEASURED |
+| Shell idle memory | Development ladder and tools in `design/renders/perf/MEMORY.md` | Idle desktop target about 455 MB estimated, gate under 1 GB on 4 GB RAM, 4 vCPU | Linux target from `ARCHITECTURE.md` estimates; NOT MEASURED in QEMU or hardware |
+| Frame pacing and GPU | Tools and tables in `design/renders/perf/FRAME_PACING.md` and `design/renders/perf/GPU.md` | Responsive compositor at 60 Hz on reference hardware | Host measurements only; frame time and input latency unmeasured on target |
+| Boot and login time | — | Not yet budgeted with a measured target | NOT MEASURED |
+| QEMU functional run | 4 vCPU, 4096 MiB RAM, `-vga std`, KVM | Boots to desktop with 0 failed units | VERIFIED in QEMU (functional, not timed) |
+
+## Build
+
+1. Host preparation: `scripts/bootstrap-debian.sh` on Debian 13.5 trixie; it
+   checks packages and tools and reported `bootstrap: 22 passed, 0 failed` in
+   B2 (evidence `release/b2-2026-12-17/host/bootstrap.log`).
+2. Gate first: `scripts/build-iso.sh` runs `tests/run-all.sh`,
+   `scripts/check-boot-assets.sh` (96 passed) and `scripts/lint-design.sh`
+   (195 checks).
+3. Image build: live-build config in `build/live/auto/config` with package
+   lists `build/live/config/package-lists/aether-core.list.chroot` and
+   `aether-desktop.list.chroot`, branding/defaults hooks in
+   `build/live/config/hooks/live/`, boot assets in
+   `build/live/config/includes.chroot/`. The B2 build used
+   `scripts/build-iso.sh --no-cosmic` on a clean clone; the final ISO was an
+   incremental rebuild after the failure-path fix.
+4. Output: ISO plus SHA-256 sidecar in `dist/`; the script backs up the previous
+   ISO instead of overwriting it silently (B2 change in `scripts/build-iso.sh`).
+5. Structure check: `scripts/check-iso.sh` checks sidecar, BIOS and UEFI El
+   Torito, hybrid MBR, kernel and initrd; it passed on both B2 ISOs.
+6. COSMIC source build remains optional and excluded by `--no-cosmic`; it has
+   not been run on the B2 host.
+
+## Quality assurance
+
+- **Host gate.** `bash tests/run-all.sh` covers unit tests, clean-clone boot
+  assets, design layout proofs, shell token tests, interaction suite, store,
+  recovery, release artifacts, hardware, power, connect, design lint, AI suite
+  and CLI smoke, documented counts, syntax, ShellCheck, structure, secrets and
+  the B3 blueprint test. Current result on this host: 26 passed, 0 failed,
+  1 skipped (the explicit SKIP is the 2 AI symlink tests on this unprivileged
+  Windows host). Historical B1/B2 records show 25 passed before B3.
+- **Documented counts.** `tests/check_counts.py` recomputes every quoted number
+  and fails on drift. `scripts/check-roadmap.py` checks all 23 specifications
+  and cited paths. `tests/test_blueprint.py` checks this document's headings,
+  linked paths, required ecosystem items, status labels and positive-claim
+  evidence links.
+- **QEMU regression.** `scripts/qa-b2.py` drives QEMU/KVM with QMP input for the
+  UEFI, BIOS, session/wizard/lock-screen and `nomodeset` failure modes, asserts
+  the captured guest state and saves screenshots and logs. Evidence lives in
+  `release/b2-2026-12-17/qa/`.
+- **Host self-tests.** `aether-shell --test-connect`, `--test-hardware`,
+  `--test-power`, `--test-store`, `--test-recovery`, `--test-organization`,
+  `--test-builder`, `--test-gaming`, `--test-dev` and the 393 synthetic-input
+  assertions run on Windows: HOST-VERIFIED.
+- **Not covered.** Physical hardware, installer, persistence, LUKS2, Secure
+  Boot, COSMIC, Linux AI daemon, AppArmor enforcement, firewall policy, package
+  install/remove, shutdown/reboot, Wi-Fi, Bluetooth, audio, suspend, external
+  displays, multidisk and restore are NOT TESTED.
+
+## Status matrix
+
+| Area | Status | Evidence | Open item |
+|---|---|---|---|
+| Clean-clone Linux build and ISO structure | **VERIFIED (QEMU host)** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/build/clean-build.log`; `release/b2-2026-12-17/build/fixed-build.log`; `scripts/check-iso.sh` | Cold rebuild not repeated after the fix; installer absent |
+| Boot to desktop under UEFI and BIOS | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/uefi/uefi-desktop.png`; `release/b2-2026-12-17/qa/bios/bios-desktop.png` | Physical boot NOT TESTED |
+| Session chain greetd -> cage -> aether-shell | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/session/session-guest-checks.txt` | COSMIC session PLANNED/BLOCKED |
+| Welcome wizard and lock-screen PAM | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/session/lock-wrong-password.png` | Physical PAM NOT TESTED |
+| `nomodeset` failure path and VT2 | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/failure/failure-vt2.png`; `release/b2-2026-12-17/qa/failure/failure-result.txt` | Physical failure path NOT TESTED |
+| Native shell and interaction suite | **HOST-VERIFIED** | `shell/tests/`; `tests/test_interactions.py`; `README.md` | Linux interaction pass limited to B2 wizard/lock; real service actions TARGET-UNVERIFIED |
+| Design tokens and lint | **HOST-VERIFIED** | `scripts/lint-design.sh`; `design/renders/live/` | Runtime theme watcher not implemented (ADR-0014) |
+| AI control plane and local inference | **HOST-VERIFIED** | `ai/tests/`; `ai/README.md`; `docs/AETHER_AI_TESTS.md` | Linux daemon, socket and AppArmor TARGET-UNVERIFIED (G3) |
+| Engines for control, health, focus, store, network, power, display, hardware, recovery | **HOST-VERIFIED** | `docs/IMPLEMENTATION_ROADMAP.md`; `shell/tests/`; `docs/V0_1_IMPLEMENTATION_MATRIX.md` | Real Linux service actions TARGET-UNVERIFIED; B4/B5 work planned |
+| Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
+| ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence, LUKS2, Secure Boot, shutdown/reboot missing |
+| `aether-connect` service | **PLANNED/BLOCKED** | `shell/src/connect/engine.rs` (service check); `docs/AETHER_CONNECT.md` | Implement crate and loopback tests in B7 |
+| Aether Rescue environment | **PLANNED/BLOCKED** | `shell/src/recovery.rs` (engine only) | Implement rescue binary and boot entries in B6 |
+| Installer, persistence, LUKS2, users | **PLANNED/BLOCKED** | `docs/ENGINEERING_PLAN.md` B8 | Build in B8 |
+| Physical hardware | **NOT TESTED** | `docs/HARDWARE_TEST_MATRIX.md` | 0 verified rows; out of scope on this host |
+| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md` | Installer, signing, physical matrix and security review missing |
+
+## Hardware test status
+
+Every hardware row stays **NOT TESTED**; no physical machine was used.
+
+| Hardware / function | Status | Evidence |
+|---|---|---|
+| Physical UEFI boot | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Physical BIOS boot | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Wi-Fi and Bluetooth | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Suspend and resume | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Audio and microphone | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Touchpad and keyboard | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| External displays (HDMI/DisplayPort) | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Secure Boot | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Battery and charging | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Webcam, printer, storage SMART | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| QEMU/KVM UEFI and BIOS desktop boot | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md` |
+| QEMU/KVM install and suspend | NOT TESTED | No installer exists |
+
+## Known limitations
+
+1. No physical hardware has been tested; 0 hardware matrix rows are verified.
+2. No installer, persistence, partitioning flow, LUKS2 or installed-system boot.
+3. No Secure Boot signing; the image is unsigned.
+4. COSMIC is not built; the desktop runs in cage with the shell as one window.
+5. The live image is live-only (`--debian-installer none`) and has passwordless
+   sudo for the live user; this is not the installed-system policy.
+6. Most shell engines are verified only against scripted/Windows backends;
+   Linux service actions (NetworkManager, PipeWire, UPower, polkit, nftables,
+   AppArmor, APT, Flatpak) are TARGET-UNVERIFIED.
+7. `aether-connect` service, `aether-rescue`, the AI daemon installation and the
+   A/B update model are not implemented.
+8. Browser has no web engine; voice and screen control are not implemented.
+9. Arabic localisation (shaping, bidi, RTL, font) is missing.
+10. Linux memory, frame pacing, boot time and idle numbers are not measured.
+11. The B2 final ISO was an incremental rebuild over the clean-clone build, not
+    a second cold build.
+12. Session and failure guest checks used direct kernel boot of the same ISO;
+    firmware-boot serial checks were not taken.
+13. The offscreen renderer reports "not implemented" on the Windows host; live
+    captures are produced in the environment where the renderer works.
+
+## Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Documentation drifts from the tree | False status claims | `tests/check_counts.py`, `scripts/check-roadmap.py`, `tests/test_blueprint.py`, update this file in every batch commit |
+| Blueprint goes stale as later batches land | Misleading source of truth | B4–B11 must update the status matrix and roadmap here before their commit |
+| QEMU functional runs mistaken for hardware support | Unsafe claims | QEMU label on every result; hardware matrix stays NOT TESTED |
+| Privilege prompts or service mutation in headless tests | Hung tests, broken host state | Disposable QEMU guests only; fixed argv lists; scripted runners for host tests |
+| COSMIC build fails on trixie toolchain | Optional session blocked | Keep cage path as default and working; COSMIC stays optional |
+| Installer or LUKS2 work breaks the live boot | Regression of the only bootable path | Run B2 QEMU regression after B8 changes; test installs on disposable disks |
+| Secrets in logs or package lists | Leakage | No telemetry ADR-0015; gate secrets check; never log network secrets |
+| Incremental build uses stale tree | Wrong image | `scripts/build-iso.sh` clears stage markers and replaces copied config (B2 fix); clean-clone build remains the reference |
+
+## Dependencies
+
+- **Build host:** Debian 13.5 trixie (WSL2 works), live-build, debootstrap,
+  squashfs-tools, xorriso, rustc/cargo 1.85.1, QEMU 10.0.13 with KVM, OVMF
+  2025.02 and SeaBIOS. Recorded in `release/b2-2026-12-17/B2_REPORT.md`.
+- **Host gate:** Python 3.11+ with `tomllib`, git, ShellCheck 0.12.0, Rust
+  toolchain, and the Windows release binary for self-tests. Recorded in
+  `docs/HOST_INSPECTION.md` and `README.md`.
+- **Runtime packages:** lists in `build/live/config/package-lists/`;
+  `scripts/check-packages.sh` checks package names against trixie.
+- **External blockers:** physical hardware (Tier 1–3), a second device for
+  Connect, a signing host, a management server/IdP, and a COSMIC build host.
+
+## Decision log
+
+The accepted decisions live in `docs/ADR.md` (16 records). Summary:
+
+| ADR | Decision | Status |
+|---|---|---|
+| ADR-0001 | Base: Debian 13 trixie | Accepted |
+| ADR-0002 | Kernel: Debian 6.12 LTS, no custom kernel | Accepted |
+| ADR-0003 | Updates: APT + systemd-sysupdate A/B | Accepted; A/B not implemented |
+| ADR-0004 | Filesystem: btrfs subvolumes in LUKS2 | Accepted target; installer plan in B8 decides exact format in ADR-0017 |
+| ADR-0005 | Desktop: COSMIC 1.12 from pinned source | Optional; not built; cage fallback used |
+| ADR-0006 | Rust + iced/libcosmic for future apps; native shell is egui (ADR-0016) | Accepted |
+| ADR-0007 | Apps: ship COSMIC's with a thin Aether layer | Superseded in practice by native shell screens; not claimed on Linux |
+| ADR-0008 | Sandboxing: Flatpak + bubblewrap + portals, AppArmor | Accepted; runtime untested |
+| ADR-0009 | Firewall: nftables default-deny inbound | Accepted; policy untested |
+| ADR-0010 | Secure Boot: Debian shim + MOK, honestly scoped | Planned/BLOCKED |
+| ADR-0011 | AI runtime: llama.cpp, on-demand, memory-capped; current tree Python CLI | Accepted; daemon not installed |
+| ADR-0012 | Voice: whisper.cpp + Piper (R2) | Not started |
+| ADR-0013 | Browser: Zen optional Flatpak (R2) | Not started; Zen-Lite shell exists |
+| ADR-0014 | Theme pipeline: one TOML, generated per toolkit | Partly built; build step and runtime watcher are PLANNED (`docs/ADR.md`) |
+| ADR-0015 | No telemetry, ads or crash uploads by default | Accepted and gated |
+| ADR-0016 | Native shell Rust + egui/glow, offscreen captures | Accepted; shell runs in QEMU under cage |
+
+B3 records no new ADR; ADR-0017 is reserved for the B8 installer evaluation.
+
+## Release qualification checklist
+
+Release 1 is **not qualified**. Each item is checked only with recorded
+evidence.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Clean-clone Linux build produces an ISO whose structure check passes | Done in B2 (QEMU host) | `release/b2-2026-12-17/B2_REPORT.md` |
+| ISO boots to desktop under UEFI and BIOS in QEMU | Done in B2 (QEMU only) | `release/b2-2026-12-17/B2_REPORT.md` |
+| Wizard, lock screen and `nomodeset` failure path in QEMU | Done in B2 (QEMU only) | `release/b2-2026-12-17/B2_REPORT.md` |
+| Host gate green with documented counts, roadmap and blueprint checks | Done on host; gate has 1 justified AI skip | `tests/run-all.sh`; `MISSION_LOG.md` |
+| Blueprint exists with evidence-based status and passes its test | Done in B3 | `tests/test_blueprint.py`; this file |
+| Installer installs to a blank QEMU disk and boots without the ISO | Not started | B8 |
+| Persistence survives reboot; real user login; no passwordless sudo | Not started | B8 |
+| Optional LUKS2 install boots with passphrase | Not started | B8 |
+| AetherOS Rescue entry boots and exports diagnostics | Not started | B6 |
+| Real package install/remove/update through the Store | Not started | B5 |
+| Linux integration probe for control, health, focus, network, power, audio, display | Not started | B4 |
+| Connect service loopback pair/transfer tests in the image | Not started | B7 |
+| Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Not started | B9 |
+| Performance numbers (boot, login, idle memory, launch) on the target | Not started; no Linux benchmarks | B10 |
+| Physical hardware matrix, physical boot and hardware functions | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
+| Signed artifact and Secure Boot story | Not started | B8/B9 |
+
+## Roadmap
+
+Status after Batch B3 on branch `mission/aether-os-2026-12`:
+
+| Batch | Name | Status |
+|---|---|---|
+| B0 | Checkpoint and source-control integrity | Done |
+| B1 | Host gate fixes and documentation truth | Done |
+| B2 | Linux build, boot and session verification | Done (QEMU only; no physical hardware) |
+| B3 | Master blueprint and truth pass | Done (this document, `tests/test_blueprint.py`, doc truth pass) |
+| B4 | Control Centre, System Health and Focus integration | Not started |
+| B5 | App Shelf / Store real package backend | Not started |
+| B6 | Aether Rescue offline environment | Not started |
+| B7 | Aether Connect service | Not started |
+| B8 | Installer, persistence, encryption, users | Not started |
+| B9 | Security hardening and security review | Not started |
+| B10 | Performance, regression and release qualification | Not started |
+| B11 | Handoff and final report | Not started |
+
+B11 and every later batch must update this blueprint, re-run
+`python tests/test_blueprint.py`, and keep hardware rows NOT TESTED until a
+physical run is recorded.
+
+## Evidence index
+
+- `release/b2-2026-12-17/B2_REPORT.md` — B2 host, build, QEMU results, evidence
+  index and open items.
+- `docs/ENGINEERING_PLAN.md` — mission constraints, batch definitions and B0–B2
+  records.
+- `docs/IMPLEMENTATION_ROADMAP.md` — 23 specifications, milestones, gap
+  register and blocked-item inventory.
+- `docs/V0_1_IMPLEMENTATION_MATRIX.md` — reconciled implementation matrix.
+- `docs/HARDWARE_TEST_MATRIX.md` — hardware slots, all NOT TESTED.
+- `docs/RUNBOOK_BUILD_HOST.md` — build host setup and first-run guidance.
+- `docs/RELEASE_v0.0.1.md` — release notes for the 15 December image.
+- `BOOT_READINESS.md`, `BOOT_REPORT.md` — boot readiness history and 15
+  December report.
+- `ARCHITECTURE.md` — architecture, service table and memory estimates.
+- `docs/ADR.md` — architecture decision records.
+- `docs/THREAT_MODEL.md` — assets, adversaries, mitigations and residual risk.
+- `MISSION_LOG.md` — chronological record including B0, B1, B2 and B3.
+- `README.md` — front page summary and documented counts.
+- `tests/run-all.sh` — host gate that runs the blueprint test.
+- `scripts/qa-b2.py` — QEMU B2 driver used for the committed evidence.
+- `scripts/check-iso.sh`, `scripts/check-boot-assets.sh`,
+  `scripts/lint-design.sh`, `scripts/check-roadmap.py`,
+  `tests/check_counts.py`, `tests/test_blueprint.py` — automated checks.

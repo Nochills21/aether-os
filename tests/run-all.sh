@@ -78,6 +78,18 @@ else
     skip "git: clean-clone boot assets (no Python 3.11+ or git)"
 fi
 
+# 1b-ter. master blueprint truth --------------------------------------------
+if [ -n "$PY" ]; then
+    if out=$("$PY" "$ROOT/tests/test_blueprint.py" 2>&1); then
+        pass "docs: master blueprint truth ($(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'ok'))"
+    else
+        fail "docs: master blueprint truth"
+        printf '%s\n' "$out" | tail -30
+    fi
+else
+    skip "master blueprint (no Python 3.11+)"
+fi
+
 # 1c. theme generator -------------------------------------------------------
 if [ -n "$PY" ]; then
     if out=$("$PY" "$ROOT/tests/test_theme_generator.py" 2>&1); then
@@ -354,6 +366,8 @@ required=(
     "docs/AETHER_AI_SECURITY.md"
     "docs/AETHER_AI_TESTS.md"
     "ai/packaging/apparmor/usr.bin.aether-ai"
+    "Aether_OS_Master_Build_Blueprint.md"
+    "tests/test_blueprint.py"
 )
 missing=0
 for rel in "${required[@]}"; do
