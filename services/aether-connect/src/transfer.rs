@@ -50,6 +50,19 @@ fn sha256_of_path(path: &Path) -> io::Result<String> {
     Ok(sha256_file(path)?.0)
 }
 
+/// Open the `.part` file for writing without following a symlink, so a
+/// pre-planted link in the receive folder cannot redirect the write.
+fn open_receive_file(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.create(true).write(true).read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    options.open(path)
+}
+
 /// Receiver side of `send`.
 pub fn serve_send(
     session: &mut Session,
@@ -76,7 +89,7 @@ pub fn serve_send(
         0
     };
     let offset = if existing > 0 && existing <= size { existing } else { 0 };
-    let mut file = OpenOptions::new().create(true).write(true).read(true).open(&part)?;
+    let mut file = open_receive_file(&part)?;
     if offset == 0 {
         file.set_len(0)?;
     } else {
@@ -330,7 +343,7 @@ pub fn client_fetch(
     if offset > total {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "resume offset is past the file end"));
     }
-    let mut file = OpenOptions::new().create(true).write(true).read(true).open(&part)?;
+    let mut file = open_receive_file(&part)?;
     if offset == 0 {
         file.set_len(0)?;
     } else {
@@ -494,5 +507,21 @@ mod tests {
             let mode = fs::metadata(server_paths.received.join("big.bin")).unwrap().permissions().mode();
             assert_eq!(mode & 0o111, 0, "received file must not be executable");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn receive_file_refuses_a_symlink_at_the_part_path() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("aether-connect-symlink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let target = base.join("target.txt");
+        fs::write(&target, b"keep").unwrap();
+        let part = base.join("incoming.bin.part");
+        symlink(&target, &part).unwrap();
+        assert!(open_receive_file(&part).is_err(), "a symlink at the .part path must be refused");
+        assert_eq!(fs::read(&target).unwrap(), b"keep");
+        let _ = fs::remove_dir_all(&base);
     }
 }

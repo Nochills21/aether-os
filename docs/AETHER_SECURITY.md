@@ -132,9 +132,28 @@ It never stores a password and never compares a hash itself.
 - `Escape` clears the field; it never unlocks. Only a successful check removes
   the lock screen.
 
-The Linux PAM path is compiled but has not run on a Linux boot. The Windows
-path was exercised with a deliberately wrong password; it refused the input.
+The Linux PAM path ran in the B2 QEMU session: a wrong password showed the error
+and `/run/aether-session.log` recorded `auth: pam_authenticate failed`, and the
+wizard password then unlocked the desktop. Physical PAM remains NOT TESTED. The
+Windows path was exercised with a deliberately wrong password; it refused the
+input.
 
 ## 11. Companion implementation note
 
 The implementation contract and test harness live alongside the code in the AetherOS shell. This document is the user-facing description of what the center does and how it behaves.
+
+## 12. Security review (Batch B9)
+
+The B9 security review is recorded in `SECURITY-REVIEW.md` at the repository
+root. It covers the installer, rescue environment, package installation and
+privilege prompts, firewall/AppArmor defaults, Aether Connect and the
+supply chain. Result: no open critical or high finding. Fixed in B9: Connect
+beacon source filtering, bounded and expiring pairing entries, wrong-code
+throttling, `O_NOFOLLOW` on `.part` files, the over-broad `aether-*` hostname
+rule, and token-shaped test fixtures. Open but explained: `snow` 0.10.0
+(medium, mitigated; fixed version needs rustc 1.87), `curve25519-dalek` 4.1.3
+(low; affected backend only compiled by nightly rustc), `quick-xml` 0.30.0
+(high CVSS but build-time only, not reachable at runtime) and six unmaintained
+crate notices. `gitleaks` is clean after documented allowlists. The Security
+Center still reports what it can verify, does not invent a score, and does not
+claim AppArmor or firewall-enforcement checks that were not run in a guest.

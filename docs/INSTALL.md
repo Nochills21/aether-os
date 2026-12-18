@@ -154,7 +154,24 @@ ADR-0004 record the intended design; do not rely on them. The supported
 recovery path in 0.0.1 is AetherOS Rescue plus restic backups on a separate
 disk (Aether Recovery window).
 
-## 5. Verification status
+## 5. Security defaults after install
+
+Verified by static review and the Batch B8 QEMU install stages (details in
+`SECURITY-REVIEW.md`):
+
+- The installed system has no passwordless sudo: the live rule
+  `/etc/sudoers.d/010-live-user` and any `NOPASSWD` sudoers file are removed,
+  sudoers is checked with `visudo -cf` first, the root account stays locked,
+  and the live user is removed when a different account is created.
+- Secrets never appear on a command line. The LUKS passphrase goes to
+  `cryptsetup --key-file -` on stdin and the account password to `chpasswd` on
+  stdin; secret files given to the installer must be mode 0600.
+- `nftables.service` is enabled with a default-deny inbound policy; no inbound
+  port is open by default. There is no telemetry and no crash uploader.
+- APT uses signed repository metadata; no insecure APT flags are configured.
+- There is no recovery key for LUKS2, and `/boot` is not encrypted.
+
+## 6. Verification status
 
 Recorded in `MISSION_LOG.md` Batch B8 and `docs/ENGINEERING_PLAN.md`:
 

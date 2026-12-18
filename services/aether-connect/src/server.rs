@@ -31,6 +31,13 @@ pub struct ListenConfig {
     pub quiet: bool,
 }
 
+/// A pairing code stays valid for two minutes, and only 32 pairings may wait
+/// at once, so a stall can neither grow the map nor keep a code alive forever.
+const PENDING_TTL: Duration = Duration::from_secs(120);
+const MAX_PENDING: usize = 32;
+/// Slow down each wrong code so an attacker cannot brute-force a handshake.
+const WRONG_CODE_DELAY: Duration = Duration::from_millis(250);
+
 struct PendingEntry {
     code: String,
     attempts: u8,
@@ -38,6 +45,11 @@ struct PendingEntry {
     name: String,
     kind: String,
     os: String,
+    created: Instant,
+}
+
+fn prune_pending(pending: &mut HashMap<String, PendingEntry>, now: Instant) {
+    pending.retain(|_, entry| now.saturating_duration_since(entry.created) < PENDING_TTL);
 }
 
 pub fn run_listener(paths: &Paths, config: &ListenConfig) -> io::Result<i32> {
@@ -150,6 +162,12 @@ fn handle_session(
                 .unwrap_or_else(|| id.clone());
             let kind = fields.get("kind").cloned().unwrap_or_else(|| "laptop".into());
             let os = fields.get("os").cloned().unwrap_or_else(|| "linux".into());
+            let now = Instant::now();
+            prune_pending(pending, now);
+            if !pending.contains_key(&client_key) && pending.len() >= MAX_PENDING {
+                session.send_text("ERROR too many pairings in progress")?;
+                return Ok(());
+            }
             let code = pairing_code(&session.handshake_hash, &client_public, local_public);
             pending.insert(
                 client_key.clone(),
@@ -160,6 +178,7 @@ fn handle_session(
                     name,
                     kind,
                     os,
+                    created: now,
                 },
             );
             if !config.quiet {
@@ -173,6 +192,11 @@ fn handle_session(
                 session.send_text("ERROR no pairing in progress")?;
                 return Ok(());
             };
+            if entry.created.elapsed() >= PENDING_TTL {
+                pending.remove(&client_key);
+                session.send_text("ERROR pairing expired; start again")?;
+                return Ok(());
+            }
             if !constant_time_eq(&entry.code, &code) {
                 let attempts = entry.attempts.saturating_add(1);
                 if attempts >= state::MAX_PAIRING_ATTEMPTS {
@@ -187,6 +211,7 @@ fn handle_session(
                         state::MAX_PAIRING_ATTEMPTS - attempts
                     ))?;
                 }
+                std::thread::sleep(WRONG_CODE_DELAY);
                 return Ok(());
             }
             let entry = pending.remove(&client_key).expect("pending entry exists");
@@ -290,4 +315,39 @@ fn handle_session(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(created: Instant) -> PendingEntry {
+        PendingEntry {
+            code: "123456".into(),
+            attempts: 0,
+            id: "peer".into(),
+            name: "Peer".into(),
+            kind: "laptop".into(),
+            os: "linux".into(),
+            created,
+        }
+    }
+
+    #[test]
+    fn expired_pairing_entries_are_pruned() {
+        let now = Instant::now();
+        let mut pending = HashMap::new();
+        pending.insert("fresh".to_string(), entry(now));
+        pending.insert("stale".to_string(), entry(now - PENDING_TTL - Duration::from_secs(1)));
+        prune_pending(&mut pending, now);
+        assert!(pending.contains_key("fresh"));
+        assert!(!pending.contains_key("stale"));
+    }
+
+    #[test]
+    fn pending_constants_are_bounded() {
+        assert!(MAX_PENDING > 0 && MAX_PENDING <= 64);
+        assert!(PENDING_TTL <= Duration::from_secs(300));
+        assert!(!WRONG_CODE_DELAY.is_zero());
+    }
 }

@@ -26,7 +26,7 @@ pub fn is_on_link(address: &str) -> bool {
             return is_private_v4(ip);
         }
         let low = host.to_ascii_lowercase();
-        return low.ends_with(".lan") || low.starts_with("aether-");
+        return low.ends_with(".lan");
     }
     false
 }
@@ -74,6 +74,8 @@ mod tests {
             "2001:db8::1",
             "2606:4700::1111",
             "example.com",
+            "aether-peer",
+            "aether-peer:41338",
             "https://192.168.1.1",
         ] {
             assert!(!is_on_link(address), "{address} should be rejected");

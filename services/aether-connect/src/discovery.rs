@@ -2,7 +2,7 @@
 //! Discovery only runs for the duration of the `devices` command.
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -331,6 +331,12 @@ fn run_avahi_browse(timeout: Duration) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+/// A discovery packet is only trusted when its source address is on-link too,
+/// so an off-link sender cannot inject a beacon with a private address in it.
+fn beacon_source_is_on_link(source: IpAddr) -> bool {
+    is_on_link(&source.to_string())
+}
+
 /// Send one UDP query, collect beacons for the timeout, then try mDNS. Every
 /// advertisement is checked against the local-link guard.
 pub fn discover(timeout: Duration, discovery_port: u16) -> DiscoveryResult {
@@ -354,7 +360,11 @@ pub fn discover(timeout: Duration, discovery_port: u16) -> DiscoveryResult {
             let remaining = timeout - elapsed;
             let _ = socket.set_read_timeout(Some(remaining.min(Duration::from_millis(25))));
             match socket.recv_from(&mut buffer) {
-                Ok((length, _source)) => {
+                Ok((length, source)) => {
+                    if !beacon_source_is_on_link(source.ip()) {
+                        rejected += 1;
+                        continue;
+                    }
                     let text = String::from_utf8_lossy(&buffer[..length]);
                     for line in text.lines() {
                         let Some(mut advert) = parse_beacon(line) else { continue };
@@ -535,5 +545,24 @@ mod tests {
     #[test]
     fn quality_is_measured_from_latency() {
         assert!(quality_from_latency(Duration::from_millis(1)) > quality_from_latency(Duration::from_millis(100)));
+    }
+
+    #[test]
+    fn only_on_link_sources_are_trusted_for_beacons() {
+        for source in [
+            "127.0.0.1".parse::<IpAddr>().unwrap(),
+            "192.168.1.20".parse::<IpAddr>().unwrap(),
+            "10.1.2.3".parse::<IpAddr>().unwrap(),
+            "fe80::1".parse::<IpAddr>().unwrap(),
+        ] {
+            assert!(beacon_source_is_on_link(source), "{source} should be accepted");
+        }
+        for source in [
+            "8.8.8.8".parse::<IpAddr>().unwrap(),
+            "203.0.113.9".parse::<IpAddr>().unwrap(),
+            "2001:db8::1".parse::<IpAddr>().unwrap(),
+        ] {
+            assert!(!beacon_source_is_on_link(source), "{source} should be rejected");
+        }
     }
 }

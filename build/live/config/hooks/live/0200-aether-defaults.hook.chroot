@@ -55,7 +55,7 @@ table inet aether {
         icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
 
         # mDNS/SSDP, only while the printing feature is enabled
-        # (aether-firewall.service toggles this set)
+        # (the firewall UI opens this set while printing is enabled)
         udp dport 5353 ip saddr @mdns_allowed accept
 
         # Explicit no-log drop for the noisiest scans; rate-limit the rest.

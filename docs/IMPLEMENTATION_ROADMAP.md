@@ -110,7 +110,7 @@ early implementation, not as Release 1 scope.
 | M4 — Core applications | Files, Settings, Monitor, Store, Recovery, Hardware, Power, Network, Display & Audio, Assistant | M3 | **PASS/LIMITED** — engines and UI verified here; real Linux service calls untested |
 | M5 — Aether AI V1 | Control plane, on-device inference, Broker, tools, privacy dashboard, reminders | M4, S01–S06 | **PASS on Windows; Linux daemon BLOCKED** |
 | M6 — Management edition | Organization Mode console and Organization Builder, shared catalogs, policy trust, deployment model | M4, M5 | Console and builder **PASS/LIMITED**; policy signatures verify with a pinned Ed25519 key; transport, signing and ISO production **BLOCKED** |
-| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — live ISO exists and boots in QEMU (B2, 17 Dec 2026); B8 added the installer and QEMU install/persistence/LUKS2 evidence on a repacked ISO, but a fresh full live-build, physical matrix, signed artifact and security review remain open |
+| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — live ISO exists and boots in QEMU (B2, 17 Dec 2026); B8 added the installer and QEMU install/persistence/LUKS2 evidence on a repacked ISO, and B9 completed the security review (`SECURITY-REVIEW.md`, no open critical/high), but a fresh full live-build, physical matrix and signed artifact remain open |
 | M8 — Advanced AI | Voice, screen control, multi-step planning from a real model, user skills | M5 | **NOT STARTED** (planning partially implemented) |
 | M9 — Optional ecosystems | Zen-Lite, Gaming, Dev, Connect hardening | M3, M4 | Native implementations **PASS/LIMITED**; B7 adds the `aether-connect` service with loopback pair/transfer tests, a repacked-ISO check and a QEMU guest probe; a fresh full live-build and a real second device remain **NOT TESTED**/**BLOCKED** |
 | M10 — Managed fleet | Remote assistance, hosted/self-hosted transport, IdP sign-in, update delivery | M6, M7 | **NOT STARTED** (interfaces modelled) |
@@ -306,10 +306,10 @@ results refreshed 17 December 2026 after B1.
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
-| `bash tests/run-all.sh` | **28 passed, 0 failed, 0 skipped** after B6 (B4 recorded 27 passed, 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; no section skipped on this run; documented-count check green) |
+| `bash tests/run-all.sh` | **30 passed, 0 failed, 0 skipped** after B9 (B8 recorded 29, B6 recorded 28, B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; no section skipped on this run; documented-count check green) |
 | `python tests/test_rescue.py` | 13 tests pass (B6): rescue script, systemd unit, greetd drop-in, bootloader hook simulation, boot-asset/ISO checks, Recovery window link and docs |
 | `bash scripts/check-boot-assets.sh` | 129 passed, 0 failed (B6): adds rescue script, unit, drop-in, hook, boot entries and bounded doctor log export |
-| `cargo test --manifest-path services/aether-connect/Cargo.toml` | **21 unit + 2 loopback tests pass** (B7) on the Windows host and WSL Debian 13.5 with rustc 1.85.1 (`snow = "=0.10.0"` pinned for that toolchain): local-link filter, code derivation, path traversal, digest compare, protocol lines, 0600 state files, cancel/resume; two-process loopback pair, connect, capability, send/fetch digest, cancel/resume and revoke |
+| `cargo test --manifest-path services/aether-connect/Cargo.toml` | **25 unit + 2 loopback tests pass** (B9) on the Windows host and WSL Debian 13.5 with rustc 1.85.1 (`snow = "=0.10.0"` pinned for that toolchain): local-link filter, code derivation, path traversal, digest compare, protocol lines, 0600 state files, cancel/resume; B9 adds beacon source filter, pairing expiry and `.part` symlink refusal; two-process loopback pair, connect, capability, send/fetch digest, cancel/resume and revoke |
 | `python tests/test_connect.py` | 10 tests pass (B7 adds 5 service tests: crate sources, build/check/CI wiring, docs and threat model, crate tests, release binary `--version`) |
 | `bash scripts/check-boot-assets.sh` | 149 passed, 0 failed (B7): adds connect crate files, build installation, executable and `--version` checks |
 | `aether-connect --version` / `devices` on WSL Debian 13.5 | `aether-connect 1.0` and exit 0 (empty listing, no error) with the release binary built by rustc 1.85.1 |
@@ -415,8 +415,9 @@ Batch B7, recorded 18 December 2026 on the Windows host and the WSL Debian
 six-digit code derived on both sides from the handshake hash, private key and
 capability files (mode 0600), streamed send/fetch with progress, resume, cancel
 and SHA-256 verification, path-traversal refusal and revoke on both sides.
-`cargo test --manifest-path services/aether-connect/Cargo.toml` reports 21 unit
-tests and 2 loopback integration tests passing on both hosts;
+`cargo test --manifest-path services/aether-connect/Cargo.toml` reports 25 unit
+tests and 2 loopback integration tests passing on both hosts (B9 adds three
+hardening tests);
 `aether-connect --version` and `devices` run on WSL; `scripts/build-iso.sh`,
 `scripts/check-iso.sh`, `scripts/check-boot-assets.sh` and
 `.github/workflows/gate.yml` include the crate and binary. A repacked B6 image
@@ -424,8 +425,9 @@ carrying the WSL-built binary passed `scripts/check-iso.sh` (35 passed, 0
 failed) and booted in QEMU/KVM: as user aether, `--version` printed
 `aether-connect 1.0` and `devices` exited 0 with no devices; the guest Connect
 window was not clicked. Not run, and therefore not claimed: a fresh full
-live-build, a real phone or second computer (NOT TESTED), Bluetooth or a real
-avahi daemon, an opened firewall port, and the B9 security review.
+live-build, a real phone or second computer (NOT TESTED), Bluetooth, a real
+avahi daemon or an opened firewall port. The B9 security review is recorded in
+`SECURITY-REVIEW.md`.
 
 Batch B8, recorded 18 December 2026 on the Windows host and the WSL Debian
 13.5 host with QEMU 10.0.13/KVM: the text installer
@@ -451,6 +453,26 @@ reboot; LUKS2 install boots with the passphrase and maps
 run, and therefore not claimed: a fresh full live-build, the Calamares
 graphical flow and its LUKS flow, Secure Boot, and any physical install or
 physical hardware.
+
+Batch B9, recorded 18 December 2026 on the Windows host and the WSL Debian
+13.5 host: the security review is in `SECURITY-REVIEW.md` and `tests/test_no_kiln_klim.py`
+is wired into `tests/run-all.sh`. Fixed: Connect UDP beacon source-address
+filtering, pairing-entry expiry (120 s) and cap (32) with a 250 ms delay per
+wrong code, `O_NOFOLLOW` on `.part` files, the over-broad `aether-*` hostname
+rule, runtime-assembled redaction fixtures, the nftables hook comment and the
+extended threat model. `.gitleaks.toml` allowlists two documented false
+positives (a historical test-fixture token and kernel boot-log key ids).
+`gitleaks` history (48 commits) and tracked-tree scans are clean;
+`osv-scanner` reports 11 advisories across 10 packages (2 High-CVSS
+build-time-only `quick-xml`, 1 medium `snow`, 1 low `curve25519-dalek`, 6
+unmaintained notices), each classified with owner and mitigation in
+`SECURITY-REVIEW.md`; no open critical or high finding. Connect crate tests:
+25 unit + 2 loopback pass on WSL Debian 13.5 with rustc 1.85.1;
+`aether-shell --test-security` exits 0; `bash tests/run-all.sh` reports 30
+passed, 0 failed, 0 skipped. Not run, and therefore not claimed: a fresh full
+live-build carrying the B9 changes (the ISO evidence is the repacked B8
+image), a QEMU guest re-probe of the Connect hardening, AppArmor enforcement
+and the firewall printing toggle.
 
 ## Dependency-ordered work queue
 

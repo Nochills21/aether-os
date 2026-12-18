@@ -38,7 +38,7 @@ the QEMU guest probe of a rebuilt ISO was not run, and no physical hardware was
 tested. Batch B7 (18 December 2026) adds the native `aether-connect` service in
 `services/aether-connect/`: local-link discovery, Noise IK pairing with a
 six-digit code, streamed send/fetch with resume, cancel and SHA-256 checks,
-per-device capabilities and revoke, with 21 unit tests and a two-process
+per-device capabilities and revoke, with 24 unit tests (B9 adds three) and a two-process
 loopback test (host and WSL Debian 13.5). A repacked image passed
 `scripts/check-iso.sh` (35 checks) and a QEMU/KVM guest ran `aether-connect
 --version` and `devices`. A fresh full live-build and a real second device were
@@ -55,7 +55,13 @@ a live desktop screendump; `scripts/check-iso.sh` passes 47 checks,
 `tests/test_install.py` passes 11 tests and `scripts/check-boot-assets.sh`
 passes 197 checks. The ISO was a repack of the B2/B7 image, not a fresh full
 live-build; physical installs, the Calamares GUI/LUKS flow and Secure Boot are
-not tested.
+not tested. Batch B9 (18 December 2026) is the security hardening and review
+batch, recorded in [SECURITY-REVIEW.md](SECURITY-REVIEW.md): Connect
+discovery/pairing/transfer hardening, runtime-assembled redaction fixtures, a
+`gitleaks` clean scan with documented allowlists, `osv-scanner` advisories
+classified with owners (no open critical or high finding), an extended threat
+model, and the `tests/test_no_kiln_klim.py` exclusion check in the gate. The B9
+source changes are not in the repacked B8 ISO.
 
 ## Liquid Desktop
 
@@ -238,7 +244,7 @@ CI gate covers it.
 | 17 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 129 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 131 paths | `scripts/check-roadmap.py` |
 | 143 AI tests (2 symlink tests skip without symlink privilege; 5 real-runtime tests skip without the fetched runtime) | `ai/tests` suite |
 | 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 117 recovery self-test checks | `aether-shell --test-*` |
 

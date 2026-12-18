@@ -418,6 +418,7 @@ required=(
     "build/live/config/includes.chroot/etc/calamares/settings.conf"
     "docs/INSTALL.md"
     "tests/test_install.py"
+    "tests/test_no_kiln_klim.py"
     "scripts/qa-install.sh"
     "scripts/qa_install_driver.py"
 )
@@ -426,6 +427,20 @@ for rel in "${required[@]}"; do
     [ -e "$ROOT/$rel" ] || { fail "missing required file: $rel"; missing=1; }
 done
 [ "$missing" -eq 0 ] && pass "structure: ${#required[@]} required files present"
+
+# 5b. excluded projects stay out of code -----------------------------------
+if [ -n "$PY" ] && command -v git >/dev/null 2>&1; then
+    if out=$("$PY" "$ROOT/tests/test_no_kiln_klim.py" 2>&1); then
+        pass "scope: no excluded project name outside documentation"
+    else
+        fail "scope: excluded project name found outside documentation"
+        printf '%s\n' "$out" | tail -20
+    fi
+elif [ -z "$PY" ]; then
+    skip "scope: excluded project names (no Python 3.11+)"
+else
+    skip "scope: excluded project names (no git)"
+fi
 
 # 6. no secrets or TODO-success markers in shipped trees -------------------
 if grep -rIn --exclude-dir=.git -E '(BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key *= *"[A-Za-z0-9]{16,})' \

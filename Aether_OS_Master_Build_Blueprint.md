@@ -1,6 +1,6 @@
 # AetherOS Master Build Blueprint
 
-Status: current as of Batch B3 (18 December 2026), branch
+Status: current as of Batch B9 (18 December 2026), branch
 `mission/aether-os-2026-12`. This is the single evidence-based source of truth
 for what AetherOS is, what is built, what is verified, and what is planned.
 Where this document and an older page disagree, this document and the newest
@@ -179,11 +179,11 @@ B6, B7 and B8 rows name their own evidence in `MISSION_LOG.md`.
 | `NetworkManager`, `iw`, `rfkill` | Installed | Not probed in QEMU | Wi-Fi/Ethernet real use TARGET-UNVERIFIED |
 | `pipewire`, `wireplumber`, `bluez` | Installed | Not probed in QEMU | Audio/Bluetooth TARGET-UNVERIFIED |
 | `udisks2`, `snapper`, `cryptsetup`, `btrfs-progs` | Installed | LUKS2 root boot is exercised by the B8 QEMU encrypted-install stage; snapshots and btrfs are not exercised | Storage/snapshot TARGET-UNVERIFIED; ADR-0004 btrfs layout PLANNED |
-| `nftables`, `apparmor`, `polkitd`, `sudo`, `flatpak` | Installed | Firewall policy and AppArmor enforcement not probed | TARGET-UNVERIFIED |
+| `nftables`, `apparmor`, `polkitd`, `sudo`, `flatpak` | Installed; defaults hook writes `/etc/nftables.conf`, enables `nftables.service` and `apparmor.service` | Guest probe saw the nftables drop log for UDP 41337 (B7); AppArmor enforcement and the printing toggle not probed | Partial; AppArmor TARGET-UNVERIFIED |
 | `cups` | Installed | Not probed | Printer TARGET-UNVERIFIED |
 | `systemd-timesyncd`, `systemd-zram-generator` | Installed | Not measured | zram not measured |
 | `aether-session`, `aether-doctor`, `aether-shell` | Installed in the image | QEMU session and failure runs | `kbd` 2.7.1-2 provides `chvt` and `fgconsole` |
-| `aether-connect` | Installed (B7) | Crate tests, loopback pair/transfer, WSL and QEMU guest probe of a repacked image (`--version`, `devices`) passed; fresh full live-build not run | Real second device NOT TESTED; security review in B9 |
+| `aether-connect` | Installed (B7) | Crate tests (24 unit + 2 loopback, B9), WSL and QEMU guest probe of a repacked image (`--version`, `devices`) passed; fresh full live-build not run | Real second device NOT TESTED; B9 review in `SECURITY-REVIEW.md`; B9 fixes not in the repacked ISO |
 | `aether-rescue` | Installed (B6) | QEMU rescue boot: unit active, no desktop session, summary and 12-file log export | Repair branches TARGET-UNVERIFIED |
 | `aether-installer`, launcher, `calamares-post.sh` | Installed (B8) | Text installer blank-disk QEMU results in `MISSION_LOG.md` Batch B8; static checks in `scripts/check-iso.sh` | Calamares GUI flow TARGET-UNVERIFIED; physical installs NOT TESTED |
 | `calamares` 3.3.14, `squashfs-tools` | Installed in the B8 image | Static configuration checks in `scripts/check-iso.sh` (`/etc/calamares/**`) | GUI flow TARGET-UNVERIFIED |
@@ -237,7 +237,7 @@ real Linux functionality and record what cannot act.
 | App Shelf | Curated app catalog and package management | P1 | B5: APT backend in `shell/src/store.rs` with fixed argv, `pkexec` authentication, `apt-cache search/policy/show`, repository origin and signature state, failure messages and wrong-id refusal; `shell/src/screens/store.rs` shows live search and trust rows; Flatpak stays optional. HOST-VERIFIED and WSL Debian 13.5 `--store-probe` install/remove; QEMU guest TARGET-UNVERIFIED | B5 |
 | Rescue | Offline recovery menu and boot entry without the desktop | P1 | B6: `/usr/bin/aether-rescue` POSIX menu (`build/live/config/includes.chroot/usr/bin/aether-rescue`), `aether-rescue.service` gated on `aether.rescue=1`, greetd drop-in, GRUB and syslinux rescue entries; QEMU guest rescue boot ran summary and log export with no desktop session; repair branches TARGET-UNVERIFIED; physical hardware NOT TESTED | B6 |
 | Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | B4: profiles apply to the real notification store (`dnd`, `important_only`), shell volume and Linux `pactl`, theme, desktop and shortcuts; optional schedule off by default writes one local user timer (`shell/src/focus.rs`, `shell/src/app.rs`); HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
-| Connect | Discover, pair, connect and transfer files with another Aether device | P1 | B7: native `aether-connect` crate (`services/aether-connect/src/main.rs`): local-link discovery, Noise IK pairing through `snow` with a six-digit handshake code, send/fetch with resume, cancel and SHA-256 verification, per-device capabilities and revoke; 21 unit tests and a two-process loopback test pass on the host and WSL Debian 13.5 with rustc 1.85.1; shell engine/window and 130 checks unchanged | B7 |
+| Connect | Discover, pair, connect and transfer files with another Aether device | P1 | B7: native `aether-connect` crate (`services/aether-connect/src/main.rs`): local-link discovery, Noise IK pairing through `snow` with a six-digit handshake code, send/fetch with resume, cancel and SHA-256 verification, per-device capabilities and revoke; 24 unit tests and a two-process loopback test pass on the host and WSL Debian 13.5 with rustc 1.85.1 (B9 adds three); shell engine/window and 130 checks unchanged | B7/B9 |
 | Welcome | First-boot wizard for language, account, Wi-Fi, privacy and personalisation | P0 | `shell/src/screens/welcome.rs` exists; **VERIFIED in QEMU** (B2 wizard captures and account step) | Done (B2); polish in B4/B8 |
 | Quick Settings | Fast access to theme, volume, brightness, connectivity and display from the notification footer | P1 | Shares Control Center state (`shell/src/screens/control.rs`, `shell/src/screens/menus.rs`); B4 adds the service availability block and a link to Settings → System; HOST-VERIFIED, real services TARGET-UNVERIFIED | B4 |
 | Search | Universal search across apps, settings, actions, desktops, files and terminal | P1 | `shell/src/palette.rs`; HOST-VERIFIED; file walk is shallow (depth 2, 240 entries) | B4 |
@@ -261,8 +261,11 @@ real Linux functionality and record what cannot act.
   NOT TESTED.
 - **Firewall and sandboxing.** The image installs nftables, AppArmor, polkitd,
   bubblewrap and Flatpak; ADR-0008 and ADR-0009 specify the sandbox and
-  default-deny firewall. Their rules are not loaded or probed as part of B2;
-  state is TARGET-UNVERIFIED, and policy enforcement at the OS layer is gap G10.
+  default-deny firewall. The defaults hook writes a default-deny inbound
+  policy to `/etc/nftables.conf` and enables `nftables.service` and
+  `apparmor.service`; the B7 guest probe saw the nftables drop log for
+  UDP 41337. AppArmor enforcement, the printing/mDNS toggle and full policy
+  enforcement are not probed (gap G10, recorded in `SECURITY-REVIEW.md`).
 - **Secure Boot.** shim-signed and signed GRUB packages are installed, but the
   image is unsigned and Secure Boot was not tested. ADR-0010 scopes this as
   PLANNED/BLOCKED.
@@ -271,6 +274,16 @@ real Linux functionality and record what cannot act.
   no shell, exec or file-write tool; inference is loopback-only. These are
   HOST-VERIFIED by 143 AI tests. Linux AppArmor and daemon confinement are
   TARGET-UNVERIFIED.
+- **Installer, rescue and package paths (B9).** Fixed argv only, secrets on
+  stdin (LUKS via `cryptsetup --key-file -`, password via `chpasswd`), 0600
+  secret files, live passwordless sudo and `NOPASSWD` files removed on install
+  (`visudo -cf` checked first), root locked, live user removed, signed APT
+  metadata, no telemetry. Details and residual risks: `SECURITY-REVIEW.md`.
+- **Connect (B9).** UDP beacons are accepted only from on-link sources,
+  pairing entries expire after 120 s (cap 32) with a 250 ms delay per wrong
+  code, `.part` files open with `O_NOFOLLOW` on Unix, and `aether-*` hostnames
+  are no longer treated as on-link. Open medium `snow` 0.10.0 advisory is
+  mitigated and owned by the build-toolchain upgrade (`SECURITY-REVIEW.md`).
 - **Updates.** Update operations are a recovery-engine and UI surface only;
   no signed artifact, no A/B systemd-sysupdate slot and no secure-boot chain
   exist yet. State: PLANNED/BLOCKED.
@@ -279,9 +292,10 @@ real Linux functionality and record what cannot act.
 
 - **Linux layer.** The live image uses the `aether` live user. In the B2
   failure run the session wrapper used `sudo -n tee` and `sudo -n chvt 2`,
-  which proves the live user has non-interactive sudo in the live image; the
-  installed system is planned to use polkit/sudo properly with no passwordless
-  sudo (B8). PAM controls the lock screen.
+  which proves the live user has non-interactive sudo in the live image only;
+  the B8 installer removes that rule and every `NOPASSWD` file, locks root and
+  uses polkit/sudo with a password on the installed system (verified in QEMU).
+  PAM controls the lock screen.
 - **Shell layer.** The shell's Intelligence Layer is an action registry with
   argument checks and grants; `shell/src/skills.rs` carries the capability
   contract. Many hub modules require approval before actions.
@@ -425,9 +439,9 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
   assets, design layout proofs, shell token tests, interaction suite, store,
   recovery, release artifacts, hardware, power, connect, design lint, AI suite
   and CLI smoke, documented counts, syntax, ShellCheck, structure, secrets and
-  the B3 blueprint test. Current result on this host after B7: 28 passed,
-  0 failed, 0 skipped. Historical B1/B2 records show 25 passed before B3,
-  B3 recorded 26, and B4–B6 recorded 27–28.
+  the B3 blueprint test. Current result on this host after B9: 30 passed,
+  0 failed, 0 skipped. Historical records: B8 29, B7 28, B1/B2 25 before B3,
+  B3 26, B4–B6 27–28.
 - **Documented counts.** `tests/check_counts.py` recomputes every quoted number
   and fails on drift. `scripts/check-roadmap.py` checks all 23 specifications
   and cited paths. `tests/test_blueprint.py` checks this document's headings,
@@ -439,12 +453,15 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
   `release/b2-2026-12-17/qa/`.
 - **Host self-tests.** `aether-shell --test-connect`, `--test-hardware`,
   `--test-power`, `--test-store`, `--test-recovery`, `--test-organization`,
-  `--test-builder`, `--test-gaming`, `--test-dev` and the 393 synthetic-input
+  `--test-builder`, `--test-gaming`, `--test-dev`, `--test-security` and the 393 synthetic-input
   assertions run on Windows: HOST-VERIFIED.
-- **Not covered.** Physical hardware, installer, persistence, LUKS2, Secure
-  Boot, COSMIC, Linux AI daemon, AppArmor enforcement, firewall policy, package
-  install/remove, shutdown/reboot, Wi-Fi, Bluetooth, audio, suspend, external
-  displays, multidisk and restore are NOT TESTED.
+- **Not covered or only partly covered.** Physical hardware, Secure Boot,
+  COSMIC, Linux AI daemon, AppArmor enforcement, the firewall printing toggle,
+  shutdown/reboot, Wi-Fi, Bluetooth, audio, suspend, external displays,
+  multidisk and restore are NOT TESTED. Installer, persistence and LUKS2 boot
+  were exercised in QEMU on a repacked B8 ISO (Calamares GUI/LUKS flow not
+  clicked); Store APT install/remove ran on WSL, not in a QEMU guest from B8;
+  the B9 source changes are not in the repacked ISO.
 
 ## Status matrix
 
@@ -462,12 +479,13 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 | Linux integration map, health readers and focus schedule (B4) | **HOST-VERIFIED; Linux probe on WSL; QEMU guest TARGET-UNVERIFIED** | `docs/LINUX_INTEGRATION.md`; `tests/test_linux_integration.py`; `tests/fixtures/linux/`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 | QEMU guest probe of a rebuilt ISO not run; Wi-Fi, Bluetooth, battery, audio and temperature hardware NOT TESTED |
 | Store APT backend: search, trust metadata, real install/remove (B5) | **HOST-VERIFIED; WSL probe passed; QEMU guest TARGET-UNVERIFIED** | `shell/src/store.rs`; `shell/tests/test_store.rs`; `tests/fixtures/apt/`; `tests/test_store.py`; `docs/AETHER_STORE.md`; `MISSION_LOG.md` Batch B5 | QEMU guest probe of a rebuilt ISO not run; offline and lock failures tested with scripted output, not by cutting a guest's network; physical hardware NOT TESTED |
 | Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
-| ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence, LUKS2, Secure Boot, shutdown/reboot missing |
-| `aether-connect` service (B7) | **HOST-VERIFIED; WSL loopback and QEMU guest probe of a repacked image passed; real device NOT TESTED** | `services/aether-connect/src/main.rs`; `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `docs/AETHER_CONNECT.md`; `MISSION_LOG.md` Batch B7 | Fresh full live-build and window click-through not run; no phone or second computer was paired; security review stays in B9 |
+| ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence and LUKS2 boot verified in QEMU on a repacked B8 ISO; fresh live-build, Secure Boot and shutdown/reboot missing |
+| `aether-connect` service (B7/B9) | **HOST-VERIFIED; WSL loopback and QEMU guest probe of a repacked image passed; real device NOT TESTED** | `services/aether-connect/src/main.rs`; `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `docs/AETHER_CONNECT.md`; `SECURITY-REVIEW.md`; `MISSION_LOG.md` Batch B7/B9 | Fresh full live-build and window click-through not run; no phone or second computer was paired; B9 hardening tests pass on host and WSL but are not in the repacked B8 ISO; open `snow` medium advisory awaits a newer build toolchain |
 | Aether Rescue environment (B6) | **PARTIAL: QEMU rescue boot passed; repair branches TARGET-UNVERIFIED** | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 | Run repair branches on a disposable installed QEMU disk; physical hardware NOT TESTED |
-| Installer, persistence, LUKS2, users | **PLANNED/BLOCKED** | `docs/ENGINEERING_PLAN.md` B8 | Build in B8 |
+| Installer, persistence, LUKS2, users | **VERIFIED in QEMU only on a repacked ISO (B8); PARTIAL overall** | `MISSION_LOG.md` Batch B8; `docs/INSTALL.md`; `scripts/qa-install.sh` | Fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED |
+| Security review (B9) | **HOST-VERIFIED + WSL scans; no open critical/high finding** | `SECURITY-REVIEW.md`; `.gitleaks.toml`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 | `snow` medium and dependency advisories await a rustc ≥ 1.87 build toolchain; AppArmor enforcement and printing toggle TARGET-UNVERIFIED; B9 source fixes not in the repacked B8 ISO |
 | Physical hardware | **NOT TESTED** | `docs/HARDWARE_TEST_MATRIX.md` | 0 verified rows; out of scope on this host |
-| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md` | Installer, signing, physical matrix and security review missing |
+| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md` | Signing (B10/B11) and physical matrix missing; security review done in B9 (`SECURITY-REVIEW.md`) |
 
 ## Hardware test status
 
@@ -486,16 +504,21 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
 | Battery and charging | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
 | Webcam, printer, storage SMART | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
 | QEMU/KVM UEFI and BIOS desktop boot | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md` |
-| QEMU/KVM install and suspend | NOT TESTED | No installer exists |
+| QEMU/KVM install and installed-disk boot (B8) | **VERIFIED in QEMU only** | `MISSION_LOG.md` Batch B8; `scripts/qa-install.sh` |
+| QEMU/KVM suspend | NOT TESTED | No suspend test exists |
 
 ## Known limitations
 
 1. No physical hardware has been tested; 0 hardware matrix rows are verified.
-2. No installer, persistence, partitioning flow, LUKS2 or installed-system boot.
+2. Installer, persistence, partitioning, LUKS2 and installed-system boot were
+   verified in QEMU only, on a repacked B8 ISO; no fresh full live-build, no
+   Calamares GUI/LUKS flow and no physical install.
 3. No Secure Boot signing; the image is unsigned.
 4. COSMIC is not built; the desktop runs in cage with the shell as one window.
 5. The live image is live-only (`--debian-installer none`) and has passwordless
-   sudo for the live user; this is not the installed-system policy.
+   sudo for the live user; the B8 installer removes that rule, the live user
+   and all `NOPASSWD` files and locks root on the installed system (verified in
+   QEMU).
 6. Most shell engines are verified only against scripted/Windows backends;
    B4 added the Linux integration map, real health readers and the focus
    schedule, but Linux service actions (NetworkManager, PipeWire, UPower,
@@ -506,7 +529,11 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
    repair branches were not run in the guest. B7 adds the `aether-connect`
    service with loopback tests and a QEMU guest probe of a repacked image; no
    real second device was paired, the guest window was not clicked and a fresh
-   full live-build was not run.
+   full live-build was not run. B8 adds the installer, persistence, LUKS2 and
+   installed GRUB rescue entry, verified in QEMU only on a repacked ISO. B9
+   adds the security review (`SECURITY-REVIEW.md`), Connect hardening and the
+   Kiln/Klim exclusion test; the B9 source changes are not in the repacked
+   ISO.
 8. Browser has no web engine; voice and screen control are not implemented.
 9. Arabic localisation (shaping, bidi, RTL, font) is missing.
 10. Linux memory, frame pacing, boot time and idle numbers are not measured.
@@ -580,21 +607,21 @@ evidence.
 | Wizard, lock screen and `nomodeset` failure path in QEMU | Done in B2 (QEMU only) | `release/b2-2026-12-17/B2_REPORT.md` |
 | Host gate green with documented counts, roadmap and blueprint checks | Done on host; gate has 1 justified AI skip | `tests/run-all.sh`; `MISSION_LOG.md` |
 | Blueprint exists with evidence-based status and passes its test | Done in B3 | `tests/test_blueprint.py`; this file |
-| Installer installs to a blank QEMU disk and boots without the ISO | Not started | B8 |
-| Persistence survives reboot; real user login; no passwordless sudo | Not started | B8 |
-| Optional LUKS2 install boots with passphrase | Not started | B8 |
+| Installer installs to a blank QEMU disk and boots without the ISO | Done in B8 on a repacked ISO (QEMU UEFI + best-effort BIOS, greetd login, cold reboot); fresh live-build and Calamares GUI/LUKS flow not run | `MISSION_LOG.md` Batch B8; `scripts/qa-install.sh` |
+| Persistence survives reboot; real user login; no passwordless sudo | Done in B8 on a repacked ISO (live persistence, installed login, passwordless sudo refused, root locked, live user removed) | `MISSION_LOG.md` Batch B8 |
+| Optional LUKS2 install boots with passphrase | Done in B8 on a repacked ISO (LUKS2 argon2id unlock, `/dev/mapper/aether-root`); Calamares LUKS flow not clicked | `MISSION_LOG.md` Batch B8 |
 | AetherOS Rescue entry boots and exports diagnostics | Done in QEMU on a repacked B2 ISO (B6): `aether-rescue.service` active on tty1, `greetd` inactive, no desktop session, `--summary` and `--collect` exported 12 files; repair branches not run | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 |
 | Real package install/remove/update through the Store | Done on WSL Debian 13.5 with `aether-shell --store-probe` (real `hello` install and removal, search, detail, origin and signature state, wrong-id refusal); QEMU guest probe not run | `shell/src/store.rs`; `tests/fixtures/apt/`; `MISSION_LOG.md` Batch B5 |
 | Linux integration probe for control, health, focus, network, power, audio, display | Done on host and WSL Linux; QEMU guest probe not run | `docs/LINUX_INTEGRATION.md`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 |
-| Connect service loopback pair/transfer tests in the image | Done on host and WSL Debian 13.5 (21 unit + 2 loopback tests covering pair, connect, send/fetch digest, cancel/resume and revoke); repacked ISO check-iso passed 35 checks and QEMU guest ran `--version`/`devices`; fresh full live-build and real device NOT TESTED | `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `MISSION_LOG.md` Batch B7 |
-| Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Not started | B9 |
+| Connect service loopback pair/transfer tests in the image | Done on host and WSL Debian 13.5 (24 unit + 2 loopback tests, B9 adds three; pair, connect, send/fetch digest, cancel/resume, revoke, beacon source filter, pending expiry, symlink refusal); repacked ISO check-iso passed 35 checks and QEMU guest ran `--version`/`devices`; fresh full live-build and real device NOT TESTED | `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `SECURITY-REVIEW.md`; `MISSION_LOG.md` Batch B7/B9 |
+| Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Done in B9: `SECURITY-REVIEW.md` (no open critical/high; scanner findings fixed or explained); firewall default-deny config installed and drop log seen in the B7 guest; AppArmor enforcement and printing toggle not probed in a guest | `SECURITY-REVIEW.md`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 |
 | Performance numbers (boot, login, idle memory, launch) on the target | Not started; no Linux benchmarks | B10 |
 | Physical hardware matrix, physical boot and hardware functions | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
-| Signed artifact and Secure Boot story | Not started | B8/B9 |
+| Signed artifact and Secure Boot story | Not started: no release key or signed image exists; B9 recorded the honest Secure Boot status in `SECURITY-REVIEW.md` | B10/B11 |
 
 ## Roadmap
 
-Status after Batch B7 on branch `mission/aether-os-2026-12`:
+Status after Batch B9 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -605,9 +632,9 @@ Status after Batch B7 on branch `mission/aether-os-2026-12`:
 | B4 | Control Centre, System Health and Focus integration | Done on host and WSL Linux; QEMU guest probe not run |
 | B5 | App Shelf / Store real package backend | Done on host and WSL Linux; QEMU guest probe not run |
 | B6 | Aether Rescue offline environment | Done on host, WSL script run and QEMU rescue boot of a repacked ISO; repair branches TARGET-UNVERIFIED; no physical hardware |
-| B7 | Aether Connect service | Done on host, WSL Linux and QEMU guest probe of a repacked image (crate tests + loopback pair/transfer + `--version`/`devices`); fresh full live-build and real device NOT TESTED; security review in B9 |
-| B8 | Installer, persistence, encryption, users | Not started |
-| B9 | Security hardening and security review | Not started |
+| B7 | Aether Connect service | Done on host, WSL Linux and QEMU guest probe of a repacked image (crate tests + loopback pair/transfer + `--version`/`devices`); fresh full live-build and real device NOT TESTED; B9 security review recorded in `SECURITY-REVIEW.md` |
+| B8 | Installer, persistence, encryption, users | Done in QEMU on a repacked ISO: UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 boot, users/root policy, rescue entry and live desktop; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED |
+| B9 | Security hardening and security review | Done: `SECURITY-REVIEW.md`, Connect hardening, gitleaks allowlists, osv-scanner advisories explained with owners, Kiln/Klim exclusion test, host gate green; no open critical/high finding |
 | B10 | Performance, regression and release qualification | Not started |
 | B11 | Handoff and final report | Not started |
 

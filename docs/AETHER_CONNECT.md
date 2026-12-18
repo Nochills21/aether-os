@@ -99,11 +99,13 @@ the app is open. **Aether Connect does not claim full iOS integration.**
 - **Encrypted connections.** Sessions use Noise IK with a per-device key; the
   stored fingerprint is what the person sees when they pair.
 - **Authenticated pairing.** Six-digit code on both screens, explicit consent
-  on this side, limited attempts, and the code is cleared after success or
-  cancellation.
+  on this side, limited attempts, 120 s expiry and at most 32 waiting pairings,
+  a 250 ms delay per wrong code, and the code is cleared after success or
+  cancellation (B9).
 - **No unrestricted discovery.** Off-link advertisements are rejected before a
-  device is shown, and the platform's own firewall rules limit the service to
-  the local subnet.
+  device is shown, and a UDP beacon whose packet source is not on-link is
+  dropped too (B9). The platform's own firewall rules limit the service to the
+  local subnet.
 - **No credential sync.** Passwords, cookies, tokens and private keys are not a
   capability. Clipboard and message text that looks like a credential
   (`BEGIN PRIVATE KEY`, `password=`, `Authorization: Bearer`, `Cookie:`) is
@@ -115,6 +117,11 @@ the app is open. **Aether Connect does not claim full iOS integration.**
   device with a Revoke action. Revoking removes the key and all capabilities at
   once; the device falls back to `Unpaired`/`Unreachable` and pairing again
   needs a new code.
+- **Transfer folder hygiene.** `.part` files are opened with `O_NOFOLLOW` on
+  Unix (B9), so a symlink planted at the partial-file path is refused rather
+  than followed. The B9 review and its open items are in `SECURITY-REVIEW.md`:
+  `snow` 0.10.0 stays pinned for the rustc 1.85.1 build host (medium advisory,
+  mitigated by one-shot IK handshakes and the pairing throttles above).
 
 ## 5. Architecture
 
@@ -240,7 +247,8 @@ and capability state. The outbox is
   a short UDP broadcast query on port 41337 (`AETHER_CONNECT_DISCOVERY_PORT`)
   answered by a running listener, plus `avahi-browse -rtp _aether-connect._tcp`
   when avahi is installed. Every advertised address passes the local-link
-  guard (private, link-local or loopback IPv4/IPv6; `.local`/`.lan` names).
+  guard (private, link-local or loopback IPv4/IPv6; `.local`/`.lan` names),
+  and UDP beacons are dropped when the packet source is off-link (B9).
   Off-link advertisements are counted and written to stderr, never printed as
   devices. `AETHER_CONNECT_DISCOVERY_MS` bounds the wait.
 - **Pairing and transport.** A per-device key pair is created with `snow`
@@ -269,9 +277,11 @@ and capability state. The outbox is
 
 ### Service tests
 
-`cargo test --manifest-path services/aether-connect/Cargo.toml` runs 21 unit
+`cargo test --manifest-path services/aether-connect/Cargo.toml` runs 24 unit
 tests (local-link filter, six-digit code derivation, path traversal, digest
-comparison, protocol line output, key-store permissions, state and cancel) and
+comparison, protocol line output, key-store permissions, state and cancel;
+B9 adds beacon-source filtering, pairing expiry and the `.part` symlink
+refusal on Unix) and
 a two-process loopback test on 127.0.0.1 covering discovery, mutual code
 pairing, connect, capability enforcement, send with digest verification,
 cancel + resume for send and fetch, path traversal refusal and revoke on both
@@ -295,4 +305,6 @@ guest, and no firewall port was opened. The interface reports that honestly
 rather than implying a live device.
 
 No command is run through a shell, no received file is executed, and the engine
-does not claim a digest it did not receive.
+does not claim a digest it did not receive. The Batch B9 security review is in
+`SECURITY-REVIEW.md`; its Connect fixes were tested on the host and on WSL
+Debian 13.5, but the repacked B8 ISO predates them.
