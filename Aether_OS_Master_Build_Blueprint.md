@@ -104,7 +104,7 @@ Firmware (UEFI GRUB or BIOS isolinux)
 | Stage | Live image (verified in QEMU) | Installed system (planned) |
 |---|---|---|
 | Firmware | UEFI GRUB (`grub-efi`) and BIOS isolinux, both captured in B2 | UEFI first with ESP + GRUB; BIOS best effort |
-| Bootloader entry | Normal entry plus failsafe (`nomodeset`) entry in the live config | GRUB with normal and AetherOS Rescue entries (B6/B8) |
+| Bootloader entry | Normal entry plus failsafe (`nomodeset`) entry, plus "AetherOS Rescue (no desktop)" in GRUB and syslinux (B6, `aether.rescue=1` and `live-config.noautologin`) | GRUB with normal and AetherOS Rescue entries (B8) |
 | Kernel | Debian 6.12 LTS with initramfs | Same kernel from ESP or `/boot` |
 | Init | systemd | systemd |
 | User session | live-config auto-login user `aether` (password `aether`) | greetd with a real user account and password, no passwordless sudo |
@@ -150,7 +150,7 @@ Observed states are from B2 QEMU guest checks.
 | `systemd-timesyncd`, `systemd-zram-generator` | Installed | Not measured | zram not measured |
 | `aether-session`, `aether-doctor`, `aether-shell` | Installed in the image | QEMU session and failure runs | `kbd` 2.7.1-2 provides `chvt` and `fgconsole` |
 | `aether-connect` | Absent | Connect window reports the service missing | PLANNED (B7) |
-| `aether-rescue` | Absent | Not present | PLANNED (B6) |
+| `aether-rescue` | Installed (B6) | QEMU rescue boot: unit active, no desktop session, summary and 12-file log export | Repair branches TARGET-UNVERIFIED |
 | `aether-ai` daemon | Not installed | CLI only | Packaging exists, not installed (G3) |
 | `cosmic-session` | Not built | Absent in `--no-cosmic` | PLANNED/BLOCKED (ADR-0005) |
 
@@ -198,7 +198,7 @@ real Linux functionality and record what cannot act.
 | Control Centre | One quick panel and Settings coverage for appearance, display, audio, network, power, services, privacy | P1 | B4: quick panel shows Wi-Fi/Bluetooth/power availability and reasons; Settings → System lists all 15 areas and disables controls whose tool is missing (`shell/src/integration.rs`, `shell/src/screens/control.rs`, `shell/src/screens/settings.rs`); HOST-VERIFIED, WSL Linux probe recorded, QEMU guest probe TARGET-UNVERIFIED | B4 |
 | System Health | CPU, memory, GPU, temperature, battery, disk, failed units and recent errors with bounded history | P1 | B4: real readers for `/proc`, `/sys`, `df`, `systemctl`, `journalctl`, `systemd-analyze`, `smartctl`; sampling only while the surface is open (`shell/src/health.rs`, `tests/fixtures/linux/`); HOST-VERIFIED, WSL Linux probe recorded, QEMU guest probe TARGET-UNVERIFIED | B4 |
 | App Shelf | Curated app catalog and package management | P1 | B5: APT backend in `shell/src/store.rs` with fixed argv, `pkexec` authentication, `apt-cache search/policy/show`, repository origin and signature state, failure messages and wrong-id refusal; `shell/src/screens/store.rs` shows live search and trust rows; Flatpak stays optional. HOST-VERIFIED and WSL Debian 13.5 `--store-probe` install/remove; QEMU guest TARGET-UNVERIFIED | B5 |
-| Rescue | Offline recovery menu and boot entry without the desktop | P1 | Recovery engine/UI exist (`shell/src/recovery.rs`, `shell/src/screens/recovery.rs`); no rescue menu binary or boot entry | B6 |
+| Rescue | Offline recovery menu and boot entry without the desktop | P1 | B6: `/usr/bin/aether-rescue` POSIX menu (`build/live/config/includes.chroot/usr/bin/aether-rescue`), `aether-rescue.service` gated on `aether.rescue=1`, greetd drop-in, GRUB and syslinux rescue entries; QEMU guest rescue boot ran summary and log export with no desktop session; repair branches TARGET-UNVERIFIED; physical hardware NOT TESTED | B6 |
 | Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | B4: profiles apply to the real notification store (`dnd`, `important_only`), shell volume and Linux `pactl`, theme, desktop and shortcuts; optional schedule off by default writes one local user timer (`shell/src/focus.rs`, `shell/src/app.rs`); HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
 | Connect | Discover, pair, connect and transfer files with another Aether device | P1 | Shell engine/window exist (`shell/src/connect.rs`, `shell/src/screens/connect.rs`, 130 checks); the `aether-connect` service is missing | B7 |
 | Welcome | First-boot wizard for language, account, Wi-Fi, privacy and personalisation | P0 | `shell/src/screens/welcome.rs` exists; **VERIFIED in QEMU** (B2 wizard captures and account step) | Done (B2); polish in B4/B8 |
@@ -283,11 +283,19 @@ network traffic" is TARGET-UNVERIFIED.
   slots and signed transfer files. Not implemented; there is no installed
   system, no sysupdate config and no rollback test. State: PLANNED/BLOCKED.
 - **Snapshots and backup.** `shell/src/recovery.rs` models snapper/restic
-  engines, backup targets and restore views; `--test-recovery` (115 checks) is
+  engines, backup targets and restore views; `--test-recovery` (117 checks) is
   HOST-VERIFIED with a scripted runner. Restore has not been proven on a
   disposable Linux system.
-- **Recovery UI.** `shell/src/screens/recovery.rs` exists; the offline rescue
-  menu, the AetherOS Rescue boot entries and log/USB export are PLANNED (B6).
+- **Recovery UI and AetherOS Rescue.** `shell/src/screens/recovery.rs` detects
+  `/usr/bin/aether-rescue` and names the rescue menu (`sudo aether-rescue`).
+  B6 adds the offline rescue script, `aether-rescue.service` (tty1, gated on
+  `aether.rescue=1`), the greetd drop-in that skips the desktop in rescue mode,
+  and "AetherOS Rescue (no desktop)" entries in GRUB and syslinux
+  (`build/live/config/includes.chroot/usr/bin/aether-rescue`,
+  `tests/test_rescue.py`, `MISSION_LOG.md` Batch B6). The repacked ISO booted
+  in QEMU to the rescue unit with no desktop session, ran `--summary` and
+  exported 12 log files; filesystem, bootloader, package, snapshot and backup
+  repair branches were not run in the guest and stay TARGET-UNVERIFIED.
 - **Failure recovery.** The live image already handles a session failure: it
   writes `/run/aether-session.log` and `/run/aether-doctor.log`, prints the
   reason and log path on VT1/VT2, moves to VT2 and keeps one session start (B2
@@ -295,7 +303,8 @@ network traffic" is TARGET-UNVERIFIED.
 
 ## Installability plan
 
-Nothing here is built or tested yet; these are the B8 and B6 deliverables.
+Nothing in this chapter is built or tested yet; these are the B8 deliverables.
+The B6 live-media rescue environment is described above.
 
 - **Persistence (8A, PLANNED).** Add a persistence boot entry and live-boot
   persistence configuration on a persistence partition or overlay file.
@@ -315,8 +324,9 @@ Nothing here is built or tested yet; these are the B8 and B6 deliverables.
   boots with the passphrase in QEMU. If the Calamares flow cannot be completed,
   ship the unencrypted installer and record encryption as PLANNED with the
   exact blocker.
-- **Recovery alignment (8D/B6, PLANNED).** Installed GRUB gains an AetherOS
-  Rescue entry; `/usr/bin/aether-rescue` provides read-only diagnostics, log
+- **Recovery alignment (8D, PLANNED for the installed system).** Installed
+  GRUB gains an AetherOS Rescue entry; `/usr/bin/aether-rescue` (live media
+  entry and script done in B6) provides read-only diagnostics, log
   export, guarded filesystem/bootloader/package repair and backup; destructive
   branches are tested only on disposable QEMU disks.
 - **Acceptance gate.** A QEMU blank-disk install boots without the ISO to the
@@ -404,7 +414,7 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 | Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
 | ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence, LUKS2, Secure Boot, shutdown/reboot missing |
 | `aether-connect` service | **PLANNED/BLOCKED** | `shell/src/connect/engine.rs` (service check); `docs/AETHER_CONNECT.md` | Implement crate and loopback tests in B7 |
-| Aether Rescue environment | **PLANNED/BLOCKED** | `shell/src/recovery.rs` (engine only) | Implement rescue binary and boot entries in B6 |
+| Aether Rescue environment (B6) | **PARTIAL: QEMU rescue boot passed; repair branches TARGET-UNVERIFIED** | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 | Run repair branches on a disposable installed QEMU disk; physical hardware NOT TESTED |
 | Installer, persistence, LUKS2, users | **PLANNED/BLOCKED** | `docs/ENGINEERING_PLAN.md` B8 | Build in B8 |
 | Physical hardware | **NOT TESTED** | `docs/HARDWARE_TEST_MATRIX.md` | 0 verified rows; out of scope on this host |
 | Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md` | Installer, signing, physical matrix and security review missing |
@@ -441,8 +451,9 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
    schedule, but Linux service actions (NetworkManager, PipeWire, UPower,
    polkit, nftables, AppArmor, APT, Flatpak) are still TARGET-UNVERIFIED on
    the target image, and the QEMU guest probe was not run in B4.
-7. `aether-connect` service, `aether-rescue`, the AI daemon installation and the
-   A/B update model are not implemented.
+7. `aether-connect` service, the AI daemon installation and the A/B update
+   model are not implemented. B6 adds `aether-rescue` and the live rescue boot
+   entries; its destructive repair branches were not run in the guest.
 8. Browser has no web engine; voice and screen control are not implemented.
 9. Arabic localisation (shaping, bidi, RTL, font) is missing.
 10. Linux memory, frame pacing, boot time and idle numbers are not measured.
@@ -519,7 +530,7 @@ evidence.
 | Installer installs to a blank QEMU disk and boots without the ISO | Not started | B8 |
 | Persistence survives reboot; real user login; no passwordless sudo | Not started | B8 |
 | Optional LUKS2 install boots with passphrase | Not started | B8 |
-| AetherOS Rescue entry boots and exports diagnostics | Not started | B6 |
+| AetherOS Rescue entry boots and exports diagnostics | Done in QEMU on a repacked B2 ISO (B6): `aether-rescue.service` active on tty1, `greetd` inactive, no desktop session, `--summary` and `--collect` exported 12 files; repair branches not run | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 |
 | Real package install/remove/update through the Store | Done on WSL Debian 13.5 with `aether-shell --store-probe` (real `hello` install and removal, search, detail, origin and signature state, wrong-id refusal); QEMU guest probe not run | `shell/src/store.rs`; `tests/fixtures/apt/`; `MISSION_LOG.md` Batch B5 |
 | Linux integration probe for control, health, focus, network, power, audio, display | Done on host and WSL Linux; QEMU guest probe not run | `docs/LINUX_INTEGRATION.md`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 |
 | Connect service loopback pair/transfer tests in the image | Not started | B7 |
@@ -530,7 +541,7 @@ evidence.
 
 ## Roadmap
 
-Status after Batch B5 on branch `mission/aether-os-2026-12`:
+Status after Batch B6 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -540,7 +551,7 @@ Status after Batch B5 on branch `mission/aether-os-2026-12`:
 | B3 | Master blueprint and truth pass | Done (this document, `tests/test_blueprint.py`, doc truth pass) |
 | B4 | Control Centre, System Health and Focus integration | Done on host and WSL Linux; QEMU guest probe not run |
 | B5 | App Shelf / Store real package backend | Done on host and WSL Linux; QEMU guest probe not run |
-| B6 | Aether Rescue offline environment | Not started |
+| B6 | Aether Rescue offline environment | Done on host, WSL script run and QEMU rescue boot of a repacked ISO; repair branches TARGET-UNVERIFIED; no physical hardware |
 | B7 | Aether Connect service | Not started |
 | B8 | Installer, persistence, encryption, users | Not started |
 | B9 | Security hardening and security review | Not started |
@@ -568,7 +579,9 @@ physical run is recorded.
 - `ARCHITECTURE.md` — architecture, service table and memory estimates.
 - `docs/ADR.md` — architecture decision records.
 - `docs/THREAT_MODEL.md` — assets, adversaries, mitigations and residual risk.
-- `MISSION_LOG.md` — chronological record including B0, B1, B2, B3 and B4.
+- `MISSION_LOG.md` — chronological record including B0, B1, B2, B3, B4, B5
+  and B6.
+- `docs/AETHER_RECOVERY.md` — recovery design and the AetherOS Rescue menu.
 - `docs/LINUX_INTEGRATION.md` — B4 feature → service → command → fallback map
   and engine audit.
 - `scripts/qa-linux-integration.sh`, `tests/test_linux_integration.py`,

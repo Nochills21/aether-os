@@ -193,6 +193,18 @@ else
     skip "recovery: self-test (no Python 3.11+ or release binary)"
 fi
 
+# 1h-ter. AetherOS Rescue offline environment --------------------------------
+if [ -n "$PY" ]; then
+    if out=$("$PY" "$ROOT/tests/test_rescue.py" 2>&1); then
+        pass "rescue: offline environment ($(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'ok'))"
+    else
+        fail "rescue: offline environment"
+        printf '%s\n' "$out" | tail -20
+    fi
+else
+    skip "rescue: offline environment (no Python 3.11+)"
+fi
+
 # 1h-bis. release artifact set -----------------------------------------------
 if command -v cargo >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/cargo" ]; then
     if out=$(bash "$ROOT/scripts/check-release-artifacts.sh" 2>&1); then
@@ -383,6 +395,11 @@ required=(
     "docs/LINUX_INTEGRATION.md"
     "tests/test_linux_integration.py"
     "scripts/qa-linux-integration.sh"
+    "build/live/config/includes.chroot/usr/bin/aether-rescue"
+    "build/live/config/includes.chroot/etc/systemd/system/aether-rescue.service"
+    "build/live/config/includes.chroot/etc/systemd/system/greetd.service.d/60-aether-rescue.conf"
+    "build/live/config/hooks/live/0300-aether-rescue.hook.binary"
+    "tests/test_rescue.py"
 )
 missing=0
 for rel in "${required[@]}"; do

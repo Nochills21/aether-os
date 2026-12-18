@@ -457,6 +457,8 @@ pub struct Recovery {
     pub key_present: bool,
     pub key_note: String,
     pub recovery_entry: bool,
+    /// True when `/usr/bin/aether-rescue` is installed (AetherOS live media).
+    pub rescue_tool: bool,
     pub pending_restart: bool,
     pub last_update_failed: Option<String>,
     pub loaded: bool,
@@ -484,6 +486,7 @@ impl Recovery {
         let grub = runner.run("grub-mkconfig", &["--version"]).map(|o| o.code == 0).unwrap_or(false);
         let bootctl = runner.run("bootctl", &["--version"]).map(|o| o.code == 0).unwrap_or(false);
         let recovery_entry = runner.run("ls", &["/boot/aether-recovery.img"]).map(|o| o.code == 0).unwrap_or(false);
+        let rescue_tool = runner.run("ls", &["/usr/bin/aether-rescue"]).map(|o| o.code == 0).unwrap_or(false);
         let (key_present, key_note) = check_key();
         let targets_path = targets_path();
         let history_path = history_path();
@@ -507,6 +510,7 @@ impl Recovery {
             key_present,
             key_note,
             recovery_entry,
+            rescue_tool,
             pending_restart: false,
             last_update_failed: None,
             loaded: false,
@@ -1421,7 +1425,7 @@ impl Recovery {
         }
         if !self.recovery_entry {
             self.notice = Some(
-                "No Aether recovery entry was found on this system. Boot the AetherOS installer image and choose the recovery environment from its menu."
+                "No Aether recovery entry was found on this system. Boot the AetherOS image and choose AetherOS Rescue from the boot menu, or run sudo aether-rescue from a console."
                     .into(),
             );
             return false;

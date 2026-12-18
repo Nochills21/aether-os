@@ -140,6 +140,11 @@ Wants=live-config.service
 EOF
 systemctl enable NetworkManager.service
 systemctl enable bluetooth.service || true
+# AetherOS Rescue: the unit is gated on aether.rescue=1, so enabling it does
+# not change a normal boot. The greetd drop-in skips the desktop session when
+# the rescue entry is chosen.
+chmod 0755 /usr/bin/aether-rescue
+systemctl enable aether-rescue.service
 systemctl set-default graphical.target
 
 # --- console text ---------------------------------------------------------

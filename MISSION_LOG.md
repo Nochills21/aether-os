@@ -45,8 +45,8 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 117 paths.
-- `tests/run-all.sh`: 27 passed, 0 failed, 1 skipped after Batch B4 (B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
+- Roadmap checker: 23 specifications, 120 paths.
+- `tests/run-all.sh`: 28 passed, 0 failed, 0 skipped after Batch B6 (B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -1761,3 +1761,85 @@ probe not run**. No physical hardware was tested.
   guest acceptance stays TARGET-UNVERIFIED. Offline and lock failures were
   tested with scripted output and parser tests, not by cutting a guest's
   network. No physical hardware was tested. B6–B11 are not started.
+
+## Batch B6 — AetherOS Rescue offline environment (18 December 2026)
+
+Branch `mission/aether-os-2026-12`. Goal: a recovery path that works without
+the desktop.
+
+- **Rescue script.** New `build/live/config/includes.chroot/usr/bin/aether-rescue`
+  (installed as `/usr/bin/aether-rescue`): POSIX sh strict mode, root check,
+  numbered menu, no destructive default, no `eval`, no `mkfs`. Modes `--help`,
+  `--summary`, `--collect [DIR]`, `--menu`/`--auto`; logs to
+  `/var/log/aether-rescue.log` with a `/run` fallback. Menu: 1 summary,
+  2 log export (`aether-doctor` bounded to 60 s, journal, dmesg,
+  `/run/aether-session.log`), 3 read-only `fsck -n`, 4 unmounted filesystem
+  repair with target shown and typed device confirmation, 5 bootloader repair
+  (`grub-install`/`update-grub`) with target disk and typed confirmation,
+  6 package repair (`dpkg --configure -a`, `apt-get -f install -y`) with
+  confirmation on an installed system and an explanation on live media,
+  7 snapshot/rollback hook only where snapper or Btrfs subvolumes exist,
+  8 network check, 9 rsync user-data backup with source/target shown and
+  confirmation, 10 reboot, 11 power off, 0 exit.
+- **Boot integration.** `aether-rescue.service` runs the menu on tty1 only
+  with `aether.rescue=1` and conflicts with `greetd.service`; the greetd
+  drop-in `60-aether-rescue.conf` adds `ConditionKernelCommandLine=!aether.rescue=1`.
+  The binary hook `0300-aether-rescue.hook.binary` adds "AetherOS Rescue (no
+  desktop)" entries to syslinux (`isolinux/live.cfg`) and GRUB
+  (`boot/grub/grub.cfg`) with `aether.rescue=1` and
+  `live-config.noautologin` (stops live-config console autologin). Normal
+  entries are unchanged; the hook is idempotent. The branding chroot hook
+  installs the script as 0755 and enables the unit; `scripts/build-iso.sh`
+  requires the script in the image and checks it is executable; boot-asset and
+  ISO checks cover the script, unit, drop-in and both boot entries.
+- **Recovery window.** `shell/src/recovery.rs` detects `/usr/bin/aether-rescue`
+  (`rescue_tool`); the Recovery screen text names AetherOS Rescue and
+  `sudo aether-rescue`; `--test-recovery` adds 2 checks (115 → 117).
+  `docs/AETHER_RECOVERY.md`, `docs/FIRST_BOOT_QA.md` and
+  `scripts/qa-first-boot.sh` (new rescue boot phase) are updated.
+- **Verification (observed).**
+  - `bash -n` on the script, both hooks, `build-iso.sh`, `check-boot-assets.sh`,
+    `check-iso.sh` and `qa-first-boot.sh`: exit 0; `shellcheck -s sh -S warning`
+    on the script and binary hook: clean.
+  - `python tests/test_rescue.py`: 13 tests OK (script features/syntax/help,
+    unit, drop-in, branding, build-iso, hook simulation idempotency, checks,
+    shell link, docs/gate).
+  - `bash scripts/check-boot-assets.sh`: 129 passed, 0 failed.
+  - `aether-shell --test-recovery`: 117 passed, 0 failed; `--test-interactions`:
+    393 passed, 0 failed; `cargo test --tests`: 608 passed, 0 failed across 24
+    binaries.
+  - WSL Debian 13.5 (root): `aether-rescue --summary` exit 0 (system, memory,
+    disks, mounts, GPU, failed units); `--collect /tmp/aether-rescue-logs`
+    collected 9 files; interactive menu runs with piped input refused a mounted
+    device (`/dev/sdd`), refused wrong typed confirmations for filesystem and
+    bootloader repair without running `fsck`/`grub-install`, declined package
+    repair, backup and reboot with no change, ignored an empty and unknown
+    choice (`No action taken.`), reported the network check for `lo`, explained
+    that no supported snapshot layout exists, refused a non-block device, and
+    collected 9 files through menu option 2.
+  - Repacked test ISO: B2 live tree plus the B6 script/unit/drop-in and the
+    hook's boot entries (squashfs `mksquashfs -comp xz`, ISO `xorriso` replay).
+    `scripts/check-iso.sh`: all checks passed, including the shipped script,
+    unit, drop-in and the GRUB and syslinux rescue entries.
+  - QEMU/KVM rescue boot of the repacked ISO with `aether.rescue=1
+    live-config.noautologin`: `aether-rescue.service` active on tty1,
+    `greetd` inactive, loginctl showed only ttyS0 and the manager session (no
+    desktop session); `aether-rescue --summary` printed the live-media summary;
+    `aether-rescue --collect /tmp/rescue-logs` collected 12 files. (An earlier
+    run without `live-config.noautologin` still started the B2 live autologin
+    session on tty2 and log collection ran past 130 s; both were fixed and
+    re-tested.)
+  - QEMU/KVM normal boot of the same ISO: `aether-rescue.service` skipped
+    (unmet condition), the live `tty2` session started as before.
+  - `python tests/test_blueprint.py`: 6 tests OK; `python scripts/check-roadmap.py`:
+    PASS; `python tests/check_counts.py`: PASS; `bash tests/run-all.sh`:
+    28 passed, 0 failed, 0 skipped.
+- **Open items.** Destructive repair branches (filesystem repair, bootloader
+  repair, package repair, snapshot rollback, rsync backup) were not run in the
+  guest: there is no installed system on the live media, and no disposable QEMU
+  disk with an installed system exists yet, so those branches are
+  TARGET-UNVERIFIED. The rescue bootloader menu entry itself was verified in
+  the ISO and statically, and the guest was booted with the same kernel command
+  line (`aether.rescue=1 live-config.noautologin`); the ISO was a repack of the
+  B2 image, not a fresh full live-build. No physical hardware was tested. B7–B11
+  are not started.

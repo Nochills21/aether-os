@@ -1,14 +1,17 @@
 # AetherOS v0.1 implementation matrix
 
 Reconciled 18 December 2026 against the working tree, not a plan from memory,
-after Batch B4. Evidence commands are the same ones `tests/run-all.sh` runs. No
+after Batch B6. Evidence commands are the same ones `tests/run-all.sh` runs. No
 item is marked verified unless its result was observed. QEMU/KVM results are
 recorded separately from physical hardware; no physical machine has been booted.
 B2 evidence is in `release/b2-2026-12-17/B2_REPORT.md`. B3 adds the root
 `Aether_OS_Master_Build_Blueprint.md` as the evidence-based source of truth,
 checked by `tests/test_blueprint.py` inside the host gate. B4 adds
 `docs/LINUX_INTEGRATION.md`, the integration map and health readers, and
-`tests/test_linux_integration.py` inside the host gate.
+`tests/test_linux_integration.py` inside the host gate. B5 wired the Store to
+real APT. B6 adds `/usr/bin/aether-rescue`, `aether-rescue.service`, the greetd
+rescue drop-in, GRUB and syslinux rescue entries, `tests/test_rescue.py` and
+QEMU rescue-boot evidence in `MISSION_LOG.md`.
 
 ## Status
 
@@ -35,7 +38,7 @@ checked by `tests/test_blueprint.py` inside the host gate. B4 adds
 | System Health and Focus | **Partial** | B4 adds real readers for load, GPU driver, temperatures, battery, network state, failed units, recent errors, boot time and SMART, gated on the surface being open (`shell/src/health.rs`, `tests/fixtures/linux/`). Focus applies to the real notification store, shell volume and Linux `pactl`, theme, desktop and shortcuts; the optional schedule is off by default and writes one local user timer (`shell/src/focus.rs`). Host tests and the WSL Linux probe pass; QEMU guest probe not run. | Run the probe on the rebuilt ISO; physical sensors and audio stay NOT TESTED. |
 | Hardware manager | **Partial** | 24 compatibility rows; fwupd detection and confirmation; 0 physically verified; report export works. | Physical test matrix; no row may say VERIFIED without a record. |
 | Store | **Partial** | B5: APT backend with fixed argv, `pkexec` authentication, `apt-cache policy/show/search` parsing, origin repository and signature state, lock/offline/auth/not-found messages, wrong-id refusal, 121 self-test checks and 8 parser tests; WSL Debian 13.5 `--store-probe` installed and removed `hello` through real APT. QEMU guest and physical hardware NOT TESTED. Flatpak stays optional. | Run the Store on the booted ISO; QEMU guest probe not run. |
-| Updates and recovery | **Partial** | Signed local update channel, staging, backup, refusal paths; snapshots/restic engines and recovery UI. | Test on a disposable Linux system; prove restore, not only backup. |
+| Updates and recovery | **Partial** | Signed local update channel, staging, backup, refusal paths; snapshots/restic engines and recovery UI. B6 adds the AetherOS Rescue menu, systemd unit, greetd drop-in and GRUB/syslinux boot entries; a repacked ISO booted in QEMU to the rescue unit with no desktop session, ran `--summary` and exported 12 log files (`build/live/config/includes.chroot/usr/bin/aether-rescue`, `tests/test_rescue.py`). Repair branches are TARGET-UNVERIFIED. | Test repair branches on a disposable installed QEMU disk; prove restore, not only backup; no physical hardware tested. |
 | Essential applications | **Complete on Windows** | Files, Terminal, Settings, image viewer, capture, archive, monitor, calculator, calendar, documents, store and Zen-Lite surfaces exist. Browser engine remains partial. | Preserve; Linux file and portal integration tests. |
 | Browser | **Partial** | Zen-Lite policy and control layer; no sandboxed web engine. | Choose and sandbox the engine. |
 | Accessibility | **Partial** | Text scale, contrast, motion, focus, larger targets, a11y tree and accesskit bridge; 371 input assertions. | Screen-reader pass on Linux. |

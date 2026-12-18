@@ -1,0 +1,56 @@
+#!/bin/sh
+# Runs in the live-build binary stage, after the bootloader configs exist.
+# Adds the "AetherOS Rescue" entry to both bootloaders:
+#   - syslinux (BIOS): isolinux/live.cfg
+#   - GRUB (UEFI):     boot/grub/grub.cfg
+# The entry boots the same live image with aether.rescue=1 on the kernel
+# command line and turns off live-config console autologin, so no desktop
+# session starts on the live media. Normal boot entries are left unchanged.
+set -eu
+
+if [ -f isolinux/live.cfg ] && [ -f boot/grub/grub.cfg ]; then
+    BIN="$PWD"
+elif [ -f binary/isolinux/live.cfg ] && [ -f binary/boot/grub/grub.cfg ]; then
+    BIN="$PWD/binary"
+else
+    echo "E: aether-rescue hook: bootloader configs not found in $PWD" >&2
+    exit 1
+fi
+
+RESCUE_APPEND="boot=live components username=aether user-password=aether hostname=aether aether.rescue=1 live-config.noautologin amdgpu.dcdebugmask=0x10 i915.enable_psr=0"
+
+# --- syslinux (BIOS) -------------------------------------------------------
+if ! grep -q 'AetherOS Rescue' "$BIN/isolinux/live.cfg"; then
+    cat >>"$BIN/isolinux/live.cfg" <<EOF
+
+label aether-rescue
+	menu label ^AetherOS Rescue (no desktop)
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append $RESCUE_APPEND
+EOF
+    echo "I: aether-rescue: syslinux entry added"
+else
+    echo "I: aether-rescue: syslinux entry already present"
+fi
+
+# --- GRUB (UEFI) -----------------------------------------------------------
+if ! grep -q 'AetherOS Rescue' "$BIN/boot/grub/grub.cfg"; then
+    KERNEL="$(awk '/^[[:space:]]*linux[[:space:]]/ {print $2; exit}' "$BIN/boot/grub/grub.cfg")"
+    INITRD="$(awk '/^[[:space:]]*initrd[[:space:]]/ {print $2; exit}' "$BIN/boot/grub/grub.cfg")"
+    if [ -z "$KERNEL" ] || [ -z "$INITRD" ]; then
+        echo "E: aether-rescue hook: cannot read kernel/initrd paths from grub.cfg" >&2
+        exit 1
+    fi
+    cat >>"$BIN/boot/grub/grub.cfg" <<EOF
+
+# AetherOS Rescue (added by 0300-aether-rescue.hook.binary)
+menuentry "AetherOS Rescue (no desktop)" {
+	linux	$KERNEL $RESCUE_APPEND findiso=\${iso_path}
+	initrd	$INITRD
+}
+EOF
+    echo "I: aether-rescue: GRUB entry added"
+else
+    echo "I: aether-rescue: GRUB entry already present"
+fi

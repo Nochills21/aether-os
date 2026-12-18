@@ -703,8 +703,10 @@ fn recovery_tools(
     painter.text(Pos2::new(env.left() + 28.0, env.top() + 10.0), Align2::LEFT_TOP, "Recovery environment", ty.medium(ty.body), theme.colors.text_primary());
     let env_note = if recovery.recovery_entry {
         "An independent Aether recovery entry is installed. It can inspect the disk and restore a snapshot without this desktop running."
+    } else if recovery.rescue_tool {
+        "AetherOS Rescue is installed on this image. Choose AetherOS Rescue in the boot menu, or run sudo aether-rescue from a console."
     } else {
-        "No recovery entry was found. Boot the AetherOS installer image and choose the recovery environment from its menu."
+        "No recovery entry was found. Boot the AetherOS image and choose AetherOS Rescue from the boot menu, or run sudo aether-rescue from a console."
     };
     for (index, line) in widgets::wrap_lines(painter, env_note, ty.regular(ty.meta), env.width() - 28.0).into_iter().take(2).enumerate() {
         painter.text(Pos2::new(env.left() + 14.0, env.top() + 36.0 + index as f32 * 17.0), Align2::LEFT_TOP, line, ty.regular(ty.meta), theme.colors.text_secondary());
@@ -754,7 +756,7 @@ fn recovery_tools(
     y += 22.0;
     for (step, text) in [
         ("1", "Restart and pick an older entry in the boot menu, if one is listed."),
-        ("2", "If the boot menu is missing, start the recovery environment from the installer image."),
+        ("2", "If the boot menu is missing, start the AetherOS image and choose AetherOS Rescue, or run sudo aether-rescue from a console."),
         ("3", "Restore a snapshot from before the change, then rebuild the boot entries."),
         ("4", "Your personal files come from the backup, not from a snapshot on the failed disk."),
     ] {

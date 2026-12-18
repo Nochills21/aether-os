@@ -14,7 +14,10 @@ sudo bash scripts/qa-first-boot.sh dist/aetheros-0.0.1-amd64.iso
 
 It boots the ISO's kernel and initrd with a serial console, waits for
 `aether login:`, logs in as `aether` / `aether`, runs the checks below, takes
-screenshots and writes `/srv/aether-qa/serial.log` and `attach.log`.
+screenshots and writes `/srv/aether-qa/serial.log` and `attach.log`. It then
+boots the same image again with `aether.rescue=1` and checks that
+`aether-rescue` is active, `greetd` is inactive, and `aether-rescue --summary`
+and `--collect` work; those logs go to `/srv/aether-qa/rescue/`.
 
 Pass criteria:
 
@@ -48,6 +51,8 @@ Firmware: Secure Boot off, USB boot on, Fast Boot off.
 |---|---|---|
 | Power on with the stick, open the boot menu | AetherOS entry or `UEFI: <stick>` | `[ ]` |
 | Choose the USB device | GRUB (UEFI) or syslinux (BIOS) menu | `[ ]` |
+| Choose `AetherOS Rescue (no desktop)` | Rescue menu appears on tty1; no desktop starts | `[ ]` |
+| Press 0 to exit rescue, then reboot into the live entry | Desktop starts as before | `[ ]` |
 | Press Enter on `Live system (amd64)` | Kernel messages, then a short wait | `[ ]` |
 | Wait for the desktop | Aether panel, dock, wallpaper, "Welcome to AetherOS" | `[ ]` |
 | No login prompt appears | Session starts as `aether` automatically | `[ ]` |
@@ -63,6 +68,9 @@ Firmware: Secure Boot off, USB boot on, Fast Boot off.
 
 The image is built to explain itself.
 
+0. If the desktop does not start, reboot and choose **AetherOS Rescue (no
+desktop)** in the boot menu, or run `sudo aether-rescue` from a console.
+Option 1 prints the summary and option 2 exports the logs to a directory.
 1. Press **Ctrl+Alt+F2**. A console appears on VT2.
 2. Log in as `aether`, password `aether`.
 3. Read the session log: `cat /run/aether-session.log`.

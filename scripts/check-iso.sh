@@ -58,6 +58,29 @@ DO="$SQ/usr/bin/aether-doctor"
 [ -x "$DO" ] || { bad 'the shipped aether-doctor is missing or not executable'; exit 2; }
 ok 'the shipped aether-doctor is present and executable'
 
+# AetherOS Rescue: script, systemd unit and greetd drop-in inside the image.
+RESCUE="$SQ/usr/bin/aether-rescue"
+if [ -x "$RESCUE" ]; then
+    ok 'the shipped aether-rescue is present and executable'
+    if grep -Fq 'fsck -n' "$RESCUE" && grep -Fq 'confirm_typed' "$RESCUE"; then
+        ok 'rescue: the shipped script has the read-only check and typed confirmation'
+    else
+        bad 'rescue: the shipped script is missing its safety checks'
+    fi
+else
+    bad 'the shipped aether-rescue is missing or not executable'
+fi
+if [ -f "$SQ/etc/systemd/system/aether-rescue.service" ] && grep -Fq 'aether.rescue=1' "$SQ/etc/systemd/system/aether-rescue.service"; then
+    ok 'rescue: the systemd unit is in the image'
+else
+    bad 'rescue: the systemd unit is missing from the image'
+fi
+if [ -f "$SQ/etc/systemd/system/greetd.service.d/60-aether-rescue.conf" ]; then
+    ok 'rescue: the greetd rescue drop-in is in the image'
+else
+    bad 'rescue: the greetd rescue drop-in is missing from the image'
+fi
+
 # Graphics stack. A desktop that starts on every GPU needs the firmware and the
 # user-space drivers inside the image, not only in the package list: a package
 # that fails to install leaves a machine with no /dev/dri node and cage exits 1.
@@ -116,6 +139,28 @@ for f in "$ISO_MNT"/boot/grub/grub.cfg "$ISO_MNT"/isolinux/*.cfg "$ISO_MNT"/boot
     fi
 done
 [ "$cmdline_hits" -gt 0 ] || bad 'boot: no live boot entry found in the ISO'
+
+# AetherOS Rescue boot entries in both bootloaders.
+if [ -f "$ISO_MNT/boot/grub/grub.cfg" ] && grep -Fq 'AetherOS Rescue' "$ISO_MNT/boot/grub/grub.cfg" && grep -Fq 'aether.rescue=1' "$ISO_MNT/boot/grub/grub.cfg"; then
+    if grep -Fq 'live-config.noautologin' "$ISO_MNT/boot/grub/grub.cfg"; then
+        ok 'boot: GRUB has the AetherOS Rescue entry'
+    else
+        bad 'boot: GRUB rescue entry does not turn off live console autologin'
+    fi
+else
+    bad 'boot: GRUB is missing the AetherOS Rescue entry'
+fi
+syslinux_rescue=0
+for f in "$ISO_MNT"/isolinux/live.cfg "$ISO_MNT"/boot/isolinux/live.cfg; do
+    [ -f "$f" ] || continue
+    if grep -Fq 'AetherOS Rescue' "$f" && grep -Fq 'aether.rescue=1' "$f" && grep -Fq 'live-config.noautologin' "$f"; then
+        ok "boot: syslinux has the AetherOS Rescue entry (${f#"$ISO_MNT"/})"
+        syslinux_rescue=$((syslinux_rescue + 1))
+    else
+        bad "boot: syslinux is missing the AetherOS Rescue entry (${f#"$ISO_MNT"/})"
+    fi
+done
+[ "$syslinux_rescue" -gt 0 ] || bad 'boot: no syslinux live.cfg found for the rescue entry'
 
 if [ "$fail" -eq 0 ]; then
     echo 'check-iso: all checks passed'

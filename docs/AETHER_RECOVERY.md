@@ -118,6 +118,43 @@ The Recovery section reports whether an independent recovery entry is installed
 - **Recovery log** reads `/var/log/aether-recovery.log` (last 60 lines). A
   missing log is reported as missing, not as an empty log.
 
+### AetherOS Rescue (Batch B6)
+
+The AetherOS image carries an offline rescue environment that runs without
+the desktop:
+
+- **Boot entry.** Both bootloaders (syslinux for BIOS, GRUB for UEFI) list
+  "AetherOS Rescue (no desktop)". It boots the same live image with
+  `aether.rescue=1` and `live-config.noautologin` on the kernel command line.
+  The `aether-rescue.service` unit then owns tty1, `greetd` is skipped by a
+  drop-in condition and live-config does not autologin a desktop session, so
+  the desktop does not start. Normal boot entries are unchanged.
+- **Command.** On a console, `sudo aether-rescue` opens the same numbered
+  menu. Read-only modes: `aether-rescue --summary` and
+  `aether-rescue --collect [DIR]`.
+- **Menu.** 1 summary (disks, partitions, mounts, GPU/driver, memory, failed
+  units); 2 collect and export logs (`aether-doctor`, journal, dmesg,
+  `/run/aether-session.log`) to a directory, with `aether-doctor` bounded to
+  60 seconds; 3 read-only `fsck -n`; 4 repair
+  an unmounted filesystem with `fsck -y` after typing the device path; 5
+  bootloader repair (`grub-install` / `update-grub`) after typing the target
+  disk; 6 package repair (`dpkg --configure -a`, `apt-get -f install`) on an
+  installed system, refused with an explanation on live media; 7 snapshot and
+  rollback hook only when snapper or Btrfs subvolumes exist; 8 network check
+  (bring an interface up, show addresses, routes and gateway reachability);
+  9 user-data backup with `rsync` after showing source and target; 10 reboot;
+  11 power off; 0 exit.
+- **Safety.** Strict POSIX shell, root check, no `eval`, no shell string from
+  user input, every destructive action shows its target and needs typed
+  confirmation, an empty or unknown choice does nothing, and filesystem
+  repair refuses a mounted device. The menu never formats a disk.
+- **Verification.** `tests/test_rescue.py` checks the script, unit, drop-in,
+  bootloader hook (simulated in a temporary directory) and docs;
+  `scripts/check-boot-assets.sh` and `scripts/check-iso.sh` check the rescue
+  files and both boot entries. The script was run on WSL Debian 13.5 for
+  `--summary` and `--collect`. QEMU guest boot and destructive repair
+  branches are recorded in `MISSION_LOG.md` Batch B6.
+
 Aether does not promise that a broken boot can be fixed. The recovery
 environment is where diagnosis, snapshot restore and filesystem checks happen
 when the desktop cannot start; the window says that plainly when no entry is
@@ -162,6 +199,9 @@ Supported:
 - Detect a missing drive, a missing key, an interrupted backup and a corrupt
   repository, and say which one it is.
 - Open the recovery environment when an entry exists; read the recovery log.
+- Run AetherOS Rescue from the boot menu or a console: summary, log export,
+  read-only `fsck -n`, confirmed filesystem/bootloader/package repair,
+  network check and rsync backup.
 - Explain the difference between a snapshot and a backup in the UI and in AI
   guidance.
 
@@ -170,6 +210,7 @@ Not supported, and shown as such:
 - A snapshot that survives the failure of the disk it lives on.
 - Repairing a filesystem, formatting a disk, or deleting a backup repository
   from the desktop.
+- Formatting a disk or repairing a mounted filesystem from the rescue menu.
 - Automatic rollback, automatic reboot, or "silent" recovery.
 - Snapshots on ext4, XFS (without a snapshot manager) or a live USB session.
 - Backups without restic, or without the key file.
@@ -181,7 +222,7 @@ Not supported, and shown as such:
 
 ## Testing
 
-`aether-shell --test-recovery` runs 115 checks against a scripted runner, so it
+`aether-shell --test-recovery` runs 117 checks against a scripted runner, so it
 works on a host with none of these tools installed. It covers:
 
 - hosts with no snapshot or update support (honest refusals, nothing run),
@@ -192,13 +233,15 @@ works on a host with none of these tools installed. It covers:
 - updates: pre-update point, dependency check before install, failure record,
   no forced restart, rollback,
 - recovery environment request, filesystem check, repair refusal, boot rebuild,
-  missing log,
+  missing log, rescue tool detection (`/usr/bin/aether-rescue`),
 - an interrupted backup cancelling cleanly without a success timestamp,
 - a corrupted repository failing verification without being marked verified,
 - advice that never runs a command, and a final assertion that no destructive
   command (`mkfs`, `wipefs`, `shred`, `rm -rf`) ran in the whole session.
 
-`tests/test_recovery.py` runs that binary in `tests/run-all.sh`; the design proof
+`tests/test_recovery.py` runs that binary in `tests/run-all.sh`;
+`tests/test_rescue.py` checks the AetherOS Rescue script, systemd unit, greetd
+drop-in, bootloader hook and docs; the design proof
 `recovery-{1280x800,1920x1080,2560x1600}.svg` is generated by
 `scripts/render-screens.py`, and the live captures
 `recovery-1280x800.png` / `recovery-1920x1080.png` come from

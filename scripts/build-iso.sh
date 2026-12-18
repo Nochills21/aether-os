@@ -168,6 +168,7 @@ for rel in \
     etc/aether/theme.toml \
     etc/aether/materials.toml \
     etc/xdg/autostart/aether-shell.desktop \
+    usr/bin/aether-rescue \
     usr/share/applications/aether-shell.desktop; do
     [ -e "$LIVE/config/includes.chroot/$rel" ] ||
         die "image is missing $rel"
@@ -216,6 +217,7 @@ check_shell_same "$LIVE_WORK/config/includes.chroot/usr/bin/aether-shell" "shell
 chmod +x "$LIVE_WORK/config/hooks/live/"*.hook.chroot 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-session" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" 2>/dev/null || true
 
 # Strip CR from the text files only. The old pattern also matched
 # */usr/bin/aether-* and so ran sed -i over the 23 MB aether-shell binary: sed
@@ -225,7 +227,8 @@ chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" 2>/dev/null |
 find "$LIVE_WORK" -type f \( -name '*.sh' -o -name 'config' -o -name '*.hook.chroot' \) \
     -exec sed -i 's/\r$//' {} +
 for f in "$LIVE_WORK/config/includes.chroot/usr/bin/aether-session" \
-         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor"; do
+         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" \
+         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue"; do
     [ -f "$f" ] && sed -i 's/\r$//' "$f"
 done
 check_shell_same "$LIVE_WORK/config/includes.chroot/usr/bin/aether-shell" \
@@ -276,6 +279,10 @@ check_shell_same "$SQ_MNT/usr/bin/aether-shell" "shell inside $ISO_NAME"
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" | cut -d' ' -f1)" ] ||
     die "the doctor inside $ISO_NAME is not the one that was built"
 [ -x "$SQ_MNT/usr/bin/aether-doctor" ] || die "the doctor is missing or not executable inside $ISO_NAME"
+[ -x "$SQ_MNT/usr/bin/aether-rescue" ] || die "aether-rescue is missing or not executable inside $ISO_NAME"
+[ "$(sha256sum "$SQ_MNT/usr/bin/aether-rescue" | cut -d' ' -f1)" = \
+  "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" | cut -d' ' -f1)" ] ||
+    die "aether-rescue inside $ISO_NAME is not the one that was built"
 echo "shell inside the ISO is a complete, runnable binary"
 umount "$SQ_MNT"
 umount "$ISO_MNT"

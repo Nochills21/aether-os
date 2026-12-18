@@ -90,5 +90,56 @@ kill "$SHOTS" 2>/dev/null
 echo
 sed -n '/QA_MARK/,/QA_END/p' "$OUT/attach.log" | tr -d '\r'
 echo
+# --- rescue boot -----------------------------------------------------------
+# Boot the same image with aether.rescue=1: the desktop must not start and the
+# rescue menu unit must own tty1. Read-only diagnostics and log export run here;
+# destructive repair branches are never run by this script.
+RESCUE_OUT="$OUT/rescue"
+mkdir -p "$RESCUE_OUT"
+setsid qemu-system-x86_64 -machine q35,accel=kvm:tcg -cpu host -smp 4 -m 4096 \
+    -device virtio-vga \
+    -cdrom "$ISO" -boot d \
+    -kernel "$OUT/vmlinuz" -initrd "$OUT/initrd.img" \
+    -append "boot=live components username=$USER_NAME user-password=$USER_PASS hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1 aether.rescue=1" \
+    -chardev "socket,id=ser1,path=$RESCUE_OUT/serial.sock,server=on,wait=off,logfile=$RESCUE_OUT/serial.log" \
+    -serial chardev:ser1 \
+    -monitor "unix:$RESCUE_OUT/mon,server,nowait" -display none -no-reboot \
+    > "$RESCUE_OUT/qemu.log" 2>&1 < /dev/null &
+RQPID=$!
+
+rwait_for() {
+    local pattern="$1" limit="${2:-300}" i=0
+    while [ "$i" -lt "$limit" ]; do
+        grep -qF -- "$pattern" "$RESCUE_OUT/serial.log" 2>/dev/null && return 0
+        sleep 1; i=$((i + 1))
+    done
+    return 1
+}
+
+echo "qa: waiting for the rescue login prompt"
+if ! rwait_for "aether login:" 420; then
+    echo "qa: FAIL: no login prompt in rescue mode within 420 s" >&2
+    printf 'quit\n' | socat - "UNIX-CONNECT:$RESCUE_OUT/mon" >/dev/null 2>&1
+    exit 1
+fi
+{
+    printf '%s\n' "$USER_NAME"; sleep 3
+    printf '%s\n' "$USER_PASS"; sleep 5
+    printf '%s\n' "echo RESCUE_MARK; systemctl is-active aether-rescue; systemctl is-active greetd; sudo aether-rescue --summary | head -20; sudo aether-rescue --collect /tmp/rescue-logs; ls /tmp/rescue-logs; echo RESCUE_END"
+    sleep 20
+} | timeout 120 socat - UNIX-CONNECT:"$RESCUE_OUT/serial.sock" > "$RESCUE_OUT/attach.log" 2>&1
+printf 'quit\n' | socat - "UNIX-CONNECT:$RESCUE_OUT/mon" >/dev/null 2>&1
+sleep 2
+wait "$RQPID" 2>/dev/null
+echo
+sed -n '/RESCUE_MARK/,/RESCUE_END/p' "$RESCUE_OUT/attach.log" | tr -d '\r'
+echo
+if grep -q "RESCUE_END" "$RESCUE_OUT/attach.log" && grep -q "Collected" "$RESCUE_OUT/attach.log"; then
+    echo "qa: rescue checks finished"
+else
+    echo "qa: FAIL: rescue checks did not finish" >&2
+    exit 1
+fi
+
 echo "qa: files in $OUT"
 ls -l "$OUT"/*.ppm 2>/dev/null

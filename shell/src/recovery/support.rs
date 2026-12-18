@@ -230,6 +230,7 @@ pub fn self_test() -> i32 {
         checks.check("restore refused without a host", !bare.restore_snapshot("1", true), "restored");
         checks.check("filesystem check refused honestly", !bare.check_filesystem(), "started a check");
         checks.check("repair never automatic", !bare.repair_filesystem(true), "repaired");
+        checks.check("rescue tool absent on bare host", !bare.rescue_tool, "reported rescue tool");
         checks.check(
             "no destructive command was run",
             !runner.ran("mkfs") && !runner.ran("wipefs") && !runner.ran("rm "),
@@ -244,6 +245,7 @@ pub fn self_test() -> i32 {
     runner.add("apt-get --version", 0, "apt 2.7.14\n");
     runner.add("restic version", 0, "restic 0.17.0\n");
     runner.add("ls /boot/aether-recovery.img", 0, "/boot/aether-recovery.img\n");
+    runner.add("ls /usr/bin/aether-rescue", 0, "/usr/bin/aether-rescue\n");
     runner.add("ls -1 /mnt/backup", 0, "lost+found\nhosts\n");
     runner.add("df -B1 --output=size,avail /mnt/backup", 0, "1B-blocks Avail\n2000000000000 1500000000000\n");
     runner.add("df -B1 --output=size,avail /", 0, "1B-blocks Avail\n100000000000 42000000000\n");
@@ -309,6 +311,7 @@ pub fn self_test() -> i32 {
     checks.check("restic detected", recovery.restic, "no restic");
     checks.check("encrypted key available", recovery.key_present, recovery.key_note.clone());
     checks.check("recovery environment entry found", recovery.recovery_entry, "entry not found");
+    checks.check("rescue tool found", recovery.rescue_tool, "rescue tool not found");
     pump_until(&mut recovery, |r| r.loaded && !r.updates.is_empty(), WAIT_MS);
     checks.check("snapshots listed", recovery.snapshots.len() == 3, format!("{}", recovery.snapshots.len()));
     checks.check(

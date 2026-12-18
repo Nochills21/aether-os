@@ -11,11 +11,13 @@ repository was run here and its result is recorded. Everything else is marked
 that every specification, module and test this document cites still exists.
 
 Last reconciled: 18 December 2026, against the working tree on branch
-`mission/aether-os-2026-12` after Batch B4. Batch B2 recorded the Linux build
+`mission/aether-os-2026-12` after Batch B6. Batch B2 recorded the Linux build
 and QEMU tests; Batch B3 added the root `Aether_OS_Master_Build_Blueprint.md`,
 its test and a documentation truth pass; Batch B4 added
 `docs/LINUX_INTEGRATION.md`, the integration map, real health readers, the
-Focus schedule and `tests/test_linux_integration.py`.
+Focus schedule and `tests/test_linux_integration.py`; Batch B5 wired the Store
+to real APT; Batch B6 added the AetherOS Rescue script, systemd unit, boot
+entries, `tests/test_rescue.py` and a QEMU rescue boot.
 
 ## Status vocabulary
 
@@ -246,7 +248,7 @@ part is stated in the gap register.
 | PW-01 | Four power profiles through the owning daemon; confirmation for maximum | M4 | M3 | `shell/src/power.rs` | `--test-power` (143 checks) | **PASS** (engine) / **LIMITED** (no battery, no Linux) |
 | PW-02 | AC/battery auto switching and measured battery health | M4 | PW-01 | `shell/src/power.rs` | `--test-power` | **LIMITED** (no battery on host) |
 | PW-03 | Low-battery dim and restore, suspend with approval, CPU cap | M4 | PW-01 | `shell/src/power.rs` | `--test-power` | **LIMITED** |
-| RC-01 | Snapshots, restore, reinstall and update views | M4 | M2 | `shell/src/recovery.rs` | `--test-recovery` | **PASS** (engine) / **BLOCKED** (snapper/sysupdate not run) |
+| RC-01 | Snapshots, restore, reinstall and update views | M4 | M2 | `shell/src/recovery.rs` | `--test-recovery` (117 checks); AetherOS Rescue (`tests/test_rescue.py`) | **PASS** (engine and B6 rescue boot in QEMU) / **LIMITED** (snapper/sysupdate and repair branches not run) |
 | RC-02 | A/B OS update and rollback | M2 | M1 | `build/`, `scripts/` | — | **BLOCKED** |
 | RC-03 | Recovery media creation with verification | M4 | M1 | `shell/src/recovery.rs` | `--test-recovery` | **LIMITED** (recovery media not tested on Linux) |
 | SE-01 | Shell security surface: firewall, encryption, secure boot status, sessions | M2 | M1 | `shell/src/security.rs`, `security_support.rs` | `shell/tests/test_security.rs` (6) | **LIMITED** |
@@ -297,7 +299,11 @@ results refreshed 17 December 2026 after B1.
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
-| `bash tests/run-all.sh` | **27 passed, 0 failed, 1 skipped** after B4 (B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
+| `bash tests/run-all.sh` | **28 passed, 0 failed, 0 skipped** after B6 (B4 recorded 27 passed, 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; no section skipped on this run; documented-count check green) |
+| `python tests/test_rescue.py` | 13 tests pass (B6): rescue script, systemd unit, greetd drop-in, bootloader hook simulation, boot-asset/ISO checks, Recovery window link and docs |
+| `bash scripts/check-boot-assets.sh` | 129 passed, 0 failed (B6): adds rescue script, unit, drop-in, hook, boot entries and bounded doctor log export |
+| `aether-shell --test-recovery` | 117 passed, 0 failed (B6): adds rescue tool detection (`/usr/bin/aether-rescue`) and Recovery screen link |
+| QEMU/KVM AetherOS Rescue boot (repacked B2 ISO) | Passed (B6): `aether-rescue.service` active on tty1, `greetd` inactive, no desktop session, `--summary` ran, `--collect` exported 12 files; normal boot still started the tty2 session. Repair branches not run (TARGET-UNVERIFIED) |
 | `python tests/test_blueprint.py` | 6 tests pass (B3): blueprint headings, cited paths, status labels, ecosystem items, NOT TESTED hardware rows and evidence links on positive claims |
 | `aether-shell --test-store` | 121 passed, 0 failed (B5): scripted Flatpak plus APT search, detail, policy signatures, fixed argv, `pkexec`, lock/offline/auth/missing failures and wrong-id refusal |
 | `cargo test --test test_store` | 8 tests pass (B5): APT policy/show/search parsers against real Debian trixie fixtures in `tests/fixtures/apt/` |
@@ -352,10 +358,27 @@ recent errors, boot time and SMART, gated on the surface being open;
 off-by-default schedule that writes one local user timer. `cargo test --tests`
 reports 600 passed, 0 failed across 23 binaries; `--test-health` 36 passed;
 `--test-integration` 21 passed; `tests/test_linux_integration.py` 7 tests OK;
-`bash tests/run-all.sh` reports 27 passed, 0 failed, 1 skipped. The WSL Linux
+`bash tests/run-all.sh` reports 28 passed, 0 failed, 0 skipped. The WSL Linux
 probe passed with 0 failed. Not run, and therefore not claimed: the QEMU guest
 probe of a rebuilt ISO, and any physical Wi-Fi, Bluetooth, audio, temperature,
 battery or external-display hardware.
+
+Batch B6, recorded 18 December 2026 on the Windows host, the WSL Debian 13.5
+host and QEMU/KVM: `build/live/config/includes.chroot/usr/bin/aether-rescue`
+adds a strict POSIX rescue menu (summary, bounded log export, read-only
+`fsck -n`, confirmed unmounted repair, confirmed bootloader repair, package
+repair, snapshot hook, network check, confirmed rsync backup, reboot and power
+off); `aether-rescue.service` runs it on tty1 with `aether.rescue=1` and the
+greetd drop-in skips the desktop; `0300-aether-rescue.hook.binary` adds "AetherOS
+Rescue (no desktop)" entries with `aether.rescue=1 live-config.noautologin` to
+GRUB and syslinux; the Recovery window links to `sudo aether-rescue`.
+`tests/test_rescue.py` 13 tests OK; `check-boot-assets.sh` 129 passed;
+`--test-recovery` 117 passed; `bash tests/run-all.sh` reports 28 passed, 0
+failed, 0 skipped. The repacked B2 ISO passed `scripts/check-iso.sh` and booted
+in QEMU/KVM to the rescue unit with no desktop session, ran `--summary` and
+exported 12 log files; normal boot still started the session. Not run, and
+therefore not claimed: any destructive repair branch, a fresh full live-build,
+and physical hardware.
 
 Batch B5, recorded 18 December 2026 on the Windows host and the WSL Debian
 13.5 host: `shell/src/store.rs` runs APT through fixed argv lists with

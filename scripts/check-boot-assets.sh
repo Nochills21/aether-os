@@ -156,6 +156,66 @@ has "$DOCTOR" 'libvulkan_' 'doctor: Vulkan drivers are listed'
 has "$DOCTOR" 'journalctl -k' 'doctor: kernel graphics and firmware messages are collected'
 has "$DOCTOR" '/sys/class/drm/card*/device' 'doctor: the DRM driver of each card is recorded'
 has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor"' 'build: the doctor stays executable in the image'
+
+# AetherOS Rescue: offline menu, systemd unit gated on aether.rescue=1, and
+# boot entries added to both bootloaders by the binary hook.
+RESCUE="$ROOT/build/live/config/includes.chroot/usr/bin/aether-rescue"
+RESCUE_UNIT="$ROOT/build/live/config/includes.chroot/etc/systemd/system/aether-rescue.service"
+RESCUE_DROPIN="$ROOT/build/live/config/includes.chroot/etc/systemd/system/greetd.service.d/60-aether-rescue.conf"
+RESCUE_HOOK="$ROOT/build/live/config/hooks/live/0300-aether-rescue.hook.binary"
+if [ -f "$RESCUE" ]; then
+    ok 'rescue: aether-rescue is installed'
+    has "$RESCUE" 'set -eu' 'rescue: strict mode is on'
+    has "$RESCUE" 'id -u' 'rescue: root check is present'
+    has "$RESCUE" 'fsck -n' 'rescue: read-only filesystem check is present'
+    has "$RESCUE" 'fsck -y' 'rescue: repair uses fsck -y after confirmation'
+    has "$RESCUE" 'confirm_typed' 'rescue: destructive actions need typed confirmation'
+    has "$RESCUE" 'grub-install' 'rescue: bootloader repair uses grub-install'
+    has "$RESCUE" 'update-grub' 'rescue: bootloader repair regenerates the menu'
+    has "$RESCUE" 'dpkg --configure -a' 'rescue: package repair runs dpkg --configure -a'
+    has "$RESCUE" 'apt-get -f install' 'rescue: package repair runs apt-get -f install'
+    has "$RESCUE" 'rsync' 'rescue: user-data backup uses rsync'
+    has "$RESCUE" 'aether-doctor' 'rescue: log export runs aether-doctor'
+    has "$RESCUE" '/run/aether-session.log' 'rescue: log export collects the session log'
+    has "$RESCUE" 'journalctl' 'rescue: log export collects the journal'
+    has "$RESCUE" 'systemctl --failed' 'rescue: summary lists failed units'
+    has "$RESCUE" 'lsblk' 'rescue: summary lists disks and partitions'
+    has "$RESCUE" 'aether.rescue=1' 'rescue: script documents the rescue kernel flag'
+    if grep -Fq 'eval ' "$RESCUE"; then
+        bad 'rescue: script must not use eval'
+    else
+        ok 'rescue: script does not use eval'
+    fi
+else
+    bad 'rescue: aether-rescue is missing'
+fi
+if [ -f "$RESCUE_UNIT" ]; then
+    has "$RESCUE_UNIT" 'ConditionKernelCommandLine=aether.rescue=1' 'rescue: unit is gated on aether.rescue=1'
+    has "$RESCUE_UNIT" 'Conflicts=greetd.service' 'rescue: unit conflicts with the desktop session'
+    has "$RESCUE_UNIT" 'ExecStart=/usr/bin/aether-rescue --menu' 'rescue: unit starts the rescue menu'
+    has "$RESCUE_UNIT" 'TTYPath=/dev/tty1' 'rescue: unit owns tty1'
+else
+    bad 'rescue: aether-rescue.service is missing'
+fi
+if [ -f "$RESCUE_DROPIN" ]; then
+    has "$RESCUE_DROPIN" 'ConditionKernelCommandLine=!aether.rescue=1' 'rescue: greetd is skipped when aether.rescue=1'
+else
+    bad 'rescue: greetd rescue drop-in is missing'
+fi
+if [ -f "$RESCUE_HOOK" ]; then
+    has "$RESCUE_HOOK" 'isolinux/live.cfg' 'rescue: syslinux boot entry is added'
+    has "$RESCUE_HOOK" 'boot/grub/grub.cfg' 'rescue: GRUB boot entry is added'
+    has "$RESCUE_HOOK" 'AetherOS Rescue' 'rescue: boot entry label is AetherOS Rescue'
+    has "$RESCUE_HOOK" 'aether.rescue=1' 'rescue: boot entry passes aether.rescue=1'
+    has "$RESCUE_HOOK" 'live-config.noautologin' 'rescue: boot entry turns off live console autologin'
+    has "$RESCUE" 'timeout 60 /usr/bin/aether-doctor' 'rescue: log export bounds the doctor run'
+else
+    bad 'rescue: binary bootloader hook is missing'
+fi
+has "$BRAND" 'systemctl enable aether-rescue.service' 'rescue: unit is enabled in the image'
+has "$BRAND" 'chmod 0755 /usr/bin/aether-rescue' 'rescue: script is executable in the image'
+has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue"' 'build: rescue script stays executable in the work tree'
+has "$BUILD" 'usr/bin/aether-rescue' 'build: rescue script is required in the image'
 has "$BRAND" 'SESSION_CMD="/usr/bin/aether-session"' 'session: the session command is defined once'
 has "$BRAND" 'command = "$SESSION_CMD"' 'session: greetd starts the session without a greeter'
 if grep -Fq 'agreety' "$BRAND"; then
@@ -193,7 +253,7 @@ while IFS= read -r file; do
         crlf=$((crlf + 1))
     fi
 done < <(find "$ROOT/build/live" "$ROOT/scripts/build-iso.sh" "$ROOT/scripts/bootstrap-debian.sh" \
-    -type f \( -name '*.sh' -o -name '*.hook.chroot' -o -name 'config' -o -name '*.list.chroot' \) 2>/dev/null)
+    -type f \( -name '*.sh' -o -name '*.hook.chroot' -o -name '*.hook.binary' -o -name 'aether-rescue' -o -name 'config' -o -name '*.list.chroot' \) 2>/dev/null)
 [ "$crlf" -eq 0 ] && ok 'line endings: every boot script is LF'
 
 printf '\nboot-assets: %d passed, %d failed\n' "$passes" "$fails"

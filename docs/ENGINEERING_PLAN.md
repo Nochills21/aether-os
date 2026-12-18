@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4 and B5 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run); B6–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5 and B6 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified); B7–B11 are not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -132,7 +132,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [x] Done (18 Dec 2026) |
 | B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [x] Done (18 Dec 2026) |
 | B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [x] Done (18 Dec 2026; PARTIAL: host and WSL probe, QEMU guest probe not run) |
-| B6 | Aether Rescue offline environment | P1 | B2 | 7 | [ ] Not started |
+| B6 | Aether Rescue offline environment | P1 | B2 | 7 | [x] Done (host, WSL script run, QEMU rescue boot; repair branches unverified) |
 | B7 | Aether Connect service | P1 | B2 | 8 | [ ] Not started |
 | B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [ ] Not started |
 | B9 | Security hardening and security review | P0 | B0–B8 | 10 | [ ] Not started |
@@ -688,6 +688,15 @@ installed system exists, otherwise marked unverified; normal-boot regression.
 rescue menu without the desktop in QEMU; diagnostics export works; normal boot
 still reaches the desktop; repair branches are either proven on a disposable
 disk or clearly marked unverified.
+
+**Status:** PARTIAL (18 December 2026) — done on host, WSL Debian 13.5 and a
+QEMU/KVM rescue boot of the repacked B2 ISO. `tests/test_rescue.py` 13 tests OK;
+`check-boot-assets.sh` 129 passed, 0 failed; `--test-recovery` 117 passed;
+WSL `--summary` and `--collect` passed and menu refusals left the system
+unchanged; QEMU rescue boot had `aether-rescue.service` active, `greetd`
+inactive, no desktop session, and 12 log files exported; normal QEMU boot
+still started the session. Repair branches are marked TARGET-UNVERIFIED; no
+physical hardware was tested. See `MISSION_LOG.md` Batch B6.
 
 ---
 

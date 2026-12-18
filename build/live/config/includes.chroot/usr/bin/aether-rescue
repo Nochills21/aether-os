@@ -1,0 +1,646 @@
+#!/bin/sh
+# AetherOS Rescue: offline recovery menu for AetherOS.
+#
+# Runs without the desktop, from the "AetherOS Rescue" boot entry
+# (kernel command line aether.rescue=1) or from a text console:
+#   sudo aether-rescue
+#
+# Read-only modes for scripts and tests:
+#   aether-rescue --summary          print the system summary
+#   aether-rescue --collect [DIR]    collect logs into DIR (default /run/aether-rescue-logs)
+#   aether-rescue --help             show usage
+#
+# Safety rules:
+#   - strict mode, root only, no eval, no shell string built from user input;
+#   - every destructive action shows its target and asks for typed confirmation;
+#   - an empty or unknown menu choice never runs anything;
+#   - filesystem repair refuses a mounted device;
+#   - package and bootloader repair explain themselves on live media.
+set -eu
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+LOG="${AETHER_RESCUE_LOG:-/var/log/aether-rescue.log}"
+if ! ( : >>"$LOG" ) 2>/dev/null; then
+    LOG="/run/aether-rescue.log"
+    if ! ( : >>"$LOG" ) 2>/dev/null; then
+        LOG="/dev/null"
+    fi
+fi
+
+usage() {
+    cat <<'EOF'
+AetherOS Rescue
+
+Usage:
+  aether-rescue                 open the numbered rescue menu (root)
+  aether-rescue --menu          same as above
+  aether-rescue --summary       print disks, mounts, GPU, memory and failed units
+  aether-rescue --collect DIR   collect logs into DIR (default /run/aether-rescue-logs)
+  aether-rescue --help          show this text
+
+The menu never runs a destructive action without showing the target and
+asking for typed confirmation. Filesystem repair refuses mounted devices.
+EOF
+}
+
+log() {
+    printf '%s aether-rescue: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+say() {
+    printf '%s\n' "$*"
+    log "$*"
+}
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        printf '%s\n' "aether-rescue needs root. Run it with: sudo aether-rescue" >&2
+        exit 1
+    fi
+}
+
+ask() {
+    # ask PROMPT -> sets ANSWER; never fails on EOF
+    printf '%s' "$1"
+    if ! IFS= read -r ANSWER; then
+        ANSWER=""
+    fi
+}
+
+confirm_yes() {
+    # confirm_yes PROMPT -> true only for y or Y; default is No
+    ask "$1 [y/N]: "
+    case "$ANSWER" in
+        y|Y) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+confirm_typed() {
+    # confirm_typed EXPECTED PROMPT -> true only when the typed text matches
+    ask "$2"
+    if [ "$ANSWER" = "$1" ]; then
+        return 0
+    fi
+    say "Confirmation did not match. Nothing was changed."
+    return 1
+}
+
+is_live() {
+    [ -d /run/live ] && return 0
+    if [ -r /proc/cmdline ] && grep -q 'boot=live' /proc/cmdline 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+# ---------------------------------------------------------------------------
+# 1. System summary (read-only)
+# ---------------------------------------------------------------------------
+
+summary() {
+    say "== AetherOS Rescue summary =="
+    say "Date: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    if [ -r /etc/os-release ]; then
+        say "System: $(grep -m1 '^PRETTY_NAME=' /etc/os-release | cut -d= -f2- | tr -d '"')"
+    fi
+    say "Kernel: $(uname -srm)"
+    if is_live; then
+        say "Boot: live media (no installed system is being changed)"
+    else
+        say "Boot: installed system"
+    fi
+
+    say ""
+    say "-- Memory --"
+    if [ -r /proc/meminfo ]; then
+        awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if (t>0) printf "Memory: %.0f MB total, %.0f MB available\n", t/1024, a/1024}' /proc/meminfo
+    else
+        say "Memory: /proc/meminfo is not readable"
+    fi
+
+    say ""
+    say "-- Disks and partitions --"
+    if command -v lsblk >/dev/null 2>&1; then
+        lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL 2>/dev/null || say "lsblk failed"
+    elif [ -r /proc/partitions ]; then
+        cat /proc/partitions
+    else
+        say "No block device list is available"
+    fi
+
+    say ""
+    say "-- Mounts --"
+    if command -v findmnt >/dev/null 2>&1; then
+        findmnt -rn -o TARGET,SOURCE,FSTYPE 2>/dev/null | head -n 30 || true
+    elif [ -r /proc/mounts ]; then
+        awk '{print $2, $1, $3}' /proc/mounts | head -n 30
+    else
+        say "No mount list is available"
+    fi
+
+    say ""
+    say "-- Graphics --"
+    found_gpu=0
+    for card in /sys/class/drm/card*/device/driver; do
+        [ -e "$card" ] || continue
+        driver="$(basename "$(readlink -f "$card" 2>/dev/null || printf '%s' "$card")")"
+        say "GPU: $(basename "$(dirname "$(dirname "$card")")") driver=$driver"
+        found_gpu=1
+    done
+    if [ "$found_gpu" -eq 0 ]; then
+        say "GPU: no DRM card found in /sys/class/drm"
+    fi
+    if command -v lspci >/dev/null 2>&1; then
+        lspci -nnk 2>/dev/null | awk '/VGA compatible controller|3D controller|Display controller/ {print; getline; print}' | head -n 12 || true
+    fi
+
+    say ""
+    say "-- Failed units --"
+    if command -v systemctl >/dev/null 2>&1; then
+        failed="$(systemctl --failed --no-legend --no-pager 2>/dev/null || true)"
+        if [ -n "$failed" ]; then
+            printf '%s\n' "$failed"
+        else
+            say "No failed systemd units"
+        fi
+    else
+        say "systemctl is not available"
+    fi
+    say "== End of summary =="
+}
+
+# ---------------------------------------------------------------------------
+# 2. Log collection (read-only on the system, writes only to the target dir)
+# ---------------------------------------------------------------------------
+
+collect_logs() {
+    target="${1:-/run/aether-rescue-logs}"
+    case "$target" in
+        /*) ;;
+        *) say "Log target must be an absolute path: $target"; return 1 ;;
+    esac
+    case "$target" in
+        /|/home|/home/) say "Refusing to write logs into $target"; return 1 ;;
+    esac
+    if ! mkdir -p "$target" 2>/dev/null; then
+        say "Cannot create log directory: $target"
+        return 1
+    fi
+    if [ ! -w "$target" ]; then
+        say "Log directory is not writable: $target"
+        return 1
+    fi
+    say "Collecting logs into $target (read-only on this system)"
+    summary >"$target/summary.txt" 2>&1 || true
+    printf 'collected_at=%s\nkernel=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$(uname -srm)" >"$target/manifest.txt"
+    if [ -x /usr/bin/aether-doctor ]; then
+        if command -v timeout >/dev/null 2>&1; then
+            timeout 60 /usr/bin/aether-doctor >"$target/aether-doctor.log" 2>&1 || true
+        else
+            /usr/bin/aether-doctor >"$target/aether-doctor.log" 2>&1 || true
+        fi
+    fi
+    if [ -r /run/aether-doctor.log ]; then
+        cp /run/aether-doctor.log "$target/aether-doctor-run.log" 2>/dev/null || true
+    fi
+    if [ -r /run/aether-session.log ]; then
+        cp /run/aether-session.log "$target/aether-session.log" 2>/dev/null || true
+    fi
+    if command -v journalctl >/dev/null 2>&1; then
+        journalctl -b --no-pager >"$target/journal-boot.log" 2>&1 || true
+        journalctl -b -p err --no-pager >"$target/journal-errors.log" 2>&1 || true
+    fi
+    if command -v dmesg >/dev/null 2>&1; then
+        dmesg >"$target/dmesg.log" 2>&1 || true
+    fi
+    if command -v lsblk >/dev/null 2>&1; then
+        lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL >"$target/lsblk.txt" 2>&1 || true
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --failed --no-pager >"$target/failed-units.txt" 2>&1 || true
+    fi
+    if command -v ip >/dev/null 2>&1; then
+        ip addr >"$target/ip-addr.txt" 2>&1 || true
+    fi
+    if [ -r /proc/cmdline ]; then
+        cp /proc/cmdline "$target/cmdline.txt" 2>/dev/null || true
+    fi
+    count="$(find "$target" -type f 2>/dev/null | wc -l | tr -d ' ')"
+    say "Collected $count file(s) in $target"
+    log "logs collected in $target ($count files)"
+}
+
+# ---------------------------------------------------------------------------
+# 3. Filesystem check and repair
+# ---------------------------------------------------------------------------
+
+valid_device() {
+    case "$1" in
+        /dev/*) ;;
+        *) return 1 ;;
+    esac
+    case "$1" in
+        *[!A-Za-z0-9._/-]*) return 1 ;;
+    esac
+    [ -b "$1" ]
+}
+
+device_mounted() {
+    dev="$1"
+    if command -v findmnt >/dev/null 2>&1; then
+        if findmnt -rn -S "$dev" 2>/dev/null | grep -q .; then
+            return 0
+        fi
+    fi
+    if [ -r /proc/mounts ]; then
+        if awk -v d="$dev" '$1 == d { found = 1 } END { exit !found }' /proc/mounts; then
+            return 0
+        fi
+    fi
+    return 1
+}
+
+fsck_check() {
+    ask "Device to check read-only (for example /dev/sda2): "
+    dev="$ANSWER"
+    if ! valid_device "$dev"; then
+        say "Not a block device: $dev"
+        return 1
+    fi
+    say "Read-only filesystem check of $dev (fsck -n). Nothing will be changed."
+    if ! command -v fsck >/dev/null 2>&1; then
+        say "fsck is not available on this system."
+        return 1
+    fi
+    if fsck -n "$dev"; then
+        say "Read-only check finished: no errors reported for $dev"
+    else
+        say "Read-only check finished with findings on $dev. Repair is a separate, confirmed step."
+    fi
+    log "read-only fsck -n on $dev"
+}
+
+fsck_repair() {
+    ask "Device to repair (for example /dev/sda2): "
+    dev="$ANSWER"
+    if ! valid_device "$dev"; then
+        say "Not a block device: $dev"
+        return 1
+    fi
+    if device_mounted "$dev"; then
+        say "$dev is mounted. Unmount it first; repair refuses a mounted filesystem."
+        return 1
+    fi
+    say "Target device: $dev"
+    say "This runs fsck -y on $dev and may change its filesystem."
+    if ! confirm_typed "$dev" "Type the device path exactly to continue: "; then
+        return 1
+    fi
+    if ! command -v fsck >/dev/null 2>&1; then
+        say "fsck is not available on this system."
+        return 1
+    fi
+    log "fsck -y on $dev"
+    if fsck -y "$dev"; then
+        say "Filesystem repair finished for $dev"
+    else
+        say "fsck reported problems on $dev. Review the output above."
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# 4. Bootloader repair
+# ---------------------------------------------------------------------------
+
+repair_bootloader() {
+    if is_live; then
+        say "This is live media. Bootloader repair applies to an installed system."
+        say "Boot the installed system, or run the repair from its own AetherOS Rescue entry."
+        return 1
+    fi
+    if ! command -v grub-install >/dev/null 2>&1 && ! command -v update-grub >/dev/null 2>&1; then
+        say "No supported bootloader tool (grub-install or update-grub) was found."
+        return 1
+    fi
+    root_src="$(findmnt -rn -o SOURCE / 2>/dev/null | head -n 1 || true)"
+    root_src="${root_src%%\[*}"
+    if [ -z "$root_src" ]; then
+        say "Cannot determine the root device."
+        return 1
+    fi
+    disk=""
+    if command -v lsblk >/dev/null 2>&1; then
+        parent="$(lsblk -no PKNAME "$root_src" 2>/dev/null | head -n 1 || true)"
+        if [ -n "$parent" ]; then
+            disk="/dev/$parent"
+        fi
+    fi
+    if [ -z "$disk" ]; then
+        case "$root_src" in
+            /dev/sd[a-z][0-9]*) disk="${root_src%[0-9]}" ;;
+            /dev/vd[a-z][0-9]*) disk="${root_src%[0-9]}" ;;
+            /dev/nvme*|/dev/mmcblk*) disk="$(printf '%s' "$root_src" | sed 's/p[0-9]*$//')" ;;
+            *) disk="$root_src" ;;
+        esac
+    fi
+    if ! valid_device "$disk"; then
+        say "Cannot identify a block device for the bootloader (root source: $root_src)."
+        return 1
+    fi
+    say "Root filesystem: $root_src"
+    say "Target disk for the bootloader: $disk"
+    say "This installs or refreshes the bootloader on $disk and regenerates its menu."
+    if ! confirm_typed "$disk" "Type the target disk path exactly to continue: "; then
+        return 1
+    fi
+    log "bootloader repair on $disk"
+    if command -v grub-install >/dev/null 2>&1; then
+        if grub-install "$disk"; then
+            say "grub-install finished for $disk"
+        else
+            say "grub-install reported an error for $disk"
+        fi
+    fi
+    if command -v update-grub >/dev/null 2>&1; then
+        if update-grub; then
+            say "Boot menu regenerated with update-grub"
+        else
+            say "update-grub reported an error"
+        fi
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# 5. Package and update repair
+# ---------------------------------------------------------------------------
+
+repair_packages() {
+    if is_live; then
+        say "This is live media. Package repair applies to an installed system;"
+        say "the live image is read-only and is not changed."
+        return 1
+    fi
+    if ! command -v dpkg >/dev/null 2>&1 && ! command -v apt-get >/dev/null 2>&1; then
+        say "No dpkg or apt-get was found on this system."
+        return 1
+    fi
+    say "This runs 'dpkg --configure -a' and 'apt-get -f install -y' on the installed system."
+    if ! confirm_yes "Repair packages now?"; then
+        say "Nothing was changed."
+        return 1
+    fi
+    log "package repair started"
+    if command -v dpkg >/dev/null 2>&1; then
+        if dpkg --configure -a; then
+            say "dpkg --configure -a finished"
+        else
+            say "dpkg --configure -a reported an error"
+        fi
+    fi
+    if command -v apt-get >/dev/null 2>&1; then
+        if apt-get -f install -y; then
+            say "apt-get -f install finished"
+        else
+            say "apt-get -f install reported an error"
+        fi
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# 6. Snapshot and rollback hook
+# ---------------------------------------------------------------------------
+
+snapshot_hook() {
+    if is_live; then
+        say "This is live media. Snapshots and rollback apply to an installed system."
+        return 1
+    fi
+    if command -v snapper >/dev/null 2>&1 && snapper list >/dev/null 2>&1; then
+        say "Snapper snapshots on this system:"
+        snapper list || true
+        ask "Snapshot number to roll back to (empty to cancel): "
+        id="$ANSWER"
+        case "$id" in
+            ''|*[!0-9]*) say "No snapshot rolled back."; return 1 ;;
+        esac
+        say "Target snapshot: $id"
+        if ! confirm_typed "$id" "Type the snapshot number exactly to roll back: "; then
+            return 1
+        fi
+        log "snapper rollback $id"
+        if snapper rollback "$id"; then
+            say "Rollback to snapshot $id finished. Reboot to use it."
+        else
+            say "snapper rollback reported an error"
+        fi
+        return 0
+    fi
+    if command -v btrfs >/dev/null 2>&1 && btrfs subvolume list / >/dev/null 2>&1; then
+        say "Btrfs subvolumes on /:"
+        btrfs subvolume list / || true
+        say "Rollback needs a snapshot manager such as snapper; nothing was changed."
+        return 1
+    fi
+    say "No supported snapshot layout (snapper or Btrfs subvolumes) was found."
+    return 1
+}
+
+# ---------------------------------------------------------------------------
+# 7. Network-assisted path
+# ---------------------------------------------------------------------------
+
+network_check() {
+    if ! command -v ip >/dev/null 2>&1; then
+        say "ip is not available on this system."
+        return 1
+    fi
+    say "Network interfaces:"
+    ip -o link show 2>/dev/null | awk -F': ' '{print $2}' || true
+    ask "Interface to bring up (for example eth0 or wlan0): "
+    iface="$ANSWER"
+    case "$iface" in
+        ''|*[!A-Za-z0-9_.:-]*) say "Invalid interface name: $iface"; return 1 ;;
+    esac
+    if ! ip link show dev "$iface" >/dev/null 2>&1; then
+        say "No such interface: $iface"
+        return 1
+    fi
+    say "Bringing up $iface"
+    ip link set dev "$iface" up || say "Could not set $iface up"
+    if command -v nmcli >/dev/null 2>&1; then
+        nmcli device connect "$iface" || say "nmcli could not connect $iface"
+    elif command -v dhclient >/dev/null 2>&1; then
+        dhclient "$iface" || say "dhclient failed on $iface"
+    elif command -v udhcpc >/dev/null 2>&1; then
+        udhcpc -i "$iface" -q -n || say "udhcpc failed on $iface"
+    else
+        say "No DHCP client (nmcli, dhclient, udhcpc) was found; set an address manually."
+    fi
+    say "Addresses on $iface:"
+    ip -4 addr show dev "$iface" 2>/dev/null || true
+    say "Routes:"
+    ip route show 2>/dev/null || true
+    gateway="$(ip route show default 2>/dev/null | awk '{print $3; exit}')"
+    if [ -n "$gateway" ] && command -v ping >/dev/null 2>&1; then
+        if ping -c 1 -W 2 "$gateway" >/dev/null 2>&1; then
+            say "Connectivity: gateway $gateway answers"
+        else
+            say "Connectivity: gateway $gateway does not answer"
+        fi
+    else
+        say "Connectivity: no default gateway to test"
+    fi
+    log "network check on $iface"
+}
+
+# ---------------------------------------------------------------------------
+# 8. User-data backup
+# ---------------------------------------------------------------------------
+
+backup_user_data() {
+    source_dir="/home"
+    if [ ! -d "$source_dir" ]; then
+        say "$source_dir does not exist."
+        return 1
+    fi
+    ask "External target directory (for example /media/usb/backup): "
+    target="$ANSWER"
+    case "$target" in
+        /*) ;;
+        *) say "Target must be an absolute path: $target"; return 1 ;;
+    esac
+    case "$target" in
+        /|/home|/home/) say "Refusing to use $target as a backup target"; return 1 ;;
+        /home/*) say "Target must be outside /home: $target"; return 1 ;;
+    esac
+    if ! command -v rsync >/dev/null 2>&1; then
+        say "rsync is not available on this system."
+        return 1
+    fi
+    say "Source:      $source_dir/"
+    say "Target:      $target/"
+    if ! confirm_yes "Copy user data to the target above?"; then
+        say "Nothing was copied."
+        return 1
+    fi
+    if ! mkdir -p "$target" 2>/dev/null; then
+        say "Cannot create target directory: $target"
+        return 1
+    fi
+    log "rsync /home/ to $target/"
+    if rsync -a --info=progress2 "$source_dir/" "$target/"; then
+        say "User data copied to $target"
+    else
+        say "rsync reported an error"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# 9. Reboot and power off
+# ---------------------------------------------------------------------------
+
+do_reboot() {
+    if ! confirm_yes "Reboot this machine now?"; then
+        say "Nothing was changed."
+        return 0
+    fi
+    log "reboot requested"
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl reboot
+    else
+        reboot
+    fi
+}
+
+do_poweroff() {
+    if ! confirm_yes "Power off this machine now?"; then
+        say "Nothing was changed."
+        return 0
+    fi
+    log "poweroff requested"
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl poweroff
+    else
+        poweroff
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Menu
+# ---------------------------------------------------------------------------
+
+menu() {
+    while true; do
+        printf '\n'
+        printf '%s\n' "AetherOS Rescue"
+        printf '%s\n' "----------------"
+        printf '%s\n' " 1. System summary (read-only)"
+        printf '%s\n' " 2. Collect and export logs"
+        printf '%s\n' " 3. Check a filesystem (read-only, fsck -n)"
+        printf '%s\n' " 4. Repair a filesystem (unmounted, typed confirmation)"
+        printf '%s\n' " 5. Repair the bootloader (typed confirmation)"
+        printf '%s\n' " 6. Repair packages (installed system only)"
+        printf '%s\n' " 7. Snapshots and rollback (supported layouts only)"
+        printf '%s\n' " 8. Network check"
+        printf '%s\n' " 9. Back up user data with rsync"
+        printf '%s\n' "10. Reboot"
+        printf '%s\n' "11. Power off"
+        printf '%s\n' " 0. Exit to shell"
+        ask "Choose a number: "
+        case "$ANSWER" in
+            1) summary ;;
+            2)
+                ask "Log directory (default /run/aether-rescue-logs): "
+                if [ -n "$ANSWER" ]; then
+                    collect_logs "$ANSWER" || true
+                else
+                    collect_logs /run/aether-rescue-logs || true
+                fi
+                ;;
+            3) fsck_check || true ;;
+            4) fsck_repair || true ;;
+            5) repair_bootloader || true ;;
+            6) repair_packages || true ;;
+            7) snapshot_hook || true ;;
+            8) network_check || true ;;
+            9) backup_user_data || true ;;
+            10) do_reboot ;;
+            11) do_poweroff ;;
+            0) say "Leaving AetherOS Rescue."; return 0 ;;
+            '') say "No action taken." ;;
+            *) say "Unknown choice: $ANSWER. No action taken." ;;
+        esac
+    done
+}
+
+case "${1:-}" in
+    --help|-h)
+        usage
+        exit 0
+        ;;
+    --summary)
+        require_root
+        summary
+        ;;
+    --collect)
+        require_root
+        collect_logs "${2:-/run/aether-rescue-logs}"
+        ;;
+    --menu|--auto)
+        require_root
+        log "rescue menu opened"
+        menu
+        ;;
+    "")
+        require_root
+        log "rescue menu opened"
+        menu
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

@@ -216,9 +216,9 @@ CI gate covers it.
 | 16 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 117 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 120 paths | `scripts/check-roadmap.py` |
 | 143 AI tests (2 symlink tests skip without symlink privilege; 5 real-runtime tests skip without the fetched runtime) | `ai/tests` suite |
-| 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 115 recovery self-test checks | `aether-shell --test-*` |
+| 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 117 recovery self-test checks | `aether-shell --test-*` |
 
 The checker also fails when a quoted count is deleted, and when a measured
 value is not stated in any document. Counts may not be removed to pass it.
