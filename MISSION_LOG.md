@@ -45,8 +45,8 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 123 paths.
-- `tests/run-all.sh`: 28 passed, 0 failed, 0 skipped after Batch B6 (B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
+- Roadmap checker: 23 specifications, 129 paths.
+- `tests/run-all.sh`: 29 passed, 0 failed, 0 skipped after Batch B8 (B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -1938,4 +1938,101 @@ transfer with another Aether device on the local link.
   paired: real-device pairing, Bluetooth, a real avahi daemon and opened
   firewall ports (the default-deny drop of UDP 41337 was seen in the guest)
   are NOT TESTED. The security review is scheduled for B9. No physical
-  hardware was tested. B8–B11 are not started.
+  hardware was tested. B8 is recorded below; B9–B11 are not started.
+
+## Batch B8 — Installer, persistence, encryption and user creation (18 December 2026)
+
+Branch `mission/aether-os-2026-12`. Goal: make AetherOS installable and
+persistent (8A–8D) without regressing the live boot.
+
+- **8A Live persistence.**
+  `build/live/config/hooks/live/0400-aether-persistence.hook.binary` adds
+  `AetherOS (persistent)` entries to GRUB (`boot/grub/grub.cfg`) and syslinux
+  (`isolinux/live.cfg`) with `persistence persistence-label=persistence`;
+  normal and rescue entries are unchanged and the hook is idempotent. The live
+  image carries Debian `live-boot` `1:20250815~deb13u1`; a separate ext4 volume
+  labelled `persistence` with `persistence.conf` (`/ union`) overlays the live
+  root. `docs/INSTALL.md` documents the medium and its limits (not encrypted,
+  not a backup, tied to the image version).
+- **8B Installer.** `build/live/config/includes.chroot/usr/bin/aether-installer`
+  (text mode, fixed argv, no `eval`, self-test 15 passed) installs to GPT with
+  four partitions: 1 MiB `bios_grub`, 512 MiB FAT32 ESP at `/boot/efi`, 1 GiB
+  ext4 `/boot`, and the rest ext4 `/` (or LUKS2+ext4 with `--encrypt`). It
+  unpacks `/run/live/medium/live/filesystem.squashfs`, creates the user in the
+  standard groups, locks root, removes the live user and every `NOPASSWD`
+  sudoers rule, checks sudoers with `visudo`, writes fstab, hostname and
+  `/etc/issue`, removes `/etc/debian_chroot`, removes the live-only packages,
+  updates initramfs, installs GRUB for UEFI (`EFI/BOOT/BOOTX64.EFI` fallback)
+  and best-effort BIOS, and adds the installed GRUB entry `AetherOS Rescue (no
+  desktop)`. Calamares 3.3.14 configuration under
+  `build/live/config/includes.chroot/etc/calamares/` (branding, partition with
+  LUKS2 and erase-disk, mount, unpackfs, users, bootloader, packages,
+  shellprocess finish script) is in the image; `aether-installer-launcher`
+  starts it from the desktop entry `Install AetherOS`; the Welcome screen and
+  desktop have `Install AetherOS` entries. `build/live/auto/config` no longer
+  passes `--debian-installer none`; package lists add `squashfs-tools`,
+  `grub-pc-bin`, `pkexec`, `cryptsetup-initramfs`, `calamares` and the Qt Quick
+  modules. ADR-0017 records the choice.
+- **8C LUKS2.** `--encrypt --passphrase-file` formats the root partition with
+  `cryptsetup luksFormat --type luks2 --pbkdf argon2id`, writes `/etc/crypttab`
+  (mode 0600) and boots through `cryptsetup-initramfs` with the unencrypted
+  `/boot`. Calamares offers LUKS2 on its partition page. There is no recovery
+  key; a forgotten passphrase cannot be recovered.
+- **8D Recovery and rollback truth.** The installed GRUB menu carries `AetherOS
+  Rescue (no desktop)`; the installed `aether-rescue.service` is gated on
+  `aether.rescue=1` and the greetd drop-in skips greetd in rescue mode.
+  Snapshots and A/B rollback are documented as PLANNED and not implemented; the
+  supported recovery path is AetherOS Rescue plus restic backups on a separate
+  disk.
+- **Defects found and fixed by the QA run.** (1) BIOS GRUB needed a BIOS boot
+  partition on GPT: the layout gained the 1 MiB `bios_grub` partition. (2)
+  greetd did not start on the installed disk: `aether-rescue.service` had
+  `Conflicts=greetd.service`, and systemd dropped greetd's start job when the
+  rescue unit's condition was unmet. The conflict line was removed (the greetd
+  drop-in already skips greetd in rescue mode) and `tests/test_rescue.py` /
+  `scripts/check-boot-assets.sh` now reject it. (3) QA driver fixes (not
+  installer defects): root-only checks use cached sudo, fstab matches tabs,
+  login does not wait twice for the prompt, persistence Wi-Fi keyfile uses live
+  sudo, the ISO uses a virtio-scsi CD-ROM, `apt-get update` runs through sudo,
+  `/etc/crypttab` is read through sudo after the passwordless-sudo check, the
+  desktop process check matches `cage` by process name, and the live stage
+  selects the GRUB entry and checks the screendump for a rendered desktop.
+- **Verification (observed).**
+  - `python tests/test_install.py`: 11 tests OK; `bash
+    build/live/config/includes.chroot/usr/bin/aether-installer --self-test`:
+    15 passed, 0 failed.
+  - `python tests/test_rescue.py`: 13 tests OK;
+    `bash scripts/check-boot-assets.sh`: 197 passed, 0 failed;
+    `python tests/test_blueprint.py`: 6 tests OK;
+    `python scripts/check-roadmap.py`: PASS (23 specifications, 129 paths);
+    `python tests/check_counts.py`: PASS (46 claims over 16 files).
+  - Repacked image: copied the B7 squash tree, added the B8 packages, repo
+    includes and the rebuilt Linux shell, rebuilt `filesystem.squashfs` and
+    repacked the B7 ISO with `xorriso` (a repack, not a fresh full live-build).
+    ISO `c6376d7f57f04cb447de84643adbc0a3af394700fff585fcb3c20b74ac5aba36`,
+    1,495,924,736 bytes. `scripts/check-iso.sh`: 47 passed, 0 failed.
+  - `scripts/qa-install.sh` on WSL Debian 13.5 with QEMU 10.0.13/KVM, clean
+    work directory: 35 passed, 0 failed. Stages: UEFI install and installed-disk
+    boot under OVMF without the ISO (login as `alice`, passwordless sudo
+    refused, sudo accepts the password, root locked, live user removed,
+    hostname `aether`, `BOOTX64.EFI` present, rescue entry in
+    `/boot/grub/grub.cfg`, no `NOPASSWD`, fstab `/` and `/boot/efi`, greetd
+    active, agreety login starts cage + aether-shell, the screendump of the
+    installed desktop shows a rendered desktop (1280x800, 94 colours, dark
+    fraction 0.78), `apt-get update` and `apt-get -s upgrade` succeed, a user
+    file and the rescue entry survive a cold reboot); persistence (overlay
+    root, saved file, NetworkManager profile and `~/.config/aether/shell.toml`
+    survive a reboot); encrypted install (LUKS2 passphrase unlock on serial,
+    `/dev/mapper/aether-root`, `/etc/crypttab`, passwordless sudo refused);
+    BIOS install (best effort: boots under SeaBIOS and accepts login); live
+    UEFI ISO boot reaches the desktop (screendump 1280x800, 93 colours, dark
+    fraction 0.78). The installed desktop screendump and the live desktop
+    screendump from this clean run were viewed: both show the AetherOS desktop
+    with the Welcome wizard and the `Install AetherOS` entry.
+  - `bash tests/run-all.sh`: 29 passed, 0 failed, 0 skipped (after commit).
+- **Open items.** A fresh full live-build was not run: the QEMU evidence uses a
+  repacked B7 image carrying the B8 changes. The Calamares graphical installer
+  and its LUKS flow were not clicked through (TARGET-UNVERIFIED). Secure Boot,
+  physical installs and all physical hardware are NOT TESTED. BIOS install is
+  best effort and passed in QEMU only. Snapshots and A/B rollback are PLANNED.
+  B9–B11 are not started.

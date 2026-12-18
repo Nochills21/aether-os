@@ -182,6 +182,76 @@ for f in "$ISO_MNT"/isolinux/live.cfg "$ISO_MNT"/boot/isolinux/live.cfg; do
 done
 [ "$syslinux_rescue" -gt 0 ] || bad 'boot: no syslinux live.cfg found for the rescue entry'
 
+# AetherOS (persistent) boot entries in both bootloaders.
+if [ -f "$ISO_MNT/boot/grub/grub.cfg" ] && grep -Fq 'AetherOS (persistent)' "$ISO_MNT/boot/grub/grub.cfg" && grep -Fq 'persistence-label=persistence' "$ISO_MNT/boot/grub/grub.cfg"; then
+    ok 'boot: GRUB has the AetherOS (persistent) entry'
+else
+    bad 'boot: GRUB is missing the AetherOS (persistent) entry'
+fi
+syslinux_persist=0
+for f in "$ISO_MNT"/isolinux/live.cfg "$ISO_MNT"/boot/isolinux/live.cfg; do
+    [ -f "$f" ] || continue
+    if grep -Fq 'AetherOS (persistent)' "$f" && grep -Fq 'persistence-label=persistence' "$f"; then
+        ok "boot: syslinux has the AetherOS (persistent) entry (${f#"$ISO_MNT"/})"
+        syslinux_persist=$((syslinux_persist + 1))
+    else
+        bad "boot: syslinux is missing the AetherOS (persistent) entry (${f#"$ISO_MNT"/})"
+    fi
+done
+[ "$syslinux_persist" -gt 0 ] || bad 'boot: no syslinux live.cfg found for the persistent entry'
+
+# Installer: text installer, Calamares and its AetherOS configuration.
+if [ -x "$SQ/usr/bin/aether-installer" ]; then
+    ok 'installer: aether-installer is executable in the image'
+    if "$SQ/usr/bin/aether-installer" --self-test >/dev/null 2>&1; then
+        ok 'installer: aether-installer self-test passes from the image'
+    else
+        bad 'installer: aether-installer self-test failed from the image'
+    fi
+else
+    bad 'installer: aether-installer is missing from the image'
+fi
+if [ -x "$SQ/usr/bin/aether-installer-launcher" ]; then
+    ok 'installer: aether-installer-launcher is executable in the image'
+else
+    bad 'installer: aether-installer-launcher is missing from the image'
+fi
+if [ -x "$SQ/usr/bin/calamares" ]; then
+    ok 'installer: calamares is executable in the image'
+else
+    bad 'installer: calamares is missing from the image'
+fi
+if [ -f "$SQ/etc/calamares/settings.conf" ] && grep -Fq 'branding: aetheros' "$SQ/etc/calamares/settings.conf"; then
+    ok 'installer: Calamares settings with AetherOS branding are in the image'
+else
+    bad 'installer: Calamares settings are missing from the image'
+fi
+if [ -f "$SQ/etc/calamares/branding/aetheros/branding.desc" ]; then
+    ok 'installer: AetherOS Calamares branding file is in the image'
+else
+    bad 'installer: AetherOS Calamares branding file is missing from the image'
+fi
+if [ -f "$SQ/etc/calamares/modules/unpackfs.conf" ] && grep -Fq '/run/live/medium/live/filesystem.squashfs' "$SQ/etc/calamares/modules/unpackfs.conf"; then
+    ok 'installer: Calamares unpackfs source is the live squashfs'
+else
+    bad 'installer: Calamares unpackfs source is wrong'
+fi
+if [ -f "$SQ/etc/calamares/modules/partition.conf" ] && grep -Fq 'luksGeneration: luks2' "$SQ/etc/calamares/modules/partition.conf" && grep -Fq 'enableLuksAutomatedPartitioning: true' "$SQ/etc/calamares/modules/partition.conf"; then
+    ok 'installer: Calamares partition page offers LUKS2 and erase-disk'
+else
+    bad 'installer: Calamares partition settings are missing'
+fi
+if [ -f "$SQ/usr/share/applications/aether-installer.desktop" ] && grep -Fq 'Name=Install AetherOS' "$SQ/usr/share/applications/aether-installer.desktop"; then
+    ok 'installer: Install AetherOS desktop entry is in the image'
+else
+    bad 'installer: Install AetherOS desktop entry is missing from the image'
+fi
+if [ -x "$SQ/usr/lib/aether/calamares-post.sh" ]; then
+    ok 'installer: Calamares finish script is executable in the image'
+else
+    bad 'installer: Calamares finish script is missing from the image'
+fi
+
 if [ "$fail" -eq 0 ]; then
     echo 'check-iso: all checks passed'
     exit 0

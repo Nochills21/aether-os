@@ -40,7 +40,11 @@ has_line() {
 has "$CONFIG" 'iso-hybrid' 'boot: hybrid ISO/USB image'
 has "$CONFIG" 'grub-efi' 'boot: UEFI grub bootloader'
 has "$CONFIG" 'syslinux' 'boot: BIOS syslinux bootloader'
-has "$CONFIG" '--debian-installer none' 'install: no Debian installer (live-only image)'
+if grep -Fq -- '--debian-installer none' "$CONFIG"; then
+    bad 'install: live-only --debian-installer none restriction remains'
+else
+    ok 'install: auto/config no longer restricts the image to live-only'
+fi
 has "$CONFIG" '--firmware-chroot true' 'boot: firmware installed in the chroot'
 has "$CONFIG" '--initsystem systemd' 'boot: systemd init'
 has "$CONFIG" 'non-free-firmware' 'boot: non-free firmware archive enabled'
@@ -68,6 +72,12 @@ has_line "$CORE" 'amd64-microcode' 'packages: AMD CPU microcode'
 has_line "$CORE" 'intel-microcode' 'packages: Intel CPU microcode'
 has_line "$CORE" 'network-manager' 'packages: NetworkManager'
 has_line "$CORE" 'pipewire' 'packages: PipeWire'
+has_line "$CORE" 'squashfs-tools' 'packages: squashfs-tools (installer unpack)'
+has_line "$CORE" 'grub-pc-bin' 'packages: grub-pc-bin (BIOS best effort)'
+has_line "$CORE" 'pkexec' 'packages: pkexec (Calamares launcher)'
+has_line "$DESKTOP" 'calamares' 'packages: Calamares 3.3 from trixie'
+has_line "$DESKTOP" 'qml-module-qtquick2' 'packages: Calamares QML Quick module'
+has_line "$DESKTOP" 'qml-module-qtquick-window2' 'packages: Calamares QML window module'
 has_line "$CORE" 'libpam-runtime' 'packages: PAM runtime for the lock screen'
 has_line "$CORE" 'greetd' 'packages: greetd display manager'
 # live-config creates no live user without this package (0030-user-setup).
@@ -191,7 +201,11 @@ else
 fi
 if [ -f "$RESCUE_UNIT" ]; then
     has "$RESCUE_UNIT" 'ConditionKernelCommandLine=aether.rescue=1' 'rescue: unit is gated on aether.rescue=1'
-    has "$RESCUE_UNIT" 'Conflicts=greetd.service' 'rescue: unit conflicts with the desktop session'
+    if grep -Fq 'Conflicts=greetd.service' "$RESCUE_UNIT"; then
+        bad 'rescue: unit must not conflict with greetd (it dropped greetd at boot)'
+    else
+        ok 'rescue: rescue unit does not conflict with greetd'
+    fi
     has "$RESCUE_UNIT" 'ExecStart=/usr/bin/aether-rescue --menu' 'rescue: unit starts the rescue menu'
     has "$RESCUE_UNIT" 'TTYPath=/dev/tty1' 'rescue: unit owns tty1'
 else
@@ -216,6 +230,89 @@ has "$BRAND" 'systemctl enable aether-rescue.service' 'rescue: unit is enabled i
 has "$BRAND" 'chmod 0755 /usr/bin/aether-rescue' 'rescue: script is executable in the image'
 has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue"' 'build: rescue script stays executable in the work tree'
 has "$BUILD" 'usr/bin/aether-rescue' 'build: rescue script is required in the image'
+
+# Batch B8: installer, Calamares config, persistence entry and rescue in the
+# installed system.
+INSTALLER="$ROOT/build/live/config/includes.chroot/usr/bin/aether-installer"
+LAUNCHER="$ROOT/build/live/config/includes.chroot/usr/bin/aether-installer-launcher"
+INSTALLER_DESKTOP="$ROOT/build/live/config/includes.chroot/usr/share/applications/aether-installer.desktop"
+CAL_POST="$ROOT/build/live/config/includes.chroot/usr/lib/aether/calamares-post.sh"
+CAL="$ROOT/build/live/config/includes.chroot/etc/calamares"
+PERSIST_HOOK="$ROOT/build/live/config/hooks/live/0400-aether-persistence.hook.binary"
+if [ -f "$INSTALLER" ]; then
+    ok 'installer: aether-installer is installed'
+    has "$INSTALLER" '--erase-disk' 'installer: erase-disk flag exists'
+    has "$INSTALLER" '--encrypt' 'installer: optional LUKS2 encryption exists'
+    has "$INSTALLER" 'luksFormat --type luks2' 'installer: LUKS2 formatting is used'
+    has "$INSTALLER" 'unsquashfs' 'installer: squashfs is unpacked'
+    has "$INSTALLER" 'ERASE $DISK' 'installer: typed erase confirmation exists'
+    has "$INSTALLER" 'visudo -cf' 'installer: sudoers is validated'
+    has "$INSTALLER" 'agreety --cmd /usr/bin/aether-session' 'installer: installed greetd uses a real login'
+    has "$INSTALLER" 'AetherOS Rescue' 'installer: installed GRUB gains the rescue entry'
+    has "$INSTALLER" 'console=ttyS0,115200' 'installer: serial console is enabled on the installed system'
+    has "$INSTALLER" 'filesystem.squashfs' 'installer: unpacks the live filesystem.squashfs'
+    has "$INSTALLER" '--self-test' 'installer: self-test exists'
+    if grep -Fq 'NOPASSWD: ALL' "$INSTALLER"; then
+        bad 'installer: must not create a passwordless account rule'
+    else
+        ok 'installer: no passwordless account rule is created'
+    fi
+    if grep -qE '(^|[[:space:]])eval([[:space:]]|$)' "$INSTALLER"; then
+        bad 'installer: script must not use eval'
+    else
+        ok 'installer: script does not use eval'
+    fi
+else
+    bad 'installer: aether-installer is missing'
+fi
+if [ -f "$LAUNCHER" ]; then
+    has "$LAUNCHER" '/usr/bin/calamares' 'installer: launcher starts Calamares'
+    has "$LAUNCHER" '/run/live/medium' 'installer: launcher checks the live medium'
+else
+    bad 'installer: aether-installer-launcher is missing'
+fi
+if [ -f "$INSTALLER_DESKTOP" ]; then
+    has "$INSTALLER_DESKTOP" 'Name=Install AetherOS' 'installer: desktop entry is named Install AetherOS'
+    has "$INSTALLER_DESKTOP" 'Exec=/usr/bin/aether-installer-launcher' 'installer: desktop entry starts the launcher'
+else
+    bad 'installer: aether-installer.desktop is missing'
+fi
+if [ -f "$CAL/settings.conf" ]; then
+    ok 'calamares: settings.conf exists'
+    has "$CAL/settings.conf" 'branding: aetheros' 'calamares: AetherOS branding is selected'
+    has "$CAL/settings.conf" 'unpackfs' 'calamares: unpackfs runs'
+    has "$CAL/settings.conf" 'shellprocess' 'calamares: finish script runs'
+    has "$CAL/branding/aetheros/branding.desc" 'productName:         AetherOS' 'calamares: branding names AetherOS'
+    has "$CAL/modules/unpackfs.conf" '/run/live/medium/live/filesystem.squashfs' 'calamares: unpackfs reads the live squashfs'
+    has "$CAL/modules/partition.conf" 'enableLuksAutomatedPartitioning: true' 'calamares: erase-disk partitioning is enabled'
+    has "$CAL/modules/partition.conf" 'allowManualPartitioning: true' 'calamares: manual partitioning is enabled'
+    has "$CAL/modules/partition.conf" 'luksGeneration: luks2' 'calamares: LUKS2 is offered'
+    has "$CAL/modules/users.conf" 'minLength: 8' 'calamares: password minimum length is 8'
+    has "$CAL/modules/packages.conf" "'live-boot'" 'calamares: live-boot is removed after install'
+else
+    bad 'calamares: /etc/calamares/settings.conf is missing'
+fi
+if [ -f "$CAL_POST" ]; then
+    has "$CAL_POST" 'agreety --cmd /usr/bin/aether-session' 'calamares: finish script installs the real login'
+    has "$CAL_POST" 'AetherOS Rescue' 'calamares: finish script adds the rescue entry'
+    has "$CAL_POST" '010-live-user' 'calamares: finish script removes the live passwordless rule'
+else
+    bad 'calamares: finish script is missing'
+fi
+if [ -f "$PERSIST_HOOK" ]; then
+    has "$PERSIST_HOOK" 'persistence.conf' 'persistence: hook documents persistence.conf'
+    has "$PERSIST_HOOK" 'persistence-label=persistence' 'persistence: entry passes the persistence label'
+    has "$PERSIST_HOOK" 'AetherOS (persistent)' 'persistence: boot entry label exists'
+    has "$PERSIST_HOOK" 'isolinux/live.cfg' 'persistence: syslinux entry is added'
+    has "$PERSIST_HOOK" 'boot/grub/grub.cfg' 'persistence: GRUB entry is added'
+else
+    bad 'persistence: 0400-aether-persistence.hook.binary is missing'
+fi
+has "$BUILD" 'usr/bin/aether-installer' 'build: installer is required in the image'
+has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer"' 'build: installer stays executable in the work tree'
+has "$BUILD" 'etc/calamares/settings.conf' 'build: Calamares config is required in the image'
+has "$ROOT/shell/src/app.rs" 'InstallAetherOS' 'shell: desktop and palette have the install command'
+has "$ROOT/shell/src/screens/welcome.rs" '"Install AetherOS"' 'shell: Welcome screen has the install button'
 # Aether Connect service: crate, build wiring and packaged binary.
 CONNECT_CRATE="$ROOT/services/aether-connect"
 for rel in Cargo.toml Cargo.lock src/lib.rs src/main.rs src/link.rs src/naming.rs src/state.rs src/transport.rs src/discovery.rs src/transfer.rs src/server.rs tests/loopback.rs; do

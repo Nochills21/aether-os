@@ -188,6 +188,11 @@ for rel in \
     etc/xdg/autostart/aether-shell.desktop \
     usr/bin/aether-connect \
     usr/bin/aether-rescue \
+    usr/bin/aether-installer \
+    usr/bin/aether-installer-launcher \
+    usr/lib/aether/calamares-post.sh \
+    etc/calamares/settings.conf \
+    usr/share/applications/aether-installer.desktop \
     usr/share/applications/aether-shell.desktop; do
     [ -e "$LIVE/config/includes.chroot/$rel" ] ||
         die "image is missing $rel"
@@ -239,21 +244,27 @@ install -Dm755 "$INSTALLED_CONNECT" "$LIVE_WORK/config/includes.chroot/usr/bin/a
     die "aether-connect in live work tree does not match the built binary"
 
 chmod +x "$LIVE_WORK/config/hooks/live/"*.hook.chroot 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/hooks/live/"*.hook.binary 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-session" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer" 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer-launcher" 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/includes.chroot/usr/lib/aether/calamares-post.sh" 2>/dev/null || true
 
 # Strip CR from the text files only. The old pattern also matched
 # */usr/bin/aether-* and so ran sed -i over the 23 MB aether-shell binary: sed
 # reads it as text, deletes every CR that sits before a newline byte, and
 # rewrites the file 496 bytes shorter. The result still looked like an ELF but
 # segfaulted on load, which is the "cage exited with status 139" failure.
-find "$LIVE_WORK" -type f \( -name '*.sh' -o -name 'config' -o -name '*.hook.chroot' \) \
+find "$LIVE_WORK" -type f \( -name '*.sh' -o -name 'config' -o -name '*.hook.chroot' -o -name '*.hook.binary' \) \
     -exec sed -i 's/\r$//' {} +
 for f in "$LIVE_WORK/config/includes.chroot/usr/bin/aether-session" \
          "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" \
-         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue"; do
+         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" \
+         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer" \
+         "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer-launcher"; do
     [ -f "$f" ] && sed -i 's/\r$//' "$f"
 done
 check_shell_same "$LIVE_WORK/config/includes.chroot/usr/bin/aether-shell" \
@@ -308,6 +319,16 @@ check_shell_same "$SQ_MNT/usr/bin/aether-shell" "shell inside $ISO_NAME"
 [ "$(sha256sum "$SQ_MNT/usr/bin/aether-rescue" | cut -d' ' -f1)" = \
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" | cut -d' ' -f1)" ] ||
     die "aether-rescue inside $ISO_NAME is not the one that was built"
+[ -x "$SQ_MNT/usr/bin/aether-installer" ] || die "aether-installer is missing or not executable inside $ISO_NAME"
+[ "$(sha256sum "$SQ_MNT/usr/bin/aether-installer" | cut -d' ' -f1)" = \
+  "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer" | cut -d' ' -f1)" ] ||
+    die "aether-installer inside $ISO_NAME is not the one that was built"
+"$SQ_MNT/usr/bin/aether-installer" --self-test >/dev/null ||
+    die "aether-installer inside $ISO_NAME fails its self-test"
+[ -x "$SQ_MNT/usr/bin/aether-installer-launcher" ] || die "aether-installer-launcher is missing or not executable inside $ISO_NAME"
+[ -x "$SQ_MNT/usr/bin/calamares" ] || die "calamares is missing or not executable inside $ISO_NAME"
+[ -f "$SQ_MNT/etc/calamares/settings.conf" ] || die "Calamares settings are missing inside $ISO_NAME"
+[ -f "$SQ_MNT/etc/calamares/branding/aetheros/branding.desc" ] || die "Calamares AetherOS branding is missing inside $ISO_NAME"
 [ -x "$SQ_MNT/usr/bin/aether-connect" ] || die "aether-connect is missing or not executable inside $ISO_NAME"
 [ "$(sha256sum "$SQ_MNT/usr/bin/aether-connect" | cut -d' ' -f1)" = \
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect" | cut -d' ' -f1)" ] ||

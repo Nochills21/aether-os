@@ -1,0 +1,29 @@
+#!/bin/sh
+# Launch the graphical Calamares installer from the live desktop.
+# Only the live medium has the installer; an installed system says so.
+# The live user has passwordless sudo, so Calamares can run as root while
+# keeping the Wayland session environment. No user text reaches a shell.
+set -eu
+
+if [ ! -d /run/live/medium ] && [ ! -d /lib/live/mount/medium ]; then
+    echo "AetherOS is already installed. Start the installer from AetherOS live media." >&2
+    exit 1
+fi
+if [ ! -x /usr/bin/calamares ]; then
+    echo "Calamares is not installed. Use the text installer: sudo aether-installer" >&2
+    exit 1
+fi
+if [ "$(id -u)" -eq 0 ]; then
+    exec /usr/bin/calamares
+fi
+if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+    exec sudo -E env \
+        "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" \
+        "WAYLAND_DISPLAY=$WAYLAND_DISPLAY" \
+        "QT_QPA_PLATFORM=wayland" \
+        /usr/bin/calamares
+fi
+if command -v pkexec >/dev/null 2>&1; then
+    exec pkexec /usr/bin/calamares
+fi
+exec /usr/bin/calamares

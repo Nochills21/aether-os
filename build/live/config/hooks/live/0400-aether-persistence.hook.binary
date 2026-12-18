@@ -1,0 +1,57 @@
+#!/bin/sh
+# Runs in the live-build binary stage, after the bootloader configs exist.
+# Adds the "AetherOS (persistent)" entry to both bootloaders:
+#   - syslinux (BIOS): isolinux/live.cfg
+#   - GRUB (UEFI):     boot/grub/grub.cfg
+# The entry boots the same live image with live-boot persistence enabled
+# (`persistence` kernel argument, label `persistence`, config file
+# `persistence.conf` on the partition). Without a persistence medium the
+# normal live boot still works. Normal entries are left unchanged.
+set -eu
+
+if [ -f isolinux/live.cfg ] && [ -f boot/grub/grub.cfg ]; then
+    BIN="$PWD"
+elif [ -f binary/isolinux/live.cfg ] && [ -f binary/boot/grub/grub.cfg ]; then
+    BIN="$PWD/binary"
+else
+    echo "E: aether-persistence hook: bootloader configs not found in $PWD" >&2
+    exit 1
+fi
+
+PERSIST_APPEND="boot=live components username=aether user-password=aether hostname=aether persistence persistence-label=persistence amdgpu.dcdebugmask=0x10 i915.enable_psr=0"
+
+# --- syslinux (BIOS) -------------------------------------------------------
+if ! grep -q 'AetherOS (persistent)' "$BIN/isolinux/live.cfg"; then
+    cat >>"$BIN/isolinux/live.cfg" <<EOF
+
+label aether-persistent
+	menu label ^AetherOS (persistent)
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append $PERSIST_APPEND
+EOF
+    echo "I: aether-persistence: syslinux entry added"
+else
+    echo "I: aether-persistence: syslinux entry already present"
+fi
+
+# --- GRUB (UEFI) -----------------------------------------------------------
+if ! grep -q 'AetherOS (persistent)' "$BIN/boot/grub/grub.cfg"; then
+    KERNEL="$(awk '/^[[:space:]]*linux[[:space:]]/ {print $2; exit}' "$BIN/boot/grub/grub.cfg")"
+    INITRD="$(awk '/^[[:space:]]*initrd[[:space:]]/ {print $2; exit}' "$BIN/boot/grub/grub.cfg")"
+    if [ -z "$KERNEL" ] || [ -z "$INITRD" ]; then
+        echo "E: aether-persistence hook: cannot read kernel/initrd paths from grub.cfg" >&2
+        exit 1
+    fi
+    cat >>"$BIN/boot/grub/grub.cfg" <<EOF
+
+# AetherOS (persistent) (added by 0400-aether-persistence.hook.binary)
+menuentry "AetherOS (persistent)" {
+	linux	$KERNEL $PERSIST_APPEND findiso=\${iso_path}
+	initrd	$INITRD
+}
+EOF
+    echo "I: aether-persistence: GRUB entry added"
+else
+    echo "I: aether-persistence: GRUB entry already present"
+fi

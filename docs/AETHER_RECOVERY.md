@@ -79,6 +79,15 @@ says that in the Backups section.
 
 ## Updates
 
+**Batch B8 truth for the installed AetherOS 0.0.1 system.** The installer
+creates one ext4 root partition (optional LUKS2, `/home` inside root), so
+there are no btrfs subvolumes, no snapper snapshots and no A/B sysupdate
+slots. Pre-update snapshot rollback below works only on a foundation where
+snapper or Btrfs exists (the engine detects it); on an installed AetherOS
+0.0.1 disk the rollback column is not available. A/B image rollback and
+snapshots are **PLANNED and not implemented** (ADR-0003, ADR-0004). The
+supported recovery path today is **AetherOS Rescue plus restic backups**.
+
 | Updater | Detection | Per-package install | Rollback |
 |---|---|---|---|
 | apt | `apt-get --version` | yes, one package at a time | from the pre-update snapshot |
@@ -155,8 +164,28 @@ the desktop:
   `--summary` and `--collect`. QEMU guest boot and destructive repair
   branches are recorded in `MISSION_LOG.md` Batch B6.
 
+### Installed-system rescue and rollback truth (Batch B8)
+
+- **Installed GRUB entry.** The installer writes
+  `/etc/grub.d/40_custom` with `AetherOS Rescue (no desktop)` and regenerates
+  `/boot/grub/grub.cfg`. The entry boots the installed kernel with
+  `aether.rescue=1` and the installed root UUID (or `/dev/mapper/aether-root`
+  when LUKS2 is on). The rescue unit and greetd drop-in are unpacked with the
+  live filesystem, so the menu runs without the desktop. On a LUKS2 install the
+  initramfs still asks for the passphrase first; without it the rescue menu
+  cannot start.
+- **What rollback is real today.** AetherOS Rescue (menu items 1-9 including
+  read-only `fsck -n`, confirmed repairs and rsync user-data backup) and restic
+  backups in the Recovery window. A/B `systemd-sysupdate` images, btrfs
+  subvolumes and snapper snapshots are **PLANNED, not implemented** (ADR-0003,
+  ADR-0004 corrected in Batch B8). The Updates table's snapshot rollback only
+  applies on a host/foundation where snapper or Btrfs is present.
+- **Limits.** No recovery key exists for LUKS2; a forgotten passphrase means
+  data loss. Physical installs and hardware rescue are NOT TESTED; QEMU
+  results are in `MISSION_LOG.md` Batch B8 and `docs/INSTALL.md`.
+
 Aether does not promise that a broken boot can be fixed. The recovery
-environment is where diagnosis, snapshot restore and filesystem checks happen
+environment is where diagnosis, confirmed repair and filesystem checks happen
 when the desktop cannot start; the window says that plainly when no entry is
 installed.
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install AetherOS
+Comment=Install AetherOS to a disk (erases the chosen disk)
+Exec=/usr/bin/aether-installer-launcher
+Icon=drive-harddisk
+Terminal=false
+Categories=System;Settings;
+Keywords=install;installer;disk;

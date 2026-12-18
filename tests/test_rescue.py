@@ -107,7 +107,9 @@ class RescueBoot(unittest.TestCase):
     def test_systemd_unit(self):
         text = read(UNIT)
         self.assertIn("ConditionKernelCommandLine=aether.rescue=1", text)
-        self.assertIn("Conflicts=greetd.service", text)
+        # A Conflicts=greetd.service line made systemd drop greetd's boot job
+        # on the installed system even when this unit's condition was unmet.
+        self.assertNotIn("Conflicts=greetd.service", text)
         self.assertIn("Before=greetd.service", text)
         self.assertIn("ExecStart=/usr/bin/aether-rescue --menu", text)
         self.assertIn("TTYPath=/dev/tty1", text)

@@ -254,6 +254,18 @@ else
     skip "connect: self-test (no Python 3.11+ or release binary)"
 fi
 
+# 1k-bis. installer, persistence and Calamares configuration ----------------
+if [ -n "$PY" ]; then
+    if out=$("$PY" "$ROOT/tests/test_install.py" 2>&1); then
+        pass "install: installer, persistence, Calamares config ($(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'ok'))"
+    else
+        fail "install: installer, persistence, Calamares config"
+        printf '%s\n' "$out" | tail -30
+    fi
+else
+    skip "install: installer checks (no Python 3.11+)"
+fi
+
 # 2. design lint ------------------------------------------------------------
 if [ -n "$PY" ]; then
     if out=$(bash "$ROOT/scripts/lint-design.sh" 2>&1); then
@@ -332,7 +344,7 @@ fi
 
 # 3. shell syntax on every script ------------------------------------------
 mapfile -t scripts < <(find "$ROOT/scripts" "$ROOT/bench" "$ROOT/tests" \
-    "$ROOT/build" "$ROOT/ai/scripts" -type f \( -name '*.sh' -o -name '*.hook.chroot' -o -name 'config' \) 2>/dev/null)
+    "$ROOT/build" "$ROOT/ai/scripts" -type f \( -name '*.sh' -o -name '*.hook.chroot' -o -name '*.hook.binary' -o -name 'config' -o -name 'aether-installer' -o -name 'aether-installer-launcher' \) 2>/dev/null)
 syntax_ok=1
 for f in "${scripts[@]}"; do
     if ! bash -n "$f" 2>/dev/null; then
@@ -400,6 +412,14 @@ required=(
     "build/live/config/includes.chroot/etc/systemd/system/greetd.service.d/60-aether-rescue.conf"
     "build/live/config/hooks/live/0300-aether-rescue.hook.binary"
     "tests/test_rescue.py"
+    "build/live/config/hooks/live/0400-aether-persistence.hook.binary"
+    "build/live/config/includes.chroot/usr/bin/aether-installer"
+    "build/live/config/includes.chroot/usr/bin/aether-installer-launcher"
+    "build/live/config/includes.chroot/etc/calamares/settings.conf"
+    "docs/INSTALL.md"
+    "tests/test_install.py"
+    "scripts/qa-install.sh"
+    "scripts/qa_install_driver.py"
 )
 missing=0
 for rel in "${required[@]}"; do

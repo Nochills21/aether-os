@@ -50,6 +50,13 @@ signing (ADR-0010).
 
 ## ADR-0003 — Update model: APT for packages, systemd-sysupdate A/B for the OS
 
+**Status (18 Dec 2026, Batch B8): PLANNED, not implemented.** The shipped
+0.0.1 installer creates one ext4 root partition (optional LUKS2); it does not
+create A/B partitions, dm-verity or a second kernel slot, and no A/B rollback
+exists yet. Package updates use APT today. Recovery today is AetherOS Rescue
+plus restic backups (`docs/INSTALL.md` section 4, `docs/AETHER_RECOVERY.md`).
+The text below records the intended design.
+
 **Decision.** Two layers.
 
 1. Packages: APT from Debian and a signed AetherOS repository.
@@ -75,6 +82,13 @@ menu level, so the boot menu must be readable and tested (M2).
 ---
 
 ## ADR-0004 — Filesystem: btrfs subvolumes inside LUKS2
+
+**Status (18 Dec 2026, Batch B8): PLANNED, not the 0.0.1 installer default.**
+The shipped installer formats ext4 root with `/home` inside root, with
+unencrypted ESP plus `/boot`; LUKS2 (argon2id) for root is optional, not
+required, and no btrfs subvolumes, snapper snapshots or ZRAM swap are created
+by the installer. See ADR-0017 and `docs/INSTALL.md`. The text below records
+the intended design.
 
 **Decision.** LUKS2 (argon2id) over GPT; btrfs with separate subvolumes for
 `@` (root), `@home`, `@var`, `@snapshots`. ZRAM provides swap.
@@ -369,3 +383,53 @@ monitor are absent. Every image is labelled accordingly.
 order, focus) because there is no compositor on the host; it is a test bed, not
 a replacement for COSMIC's Wayland compositor. Linux behaviour (Wayland,
 portals, GPU drivers, frame timing) remains unverified until the ISO boots.
+## ADR-0017 — Installer: Calamares 3.3.14 front-end plus text-mode `aether-installer`
+
+**Status:** accepted for Batch B8; graphical Calamares flow configured but NOT
+verified interactively in QEMU; the text installer is the verified path.
+
+**Decision.** Ship two installer front-ends on the live image with one layout
+and one account policy. The GPT layout is a 1 MiB BIOS boot partition, a
+512 MiB FAT32 ESP, a 1 GiB ext4 `/boot` and an ext4 (optionally LUKS2) root
+with `/home` inside; the BIOS boot partition lets best-effort BIOS GRUB embed
+`core.img` on GPT and is unused by UEFI:
+
+1. Calamares from Debian 13 trixie (`calamares` 3.3.14-1, plus QML modules),
+   configured under `/etc/calamares/` with AetherOS branding, welcome, locale,
+   keyboard, partition, users, summary, mount, unpackfs, fstab, bootloader,
+   packages and shellprocess finish modules. The desktop entry
+   `Install AetherOS` starts it through `aether-installer-launcher`.
+2. A first-party fixed-argv text installer `/usr/bin/aether-installer` (bash)
+   used interactively and for scripted QEMU verification. It reuses the same
+   erase-disk layout, user rules, bootloader setup, rescue entry and LUKS2
+   option.
+
+**Why Calamares.** Debian 13 trixie ships Calamares 3.3.14-1 and
+`calamares-settings-debian` 13.0.13-1 (checked with `apt-cache policy` in the
+B7 squashfs chroot on 18 Dec 2026). Calamares gives a maintained graphical
+partition page with an erase-disk confirmation and a manual partitioning mode.
+We do **not** install `calamares-settings-debian` because its `/etc/calamares`
+conffiles would conflict with the AetherOS configuration.
+
+**Why the text installer as well.** Calamares has no non-interactive
+answer-file mode (upstream issue; confirmed in the 3.3 series documentation).
+Headless QEMU verification therefore needs a scripted path. Writing a small
+fixed-argv installer also lets us test the full erase-disk, user, fstab,
+initramfs, GRUB, rescue and LUKS2 chain without GUI automation, and it is the
+fallback if Calamares cannot start on a machine (missing GPU/QML support).
+
+**LUKS2 rule.** Calamares offers LUKS2 (`luksGeneration: luks2`, Argon2id) on
+the partition page. Debian's GRUB can fail to unlock a LUKS2/Argon2id root
+that contains `/boot` (GRUB lacks Argon2id support), so the tested encrypted
+path is the text installer's `--encrypt`, which keeps an unencrypted `/boot`
+partition and unlocks root in initramfs. The Calamares encrypted-install flow
+is TARGET-UNVERIFIED and documented with this limit.
+
+**Rejected alternatives.** Debian Installer preseeding (no AetherOS branding or
+rescue entry; live-build `--debian-installer` removed); Ubiquity (not in
+trixie); a custom GTK/Qt GUI (too large for 0.0.1 and hard to test headless).
+
+**Cost.** Two front-ends to keep aligned; the shellprocess post-script
+(`/usr/lib/aether/calamares-post.sh`) and `aether-installer` share the greetd
+configuration and rescue GRUB entry, and the Calamares GUI must be checked by
+hand on real hardware or with a display until automated.

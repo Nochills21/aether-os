@@ -34,6 +34,37 @@ Then convert the screenshot:
 python3 tmp/ppm2png.py /srv/aether-qa/shot-desktop.ppm /tmp/desktop.png
 ```
 
+## 1b. Automated install and persistence check (Batch B8)
+
+`scripts/qa-install.sh ISO [WORK]` runs on a Linux KVM host (WSL Debian 13)
+as root and only touches disposable images under `WORK`. It is the
+installer/persistence counterpart to `qa-first-boot.sh`:
+
+- runs `scripts/check-iso.sh` on the ISO;
+- boots the live ISO with a blank qcow2 disk as `/dev/vda`, runs
+  `sudo aether-installer --auto --disk /dev/vda --erase-disk --user alice
+  --hostname aether --password-file ... --efi` (and `--bios` as best effort);
+- boots the installed disk under OVMF UEFI without the ISO: login as `alice`,
+  `sudo -n` refused, `sudo` accepts the password, root locked, live `aether`
+  removed, greetd active, agreety desktop login with cage + aether-shell,
+  `AetherOS Rescue (no desktop)` in `/boot/grub/grub.cfg`, `apt-get update`,
+  cold reboot keeps a created user file;
+- tests persistence: ext4 image labelled `persistence` with `persistence.conf`
+  (`/ union`), boot with `persistence-label=persistence`, then reboot and
+  check a saved file, NetworkManager profile and `~/.config/aether/shell.toml`;
+- tests LUKS2: `--encrypt --passphrase-file`, boot the installed disk, enter
+  the passphrase on the serial console, login and check
+  `/dev/mapper/aether-root`;
+- takes and checks OVMF VGA screendumps of the installed desktop (after the
+  agreety login) and of the live desktop: the GRUB menu is selected with one
+  Enter key, and a stage passes only when the frame is at least 1024x768 with
+  varied colour and is not mostly black, so a GRUB menu or text console does
+  not count as a desktop.
+
+Results are written to `WORK/qa-results.txt` and `MISSION_LOG.md` Batch B8.
+The Calamares graphical flow is configured but NOT clicked through by this
+script, and physical installs remain NOT TESTED.
+
 ## 2. Write the USB stick
 
 1. Insert an 8 GB or larger stick. Identify it with `lsblk -o NAME,SIZE,MODEL,TRAN`.
@@ -63,6 +94,26 @@ Firmware: Secure Boot off, USB boot on, Fast Boot off.
 | Clock and date | Correct after network connects | `[ ]` |
 | Audio | Test sound plays (optional) | `[ ]` |
 | Shut down from the shell | Machine powers off; Windows still boots | `[ ]` |
+
+## 3b. Manual installed-system checklist (physical hardware, NOT TESTED)
+
+After a physical install from the live desktop entry `Install AetherOS`
+(Calamares) or the text installer `sudo aether-installer`, remove the USB
+stick and check:
+
+| Step | Expected result | Pass |
+|---|---|---|
+| Power on with only the installed disk | GRUB menu lists AetherOS and `AetherOS Rescue (no desktop)` | `[ ]` |
+| Choose the normal entry | greetd shows a login prompt on VT1 | `[ ]` |
+| Log in with the created user and password | cage + Aether shell desktop starts | `[ ]` |
+| Run `sudo -n true` then `sudo true` | First fails; second asks for your password | `[ ]` |
+| Create a file in your home, reboot | The file is still there | `[ ]`
+| Choose `AetherOS Rescue (no desktop)` | Rescue menu appears on tty1, no desktop session | `[ ]`
+| If LUKS2 was chosen | Initramfs asks for the passphrase; login works after entry | `[ ]`
+| Boot live USB with a persistence medium | `AetherOS (persistent)` keeps saved files, Wi-Fi profile and shell setting after reboot | `[ ]`
+
+Do not attempt disk encryption without a recorded passphrase: there is no
+recovery key, and AetherOS Rescue cannot decrypt the disk.
 
 ## 4. If something fails
 

@@ -203,6 +203,7 @@ pub enum Cmd {
     FocusSchedule(bool),
     Quit,
     Welcome,
+    InstallAetherOS,
     Undo,
     OpenPath(PathBuf),
     CopyPath(PathBuf),
@@ -2150,6 +2151,7 @@ impl ShellCore {
             ("hub", "Aether Hub", "Clipboard, focus, automation, panels and developer tools"),
             ("focus-toggle", "Leave focus mode", "Focus"),
             ("clipboard", "Clipboard history", "Recent copies, pins and privacy"),
+            ("install", "Install AetherOS", "Install AetherOS to a disk"),
         ];
         for app in self.library.apps().iter().take(60) {
             entries.push(crate::palette::Entry::new(&format!("libapp:{}", app.id), &app.name, &app.detail, crate::palette::Kind::App).with_keywords(&[&app.category]));
@@ -2278,6 +2280,7 @@ impl ShellCore {
                 self.hub.section = crate::screens::hub::Section::Clipboard;
                 self.handle(Cmd::Open(WindowId::Hub));
             }
+            "install" => self.handle(Cmd::InstallAetherOS),
             _ => {}
         }
     }
@@ -2857,6 +2860,11 @@ impl ShellCore {
             }
             Cmd::CloseMenu => self.menu = None,
             Cmd::Welcome => self.welcome_open = false,
+            Cmd::InstallAetherOS => {
+                self.handle(Cmd::Open(WindowId::Terminal));
+                self.terminal.active_mut().input = "sudo /usr/bin/aether-installer".into();
+                self.toast = Some(("Installer command is ready in Aether Terminal. Press Enter to start.".into(), Instant::now()));
+            }
             Cmd::Toast(message) => self.toast = Some((message, Instant::now())),
             Cmd::IntegrationAction(action) => {
                 let message = match self.integration.run_action(action) {
@@ -4902,6 +4910,28 @@ impl ShellCore {
                     if let Some(pos) = response.interact_pointer_pos() {
                         cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
                     }
+                }
+            }
+            let install_x = screen.right() - 248.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
+            let install_y = screen.top() + self.top_inset() + 28.0 + shortcuts.len() as f32 * 84.0;
+            let install_rect = Rect::from_min_size(Pos2::new(install_x, install_y), Vec2::new(228.0, 68.0));
+            let install_resp = ui.interact(install_rect, egui::Id::new(("shortcut", "install")), Sense::click());
+            let install_focused = self.focus.register(install_resp.id, install_rect);
+            if install_resp.hovered() {
+                crate::materials::panel(&painter, &glass, install_rect, self.theme.radii().component("card"), "glass-clear", true);
+            }
+            if install_focused {
+                widgets::focus_ring(&painter, &self.theme, install_rect);
+            }
+            widgets::icon(&painter, Rect::from_center_size(Pos2::new(install_rect.left() + 26.0, install_rect.top() + 26.0), Vec2::splat(20.0)), Icon::Drive, self.theme.colors.text_secondary());
+            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.top() + 12.0), Align2::LEFT_TOP, "Install AetherOS", ty.medium(ty.body), self.theme.colors.text_primary());
+            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.top() + 32.0), Align2::LEFT_TOP, "Erase a disk and install", ty.regular(ty.caption), self.theme.colors.text_tertiary());
+            if install_resp.clicked() {
+                cmds.push(Cmd::InstallAetherOS);
+            }
+            if install_resp.secondary_clicked() {
+                if let Some(pos) = install_resp.interact_pointer_pos() {
+                    cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
                 }
             }
         }

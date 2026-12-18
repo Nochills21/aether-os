@@ -1,0 +1,39 @@
+# AetherOS Calamares branding.
+---
+componentName: aetheros
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 860px, 600px
+windowPlacement: center
+
+strings:
+    productName:         AetherOS
+    shortProductName:    AetherOS
+    version:             0.0.1
+    shortVersion:        "0.0.1"
+    versionedName:       AetherOS 0.0.1
+    shortVersionedName:  AetherOS 0.0.1
+    bootloaderEntryName: AetherOS
+    productUrl:          https://aetheros.invalid/
+    supportUrl:          https://aetheros.invalid/support
+    knownIssuesUrl:      https://aetheros.invalid/issues
+    releaseNotesUrl:     https://aetheros.invalid/releases
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "aether-logo.png"
+    productIcon:         "aether-logo.png"
+    productWelcome:      "welcome.png"
+
+slideshow: "show.qml"
+
+style:
+    SidebarBackground:        "#10202b"
+    SidebarText:              "#f2f5f7"
+    SidebarTextCurrent:       "#ffffff"
+    SidebarBackgroundCurrent: "#1d4b63"
+
+slideshowAPI: 2

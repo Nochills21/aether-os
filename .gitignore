@@ -29,7 +29,8 @@ build/live/config/includes.chroot/usr/bin/aether-shell
 build/live/config/includes.chroot/usr/bin/aether-connect
 build/live/config/includes.chroot/usr/bin/cosmic-*
 build/live/config/includes.chroot/usr/bin/xdg-desktop-portal-cosmic
-build/live/config/includes.chroot/usr/lib/
+build/live/config/includes.chroot/usr/lib/*
+!build/live/config/includes.chroot/usr/lib/aether/
 build/live/config/includes.chroot/usr/lib64/
 build/live/config/includes.chroot/usr/libexec/
 build/live/config/includes.chroot/usr/share/cosmic*

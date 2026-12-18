@@ -4,8 +4,9 @@ A Debian 13 based Linux desktop: minimal base, COSMIC Wayland desktop built from
 pinned source, a design system enforced by a linter, a local AI assistant, and
 A/B atomic updates with rollback.
 
-Status: **M0 done, M1 partial (live ISO boots in QEMU, no installer), M3 partial
-(native shell runs under cage), M2/M7 blocked.** Architecture, tokens, threat
+Status: **M0 done, M1 partial (live ISO boots in QEMU; installer, persistence,
+LUKS2 and installed-disk boot verified in QEMU, while Secure Boot and physical
+boot are not tested), M3 partial (native shell runs under cage), M2/M7 blocked.** Architecture, tokens, threat
 model, AI spec and build harness exist and are checked, and a real Rust shell in
 `shell/` renders every screen from `design/theme.toml` and the Aether Flow
 material table in `design/materials.toml`, with live theme switching, keyboard
@@ -17,7 +18,7 @@ setup, lock-screen wrong-password rejection and new-password unlock, and the
 `nomodeset` failure path (session/doctor logs, active usable VT2, no restart
 loop). The 15 December image `dist/aetheros-0.0.1-amd64.iso` (SHA-256
 `fcb04757…`, 1,374,388,224 bytes) is preserved unchanged. **No physical machine
-has been tested**; the installer, persistence, LUKS2, Secure Boot,
+has been tested**; the Calamares graphical installer, Secure Boot,
 COSMIC/Wayland, physical hardware and VM benchmarks are not verified. Evidence:
 [release/b2-2026-12-17/B2_REPORT.md](release/b2-2026-12-17/B2_REPORT.md),
 [release notes](docs/RELEASE_v0.0.1.md),
@@ -41,6 +42,19 @@ per-device capabilities and revoke, with 21 unit tests and a two-process
 loopback test (host and WSL Debian 13.5). A repacked image passed
 `scripts/check-iso.sh` (35 checks) and a QEMU/KVM guest ran `aether-connect
 --version` and `devices`. A fresh full live-build and a real second device were
+not tested. Batch B8 (18 December 2026) adds installability: a repacked ISO
+(`c6376d7f…`, 1,495,924,736 bytes) with the text installer `aether-installer`,
+Calamares 3.3.14 configuration, live persistence (`AetherOS (persistent)` boot
+entry), optional LUKS2 root encryption, an installed GRUB `AetherOS Rescue (no
+desktop)` entry, and desktop/Welcome `Install AetherOS` entries.
+`scripts/qa-install.sh` ran in QEMU/KVM on that image: UEFI and best-effort
+BIOS installs, installed-disk boot under OVMF with the greetd/agreety desktop
+login, cold-reboot file persistence, live persistence across reboot (saved
+file, NetworkManager profile and shell setting), LUKS2 passphrase unlock, and
+a live desktop screendump; `scripts/check-iso.sh` passes 47 checks,
+`tests/test_install.py` passes 11 tests and `scripts/check-boot-assets.sh`
+passes 197 checks. The ISO was a repack of the B2/B7 image, not a fresh full
+live-build; physical installs, the Calamares GUI/LUKS flow and Secure Boot are
 not tested.
 
 ## Liquid Desktop
@@ -135,11 +149,11 @@ has its own suite; see `ai/README.md`.
 
 ## What is not verified
 
-Not verified on physical hardware: physical boot, Wi-Fi, Bluetooth, touchpad,
-audio, suspend, external displays and Secure Boot. The 15 December ISO booted
-in QEMU/KVM, not on a physical machine. Still unverified on Linux: COSMIC/Wayland,
-the installer, persistence, LUKS2, portals, the AI daemon and every memory and
-CPU number. Frame time and input latency are unmeasured. They are labelled NOT
+Not verified on physical hardware: physical boot, physical installs, Wi-Fi,
+Bluetooth, touchpad, audio, suspend, external displays and Secure Boot. The
+15 December ISO booted in QEMU/KVM, not on a physical machine. Still unverified
+on Linux: COSMIC/Wayland, the Calamares graphical installer and its LUKS flow,
+portals, the AI daemon and every memory and CPU number. Frame time and input latency are unmeasured. They are labelled NOT
 TESTED, BLOCKED or UNVERIFIED in every document that mentions them.
 
 ## Layout
@@ -162,7 +176,8 @@ scripts/run-shell.sh       build/run/capture the shell
 docs/DESIGN_DIRECTION.md   Quiet Precision: identity, 14 screen specs, states
 scripts/render-screens.py  deterministic layout proofs from the tokens
 tests/test_design_renders.py  fails when a proof drifts from the tokens
-docs/ADR.md                16 architecture decisions with alternatives and costs
+docs/ADR.md                17 architecture decisions with alternatives and costs
+docs/INSTALL.md            installer, live persistence, LUKS2 and recovery guide
 docs/THREAT_MODEL.md       assets, adversaries, mitigations, residual risks
 docs/AETHER_AI_SPEC.md     AI V1 capabilities, injection defence, eval plan
 docs/AETHER_ORGANIZATION.md  modes, console, policy trust, offline cache, BYOD, limits
@@ -220,10 +235,10 @@ CI gate covers it.
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |
-| 16 architecture decisions | `docs/ADR.md` headings |
+| 17 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 123 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 129 paths | `scripts/check-roadmap.py` |
 | 143 AI tests (2 symlink tests skip without symlink privilege; 5 real-runtime tests skip without the fetched runtime) | `ai/tests` suite |
 | 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 117 recovery self-test checks | `aether-shell --test-*` |
 

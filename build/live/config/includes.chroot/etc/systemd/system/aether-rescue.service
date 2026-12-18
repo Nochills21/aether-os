@@ -2,7 +2,9 @@
 Description=AetherOS Rescue menu (no desktop)
 ConditionKernelCommandLine=aether.rescue=1
 After=local-fs.target systemd-udev-settle.service
-Conflicts=greetd.service
+# Do not add a Conflicts= line for greetd here: when this unit is skipped by
+# its condition, systemd dropped greetd's start job on the installed system.
+# The greetd drop-in 60-aether-rescue.conf skips greetd when aether.rescue=1.
 Before=greetd.service
 
 [Service]

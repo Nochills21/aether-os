@@ -409,6 +409,23 @@ pub fn draw(
         }
     }
 
+    // Install entry on the first step: a small corner button that opens the
+    // terminal with the text installer command ready (the live user runs it
+    // with sudo). It sits in the header corner so it never covers the middle
+    // of the card where a person reads the welcome text.
+    if step == 0 {
+        let install_rect = Rect::from_min_size(
+            Pos2::new(card.right() - 166.0, card.top() + 14.0),
+            Vec2::new(150.0, 28.0),
+        );
+        let install_resp = widgets::button_in(ui, theme, ty, focus, install_rect, "Install AetherOS", widgets::ButtonKind::Ghost);
+        let install_clicked = widgets::activated(ui.ctx(), &install_resp, focus.visible && focus.ring == Some(install_rect));
+        if install_clicked {
+            cmds.push(Cmd::Welcome);
+            cmds.push(Cmd::InstallAetherOS);
+        }
+    }
+
     // The message goes below the button row: the button is painted later and
     // would cover a line placed between the fields and the buttons.
     if let Some(error) = &state.error {

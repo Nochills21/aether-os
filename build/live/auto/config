@@ -3,11 +3,11 @@
 # Invoked by scripts/build-iso.sh; must run on Debian 13 (trixie), because
 # live-build's documented requirement is to build on the target distribution.
 #
-# The image is a hybrid ISO/USB and is live-only: it runs from the stick in RAM
-# and does not install to disk, so no release of 0.0.1 ships an installer.
-# The value must be "none": live-build 2025 still runs lb installer_chroot for
-# "false" and that stage copies cache/bootstrap, which a live-only build does
-# not create. scripts/build-iso.sh also calls the stages directly to avoid it.
+# The image is a hybrid ISO/USB live system with an installer (Calamares plus
+# the text-mode aether-installer). The Debian Installer flag is not passed:
+# live-build 2025 defaults it to "none" and still runs lb installer_chroot for
+# "false", which copies cache/bootstrap that this build does not create.
+# scripts/build-iso.sh calls the stages directly to avoid that stage.
 #
 # HTTPS is used for every mirror because plain-HTTP transfers from
 # deb.debian.org stalled mid-package on the build host.
@@ -32,7 +32,6 @@ lb config noauto \
     --linux-flavours amd64 \
     --binary-images iso-hybrid \
     --archive-areas "main contrib non-free non-free-firmware" \
-    --debian-installer none \
     --bootappend-live "boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0" \
     --bootappend-live-failsafe "boot=live components username=aether user-password=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal" \
     --bootloader "syslinux grub-efi" \

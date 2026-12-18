@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6 and B7 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; fresh full live-build, guest window click-through and real second device not tested); B8–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7 and B8 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9–B11 are not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -134,7 +134,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [x] Done (18 Dec 2026; PARTIAL: host and WSL probe, QEMU guest probe not run) |
 | B6 | Aether Rescue offline environment | P1 | B2 | 7 | [x] Done (host, WSL script run, QEMU rescue boot; repair branches unverified) |
 | B7 | Aether Connect service | P1 | B2 | 8 | [x] Done (host + WSL loopback tests; repacked-ISO check-iso and QEMU guest `--version`/`devices` probe passed; fresh full live-build and real device NOT TESTED) |
-| B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [ ] Not started |
+| B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [x] Done (host tests; repacked-ISO QEMU QA: UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop passed; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED) |
 | B9 | Security hardening and security review | P0 | B0–B8 | 10 | [ ] Not started |
 | B10 | Performance, regression and release qualification | P1 | B2–B9 | 11 | [ ] Not started |
 | B11 | Handoff and final report | P0 | all | 12 | [ ] Not started |
@@ -845,6 +845,29 @@ QEMU disk to the desktop and survives a reboot with user files and a created
 user; persistence works from USB image in QEMU; LUKS and rescue-entry results
 recorded as verified or plainly partial/blocked; physical installs remain
 NOT TESTED; live ISO still boots to the desktop.
+
+**Status:** PARTIAL (18 December 2026) — the installer, persistence, LUKS2 and
+rescue-entry deliverables are implemented and verified in QEMU/KVM on a
+repacked ISO (`c6376d7f57f04cb447de84643adbc0a3af394700fff585fcb3c20b74ac5aba36`,
+1,495,924,736 bytes; not a fresh full live-build). The text installer
+`aether-installer` (four-partition GPT with a 1 MiB `bios_grub` partition,
+512 MiB ESP, 1 GiB ext4 `/boot` and ext4 or LUKS2+ext4 `/`) and the Calamares
+3.3.14 configuration are in the image; `build/live/auto/config` no longer passes
+`--debian-installer none`; desktop and Welcome show `Install AetherOS`.
+`scripts/qa-install.sh` / `scripts/qa_install_driver.py` ran every stage on
+that ISO: check-iso 47 passed, and QEMU UEFI install, installed-disk boot under
+OVMF to greetd/agreety and the cage + aether-shell desktop, cold-reboot file
+persistence, best-effort BIOS install boot under SeaBIOS, live persistence
+across reboot (saved file, NetworkManager profile, shell setting), LUKS2
+install with passphrase unlock and a live UEFI desktop screendump. A defect
+found by the QA run was fixed in the rescue unit: `Conflicts=greetd.service`
+in `aether-rescue.service` dropped greetd's start job on the installed system
+even when the rescue condition was unmet; the greetd drop-in already skips
+greetd in rescue mode. `python tests/test_install.py` 11 tests OK;
+`bash scripts/check-boot-assets.sh` 197 passed, 0 failed. Not tested: the
+Calamares graphical flow and its LUKS flow, a fresh full live-build, Secure
+Boot, and any physical install or physical hardware. See `MISSION_LOG.md`
+Batch B8.
 
 ---
 

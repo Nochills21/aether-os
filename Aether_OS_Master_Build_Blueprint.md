@@ -70,8 +70,15 @@ machine result yet; the hardware test matrix has 0 verified rows.
 Firmware (UEFI GRUB or BIOS isolinux)
   -> Linux 6.12 kernel + initramfs
   -> systemd
-  -> live-config autologin on tty1 (live user aether, no installer yet)
+  -> live-config autologin on tty1 (live user aether; installer entries on
+     the desktop, dock and Welcome screen)
   -> greetd -> /usr/bin/aether-session
+  -> cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+
+Installed disk (B8)
+  -> UEFI GRUB or BIOS GRUB -> Linux 6.12 + initramfs in /boot
+  -> optional LUKS2 unlock (cryptsetup-initramfs) -> systemd
+  -> greetd + agreety on VT1 -> /usr/bin/aether-session
   -> cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml
 ```
 
@@ -101,40 +108,67 @@ Firmware (UEFI GRUB or BIOS isolinux)
 
 ## Boot chain
 
-| Stage | Live image (verified in QEMU) | Installed system (planned) |
+| Stage | Live image | Installed system (B8) |
 |---|---|---|
-| Firmware | UEFI GRUB (`grub-efi`) and BIOS isolinux, both captured in B2 | UEFI first with ESP + GRUB; BIOS best effort |
-| Bootloader entry | Normal entry plus failsafe (`nomodeset`) entry, plus "AetherOS Rescue (no desktop)" in GRUB and syslinux (B6, `aether.rescue=1` and `live-config.noautologin`) | GRUB with normal and AetherOS Rescue entries (B8) |
-| Kernel | Debian 6.12 LTS with initramfs | Same kernel from ESP or `/boot` |
+| Firmware | UEFI GRUB (`grub-efi`) and BIOS isolinux, both captured in B2 | UEFI first with a 512 MiB ESP + GRUB; BIOS best effort with `grub-pc-bin` |
+| Bootloader entry | Normal entry, failsafe (`nomodeset`) entry, `AetherOS Rescue (no desktop)` in GRUB and syslinux (B6), and the persistence entry (B8, `AetherOS (persistent)` / syslinux `aether-persistent`) | GRUB with the normal entry and `AetherOS Rescue (no desktop)` |
+| Kernel | Debian 6.12 LTS with initramfs | Same kernel and initramfs in the unencrypted 1 GiB `/boot` ext4 partition; `cryptsetup-initramfs` is included when LUKS2 is chosen |
 | Init | systemd | systemd |
-| User session | live-config auto-login user `aether` (password `aether`) | greetd with a real user account and password, no passwordless sudo |
+| User session | live-config auto-login user `aether` (password `aether`) | greetd + `agreety` on VT1 with the created user and password; the live passwordless sudo rule is removed and root is locked |
 | Desktop | greetd -> `aether-session` -> cage + `aether-shell` | Same greetd -> `aether-session` chain |
 
-QEMU UEFI and BIOS firmware boots reached the desktop and Welcome wizard at
-1280x800 in B2. Session and failure guest checks used direct `-kernel`/`-initrd`
-boot of the same ISO; the B2 report states that distinction.
+QEMU UEFI and BIOS firmware boots of the live image reached the desktop and
+Welcome wizard at 1280x800 in B2. Session and failure guest checks used direct
+`-kernel`/`-initrd` boot of the same ISO; the B2 report states that distinction.
+The B8 installer and installed-system results are recorded in `MISSION_LOG.md`
+Batch B8; the table states the built boot chain, not a physical-hardware result.
 
 ## Disk layouts
 
-**Live image (built and verified).** Hybrid ISO/USB (`iso-hybrid`), BIOS
-isolinux plus UEFI GRUB El Torito, live-only (`--debian-installer none`), no
-persistence partition or overlay, live user `aether` with a RAM-backed home.
-The B2 final ISO is `8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
-(1,375,731,712 bytes), built `--no-cosmic`, with 1011 entries in
-`live/filesystem.packages`; `check-iso.sh` passed.
+**Live image (B2 base, B8 repack).** Hybrid ISO/USB (`iso-hybrid`), BIOS
+isolinux plus UEFI GRUB El Torito. B8 removed the `--debian-installer none`
+restriction from `build/live/auto/config` and added Calamares 3.3.14,
+squashfs-tools, grub-pc-bin and pkexec to the package lists. The live squashfs
+also carries `/usr/bin/aether-installer`, its launcher, Calamares configuration
+and branding under `/etc/calamares/`, and the `Install AetherOS` desktop entry.
+The live user `aether` keeps a RAM-backed home unless a persistence medium is
+present. A separate ext4 volume labelled `persistence` with `persistence.conf`
+containing `/ union` is used by the `AetherOS (persistent)` GRUB entry and the
+syslinux `aether-persistent` entry, both passing
+`persistence persistence-label=persistence`.
 
-**Installed system (PLANNED, B8).** Not built or tested. Planned default layout
-from the engineering plan: GPT partition table, ESP (vfat), ext4 root with
-`/home` inside root, UEFI first, optional LUKS2 encryption. ADR-0004 records the
-longer-term target of LUKS2 over btrfs subvolumes for A/B updates; the B8
-installer plan is the nearer milestone and the ADR/formats decision will be
-recorded in ADR-0017 during B8. Nothing is claimed as installed or persistent
-until a QEMU blank-disk install boots without the ISO.
+The B2 final ISO remains
+`8b9d117b1d0b4cfe3d2e642db1c0aeda33225fc458e0403ae1ce3a2f940e760c`
+(1,375,731,712 bytes), built `--no-cosmic`, with 1011 entries in
+`live/filesystem.packages`. The B8 ISO was produced by installing the added
+packages into the B7 squashfs tree, copying the repository includes and the
+new Linux shell into it, repacking `filesystem.squashfs` with `mksquashfs` and
+repacking the B7 ISO with `xorriso` (not a fresh full `live-build`); its hash,
+size and check results are in `MISSION_LOG.md` Batch B8.
+
+**Installed system (B8).** The text installer `aether-installer` (and the
+Calamares configuration, whose graphical flow is TARGET-UNVERIFIED) creates:
+
+| Partition | Size | Filesystem | Mount |
+|---|---|---|---|
+| 1 | 1 MiB | none (`bios_grub` flag) | not mounted |
+| 2 | 512 MiB | FAT32 ESP | `/boot/efi` |
+| 3 | 1 GiB | ext4 | `/boot` |
+| 4 | rest | ext4, or LUKS2 (argon2id) + ext4 with `--encrypt` | `/` |
+
+`/home` lives inside `/`. `/boot` and the ESP stay unencrypted so GRUB can load
+the kernel and initramfs; Debian's `cryptsetup-initramfs` unlocks the root
+filesystem. ADR-0017 records this layout and the decision to use Calamares
+3.3.14 plus the tested text installer; ADR-0004 records the longer-term target
+of LUKS2 over btrfs subvolumes for A/B updates, which remains PLANNED, as do
+snapshots and rollback. QEMU blank-disk install results are in `MISSION_LOG.md`
+Batch B8; physical installs are NOT TESTED.
 
 ## Service inventory
 
 The inventory lists what the live image installs and what was actually observed.
-Observed states are from B2 QEMU guest checks.
+Unless a row names another batch, observed states are from B2 QEMU guest checks;
+B6, B7 and B8 rows name their own evidence in `MISSION_LOG.md`.
 
 | Component / unit | State in image | Observed | Notes |
 |---|---|---|---|
@@ -144,13 +178,16 @@ Observed states are from B2 QEMU guest checks.
 | `cage` 0.2.0-2 | Installed | Session process chain shows cage + aether-shell | Compositor fallback when COSMIC is absent |
 | `NetworkManager`, `iw`, `rfkill` | Installed | Not probed in QEMU | Wi-Fi/Ethernet real use TARGET-UNVERIFIED |
 | `pipewire`, `wireplumber`, `bluez` | Installed | Not probed in QEMU | Audio/Bluetooth TARGET-UNVERIFIED |
-| `udisks2`, `snapper`, `cryptsetup`, `btrfs-progs` | Installed | Not exercised | Storage/snapshot/LUKS2 TARGET-UNVERIFIED |
+| `udisks2`, `snapper`, `cryptsetup`, `btrfs-progs` | Installed | LUKS2 root boot is exercised by the B8 QEMU encrypted-install stage; snapshots and btrfs are not exercised | Storage/snapshot TARGET-UNVERIFIED; ADR-0004 btrfs layout PLANNED |
 | `nftables`, `apparmor`, `polkitd`, `sudo`, `flatpak` | Installed | Firewall policy and AppArmor enforcement not probed | TARGET-UNVERIFIED |
 | `cups` | Installed | Not probed | Printer TARGET-UNVERIFIED |
 | `systemd-timesyncd`, `systemd-zram-generator` | Installed | Not measured | zram not measured |
 | `aether-session`, `aether-doctor`, `aether-shell` | Installed in the image | QEMU session and failure runs | `kbd` 2.7.1-2 provides `chvt` and `fgconsole` |
 | `aether-connect` | Installed (B7) | Crate tests, loopback pair/transfer, WSL and QEMU guest probe of a repacked image (`--version`, `devices`) passed; fresh full live-build not run | Real second device NOT TESTED; security review in B9 |
 | `aether-rescue` | Installed (B6) | QEMU rescue boot: unit active, no desktop session, summary and 12-file log export | Repair branches TARGET-UNVERIFIED |
+| `aether-installer`, launcher, `calamares-post.sh` | Installed (B8) | Text installer blank-disk QEMU results in `MISSION_LOG.md` Batch B8; static checks in `scripts/check-iso.sh` | Calamares GUI flow TARGET-UNVERIFIED; physical installs NOT TESTED |
+| `calamares` 3.3.14, `squashfs-tools` | Installed in the B8 image | Static configuration checks in `scripts/check-iso.sh` (`/etc/calamares/**`) | GUI flow TARGET-UNVERIFIED |
+| `live-boot` 1:20250815~deb13u1 | Installed (B8 image) | Persistence boot results in `MISSION_LOG.md` Batch B8 | Needs a separate ext4 volume labelled `persistence` |
 | `aether-ai` daemon | Not installed | CLI only | Packaging exists, not installed (G3) |
 | `cosmic-session` | Not built | Absent in `--no-cosmic` | PLANNED/BLOCKED (ADR-0005) |
 
@@ -303,36 +340,49 @@ network traffic" is TARGET-UNVERIFIED.
 
 ## Installability plan
 
-Nothing in this chapter is built or tested yet; these are the B8 deliverables.
-The B6 live-media rescue environment is described above.
+B8 implements the installability deliverables; the exact observed results and
+any unfinished step are recorded in `MISSION_LOG.md` Batch B8 and
+`docs/INSTALL.md`. Physical installs are NOT TESTED.
 
-- **Persistence (8A, PLANNED).** Add a persistence boot entry and live-boot
-  persistence configuration on a persistence partition or overlay file.
-  Acceptance: a saved file, Wi-Fi profile and setting survive a QEMU reboot.
-- **Installer (8B, PLANNED).** Evaluate Calamares on Debian 13 and record
-  ADR-0017 (fallback: Debian live installer). Branding, locale, keyboard,
-  partitioning (automatic GPT + ESP + ext4 root with home inside, manual with
-  confirmation), unpackfs from the live squashfs, user creation and password
-  policy, hostname, bootloader and display manager. Add an "Install AetherOS"
-  entry; remove the `--debian-installer none` restriction for the installable
-  image.
-- **Partitioning and user creation (8B, PLANNED).** GPT, ESP, root filesystem;
-  a real user account with password; polkit/sudo without passwordless sudo;
-  correct fstab, initramfs and GRUB EFI entry. UEFI first, BIOS best effort.
-- **LUKS2 (8C, PLANNED).** Optional LUKS2 in the installer partition page with
-  clear forgotten-passphrase warnings; acceptance is an encrypted install that
-  boots with the passphrase in QEMU. If the Calamares flow cannot be completed,
-  ship the unencrypted installer and record encryption as PLANNED with the
-  exact blocker.
-- **Recovery alignment (8D, PLANNED for the installed system).** Installed
-  GRUB gains an AetherOS Rescue entry; `/usr/bin/aether-rescue` (live media
-  entry and script done in B6) provides read-only diagnostics, log
-  export, guarded filesystem/bootloader/package repair and backup; destructive
-  branches are tested only on disposable QEMU disks.
-- **Acceptance gate.** A QEMU blank-disk install boots without the ISO to the
-  desktop, accepts a real user login, survives reboot with persistence and
-  boots an LUKS2 install with the passphrase; any unfinished step is recorded
-  PARTIAL or BLOCKED with its blocker.
+- **Persistence (8A).** `0400-aether-persistence.hook.binary` adds
+  `AetherOS (persistent)` to GRUB and `aether-persistent` to syslinux with
+  `persistence persistence-label=persistence`. The persistence volume is a
+  separate ext4 filesystem labelled `persistence` with `persistence.conf`
+  (`/ union`); `live-boot` 1:20250815~deb13u1 is installed in the image. The QEMU
+  persistence stage writes a file, a NetworkManager profile and
+  `~/.config/aether/shell.toml`, reboots and reads them back; see the log.
+- **Installer (8B).** ADR-0017 records Calamares 3.3.14 on Debian 13 with an
+  AetherOS configuration under `/etc/calamares/` (branding, locale, keyboard,
+  partition with erase-disk and manual page, users, unpackfs from
+  `/run/live/medium/live/filesystem.squashfs`, fstab, bootloader, packages and
+  finish script) and the tested text front-end `/usr/bin/aether-installer`.
+  Desktop, dock and Welcome entries open Aether Terminal with the installer
+  command; `build/live/auto/config` no longer passes `--debian-installer none`.
+- **Partitioning and user creation (8B).** The text installer creates GPT with a
+  1 MiB BIOS boot partition, a 512 MiB FAT32 ESP, a 1 GiB ext4 `/boot` and an
+  ext4 `/` with `/home` inside. It writes fstab, hostname, a real user and
+  password, removes the live user, the live login banner/marker and the
+  passwordless sudo rule, locks root, starts `greetd` (`agreety` on VT1) from
+  `graphical.target`, updates initramfs, installs UEFI GRUB
+  (`grub-install --removable` plus `EFI/BOOT/BOOTX64.EFI`) and best-effort BIOS
+  GRUB (`i386-pc`). The Calamares graphical flow is TARGET-UNVERIFIED.
+- **LUKS2 (8C).** Optional LUKS2 (argon2id) root encryption in both
+  front-ends; `/boot` and the ESP stay unencrypted and `cryptsetup-initramfs`
+  unlocks root. The QEMU encrypted-install stage records whether the installed
+  disk boots with the passphrase. Calamares' own LUKS flow is TARGET-UNVERIFIED.
+- **Recovery alignment (8D).** Installed GRUB gains
+  `AetherOS Rescue (no desktop)`; `/usr/bin/aether-rescue` (live media entry and
+  script from B6) provides read-only diagnostics, log export, guarded
+  filesystem/bootloader/package repair and backup. Destructive repair branches
+  remain TARGET-UNVERIFIED and are tested only on disposable QEMU disks.
+  Snapshots, A/B slots and rollback are PLANNED, not provided by the 0.0.1
+  installer; the supported recovery path is rescue plus backups on separate
+  media.
+- **Acceptance gate.** `scripts/qa-install.sh` runs the QEMU blank-disk UEFI and
+  BIOS installs, installed-disk boots without the ISO, user login and sudo,
+  reboot persistence, LUKS2 passphrase boot, live persistence reboots and a
+  live desktop screendump. Its log, including anything not run or not passing,
+  is in `MISSION_LOG.md` Batch B8.
 
 ## Performance budgets
 

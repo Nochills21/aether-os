@@ -11,6 +11,7 @@ systemd-zram-generator
 initramfs-tools
 grub-efi-amd64
 grub-efi-amd64-signed
+grub-pc-bin
 shim-signed
 efibootmgr
 firmware-linux-free
@@ -40,6 +41,7 @@ intel-microcode
 # --- storage, encryption -------------------------------------------------
 cryptsetup
 cryptsetup-initramfs
+squashfs-tools
 btrfs-progs
 snapper
 udisks2
@@ -76,6 +78,7 @@ apparmor-profiles
 apparmor-profiles-extra
 nftables
 polkitd
+pkexec
 flatpak
 bubblewrap
 libpam-runtime

@@ -1,0 +1,594 @@
+#!/bin/bash
+# AetherOS installer (text mode).
+#
+# Installs the running live system to a whole disk with a fixed GPT layout:
+#   partition 1: ESP (FAT32, 512 MiB)       mounted at /boot/efi
+#   partition 2: boot (ext4, 1 GiB)         mounted at /boot
+#   partition 3: root (ext4, rest)          mounted at /
+#               or LUKS2 (argon2id) + ext4 when --encrypt is used
+# /home lives inside the root filesystem. The installer unpacks the live
+# squashfs, creates the user account, configures fstab, hostname, greetd login
+# (agreety, no live autologin), initramfs, GRUB (UEFI first, BIOS best effort)
+# and an installed "AetherOS Rescue" GRUB entry, then removes the live-boot
+# and live-config packages and the passwordless live sudo rule.
+#
+# Interactive use (asks for confirmation, typed ERASE <disk>):
+#   sudo aether-installer
+#
+# Scripted use (destructive: --erase-disk is required):
+#   sudo aether-installer --auto --disk /dev/vda --erase-disk \
+#       --user alice --hostname aether --password-file /root/pw.txt \
+#       [--encrypt --passphrase-file /root/luks.txt] [--efi|--bios]
+#
+# Read-only helpers:
+#   aether-installer --list-disks
+#   aether-installer --self-test
+#
+# The installer never uses eval, never passes a password on a command line and
+# never runs shell text from user input. It refuses the live medium disk and
+# any mounted disk. All install tests must use disposable QEMU disks only.
+set -euo pipefail
+
+TARGET=/target
+OPENED_LUKS=0
+DISK=""
+USER_NAME=""
+HOST_NAME=""
+PASSWORD=""
+PASSFILE=""
+PASSPHRASE=""
+PASSPHRASE_FILE=""
+ENCRYPT=0
+AUTO=0
+ERASE=0
+MODE="auto"
+INTERACTIVE=0
+
+usage() {
+    cat <<'EOF'
+AetherOS installer (text mode)
+
+Usage:
+  aether-installer
+      Interactive install. Lists disks, asks for the user, hostname, password
+      and optional LUKS2 passphrase, then requires typing ERASE <disk>.
+
+  aether-installer --auto --disk DEV --erase-disk --user NAME --hostname NAME \
+      --password-file FILE [--encrypt --passphrase-file FILE] [--efi|--bios]
+      Scripted install. The password file and passphrase file must not be
+      readable by group or others (chmod 600) and hold one value on line 1.
+
+  aether-installer --list-disks
+  aether-installer --self-test
+  aether-installer --help
+
+Layout: GPT, 512 MiB ESP + 1 GiB ext4 /boot + ext4 / (home inside /), or
+LUKS2 root with the same unencrypted /boot. Every install erases the target
+disk. UEFI installs first; BIOS install is best effort.
+EOF
+}
+
+say() { printf 'aether-installer: %s\n' "$*"; }
+warn() { printf 'aether-installer: WARN: %s\n' "$*" >&2; }
+die() { printf 'aether-installer: ERROR: %s\n' "$*" >&2; exit 1; }
+
+valid_username() {
+    case "$1" in
+        root|"") return 1 ;;
+    esac
+    case "$1" in
+        *[!a-z0-9_-]*) return 1 ;;
+    esac
+    [ "${#1}" -ge 1 ] && [ "${#1}" -le 32 ]
+}
+
+valid_hostname() {
+    [ -n "$1" ] && [ "${#1}" -le 63 ] || return 1
+    case "$1" in
+        -*|*-|[!a-z0-9]*) return 1 ;;
+        *[!a-z0-9-]*) return 1 ;;
+    esac
+    return 0
+}
+
+valid_password() {
+    local user="$1" pass="$2"
+    [ "${#pass}" -ge 8 ] || return 1
+    [ "${#pass}" -le 128 ] || return 1
+    [ "$pass" != "$user" ] || return 1
+    case "$pass" in
+        *[[:space:]]*) return 1 ;;
+    esac
+    return 0
+}
+
+partition_name() {
+    local disk="$1" number="$2"
+    case "$disk" in
+        *[0-9]) printf '%sp%s\n' "$disk" "$number" ;;
+        *) printf '%s%s\n' "$disk" "$number" ;;
+    esac
+}
+
+self_test() {
+    local passed=0 failed=0
+    check() {
+        if [ "$2" = "$3" ]; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+            printf 'FAIL self-test: %s (got %s, want %s)\n' "$1" "$2" "$3"
+        fi
+    }
+    valid_username alice && check "valid username" yes yes || check "valid username" no yes
+    valid_username bad/user && check "reject slash in username" yes no || check "reject slash in username" no no
+    valid_username root && check "reject root username" yes no || check "reject root username" no no
+    valid_username BadName && check "reject uppercase username" yes no || check "reject uppercase username" no no
+    valid_hostname aether && check "valid hostname" yes yes || check "valid hostname" no yes
+    valid_hostname -bad && check "reject leading dash hostname" yes no || check "reject leading dash hostname" no no
+    valid_hostname bad_name && check "reject underscore hostname" yes no || check "reject underscore hostname" no no
+    if valid_password alice 'correct-horse'; then check "valid password" yes yes; else check "valid password" no yes; fi
+    if valid_password alice short; then check "reject short password" yes no; else check "reject short password" no no; fi
+    if valid_password alice alice; then check "reject short username password" yes no; else check "reject short username password" no no; fi
+    if valid_password alice 'has space'; then check "reject whitespace password" yes no; else check "reject whitespace password" no no; fi
+    check "nvme partition" "$(partition_name /dev/nvme0n1 2)" "/dev/nvme0n1p2"
+    check "virtio partition" "$(partition_name /dev/vda 3)" "/dev/vda3"
+    check "sata partition" "$(partition_name /dev/sda 1)" "/dev/sda1"
+    if grep -qE '(^|[[:space:]])eval([[:space:]]|$)' "$0"; then check "no eval" yes no; else check "no eval" no no; fi
+    printf 'aether-installer self-test: %d passed, %d failed\n' "$passed" "$failed"
+    [ "$failed" -eq 0 ]
+}
+
+list_disks() {
+    if ! command -v lsblk >/dev/null 2>&1; then
+        die "lsblk is not available"
+    fi
+    printf 'Whole disks (every install erases the chosen disk):\n'
+    lsblk -dn -o NAME,SIZE,TYPE,MODEL | awk '$3 == "disk" { printf "  /dev/%-10s %8s  %s %s %s\n", $1, $2, $4, $5, $6 }'
+    printf '\nRead-only check only. The installer never formats a disk on its own.\n'
+}
+
+require_root() {
+    [ "$(id -u)" -eq 0 ] || die "must run as root (use sudo aether-installer)"
+}
+
+read_secret_file() {
+    local file="$1" label="$2" mode perm value
+    [ -f "$file" ] || die "$label file not found: $file"
+    mode="$(stat -c '%a' "$file" 2>/dev/null || true)"
+    if [ -n "$mode" ]; then
+        perm=$(( 0$mode & 077 ))
+        [ "$perm" -eq 0 ] || die "$label file must not be readable by group or others: chmod 600 $file"
+    fi
+    IFS= read -r value < "$file" || true
+    value="${value%$'\r'}"
+    [ -n "$value" ] || die "$label file is empty: $file"
+    printf '%s' "$value"
+}
+
+interactive_collect() {
+    local choice answer first second
+    list_disks
+    while :; do
+        printf 'Target disk (for example /dev/vda): '
+        IFS= read -r choice || die "no disk entered"
+        [ -b "$choice" ] && [ "$(lsblk -dn -o TYPE "$choice" 2>/dev/null | tr -d ' ')" = "disk" ] && break
+        printf 'Not a whole block disk: %s\n' "$choice"
+    done
+    DISK="$choice"
+    printf 'Data on %s will be erased. Continue? [y/N]: ' "$DISK"
+    IFS= read -r answer || true
+    case "$answer" in
+        y|Y) ;;
+        *) say "No action taken."; exit 0 ;;
+    esac
+    printf 'User name [aether]: '
+    IFS= read -r USER_NAME || true
+    USER_NAME="${USER_NAME:-aether}"
+    valid_username "$USER_NAME" || die "invalid user name: use lower-case letters, digits, _ or -"
+    printf 'Hostname [aetheros]: '
+    IFS= read -r HOST_NAME || true
+    HOST_NAME="${HOST_NAME:-aetheros}"
+    valid_hostname "$HOST_NAME" || die "invalid hostname"
+    printf 'Password (at least 8 characters): '
+    IFS= read -r -s first || true
+    printf '\nRepeat password: '
+    IFS= read -r -s second || true
+    printf '\n'
+    [ "$first" = "$second" ] || die "passwords do not match"
+    valid_password "$USER_NAME" "$first" || die "password must be 8-128 characters, have no spaces, and differ from the user name"
+    PASSWORD="$first"
+    printf 'Encrypt the root filesystem with LUKS2? [y/N]: '
+    IFS= read -r answer || true
+    case "$answer" in
+        y|Y)
+            ENCRYPT=1
+            printf 'LUKS2 passphrase (at least 8 characters; a forgotten passphrase cannot be recovered): '
+            IFS= read -r -s first || true
+            printf '\nRepeat passphrase: '
+            IFS= read -r -s second || true
+            printf '\n'
+            [ "$first" = "$second" ] || die "passphrases do not match"
+            valid_password "$USER_NAME" "$first" || die "passphrase must be 8-128 characters and have no spaces"
+            PASSPHRASE="$first"
+            ;;
+        *) ENCRYPT=0 ;;
+    esac
+    printf 'Type ERASE %s to start: ' "$DISK"
+    IFS= read -r answer || true
+    [ "$answer" = "ERASE $DISK" ] || die "confirmation did not match; nothing was changed"
+    ERASE=1
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --self-test) self_test; exit $? ;;
+        --list-disks) list_disks; exit 0 ;;
+        --auto) AUTO=1 ;;
+        --erase-disk) ERASE=1 ;;
+        --encrypt) ENCRYPT=1 ;;
+        --disk) [ $# -ge 2 ] || die "--disk needs a device"; DISK="$2"; shift ;;
+        --user) [ $# -ge 2 ] || die "--user needs a name"; USER_NAME="$2"; shift ;;
+        --hostname) [ $# -ge 2 ] || die "--hostname needs a name"; HOST_NAME="$2"; shift ;;
+        --password-file) [ $# -ge 2 ] || die "--password-file needs a path"; PASSFILE="$2"; shift ;;
+        --passphrase-file) [ $# -ge 2 ] || die "--passphrase-file needs a path"; PASSPHRASE_FILE="$2"; shift ;;
+        --efi) MODE="efi" ;;
+        --bios) MODE="bios" ;;
+        *) die "unknown argument: $1 (try --help)" ;;
+    esac
+    shift
+done
+
+if [ -z "$DISK" ] && [ -z "$USER_NAME" ] && [ -z "$HOST_NAME" ] && [ -z "$PASSFILE" ] && [ "$AUTO" -eq 0 ]; then
+    INTERACTIVE=1
+fi
+
+require_root
+
+if [ "$INTERACTIVE" -eq 1 ]; then
+    interactive_collect
+else
+    [ -n "$DISK" ] || die "--disk is required"
+    [ -n "$USER_NAME" ] || die "--user is required"
+    [ -n "$HOST_NAME" ] || die "--hostname is required"
+    [ -n "$PASSFILE" ] || die "--password-file is required"
+    valid_username "$USER_NAME" || die "invalid user name: $USER_NAME"
+    valid_hostname "$HOST_NAME" || die "invalid hostname: $HOST_NAME"
+    PASSWORD="$(read_secret_file "$PASSFILE" "password")"
+    valid_password "$USER_NAME" "$PASSWORD" || die "password must be 8-128 characters, have no spaces, and differ from the user name"
+    if [ "$ENCRYPT" -eq 1 ]; then
+        [ -n "$PASSPHRASE_FILE" ] || die "--encrypt needs --passphrase-file"
+        PASSPHRASE="$(read_secret_file "$PASSPHRASE_FILE" "passphrase")"
+        valid_password "$USER_NAME" "$PASSPHRASE" || die "passphrase must be 8-128 characters and have no spaces"
+    fi
+    [ "$ERASE" -eq 1 ] || die "add --erase-disk to confirm that $DISK will be erased"
+    if [ "$AUTO" -ne 1 ]; then
+        printf 'Type ERASE %s to start: ' "$DISK"
+        IFS= read -r answer || true
+        [ "$answer" = "ERASE $DISK" ] || die "confirmation did not match; nothing was changed"
+    fi
+fi
+
+# --- preflight: disk safety -------------------------------------------------
+for tool in parted partprobe mkfs.fat mkfs.ext4 unsquashfs blkid mount umount chroot findmnt; do
+    command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
+done
+if [ "$ENCRYPT" -eq 1 ]; then
+    command -v cryptsetup >/dev/null 2>&1 || die "missing required tool: cryptsetup"
+fi
+
+[ -b "$DISK" ] || die "not a block device: $DISK"
+[ "$(lsblk -dn -o TYPE "$DISK" 2>/dev/null | tr -d ' ')" = "disk" ] ||
+    die "not a whole disk (use /dev/vda, not a partition): $DISK"
+mounted="$(lsblk -nr -o MOUNTPOINT "$DISK" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -1)"
+[ -z "$mounted" ] || die "disk or a partition on it is mounted at $mounted; nothing was changed"
+disk_bytes="$(lsblk -bdn -o SIZE "$DISK" 2>/dev/null || echo 0)"
+[ "$disk_bytes" -ge 6442450944 ] || die "disk is smaller than 6 GiB: $DISK"
+
+live_src=""
+for medium in /run/live/medium /lib/live/mount/medium; do
+    if mounted_medium="$(findmnt -n -o SOURCE "$medium" 2>/dev/null)"; then
+        live_src="$mounted_medium"
+        break
+    fi
+done
+if [ -n "$live_src" ]; then
+    live_parent="$(lsblk -no PKNAME "$live_src" 2>/dev/null | head -1 || true)"
+    if [ "$(basename "$DISK")" = "$(basename "$live_src")" ] ||
+        { [ -n "$live_parent" ] && [ "$(basename "$DISK")" = "$live_parent" ]; }; then
+        die "refusing to erase the live medium disk: $DISK"
+    fi
+fi
+
+SQUASH=""
+for candidate in /run/live/medium/live/filesystem.squashfs /lib/live/mount/medium/live/filesystem.squashfs /cdrom/live/filesystem.squashfs; do
+    if [ -f "$candidate" ]; then
+        SQUASH="$candidate"
+        break
+    fi
+done
+[ -n "$SQUASH" ] || die "cannot find the live filesystem.squashfs; run the installer from AetherOS live media"
+
+UEFI=0
+BIOS=0
+if [ "$MODE" = "bios" ]; then
+    BIOS=1
+elif [ "$MODE" = "efi" ] || [ -d /sys/firmware/efi ]; then
+    UEFI=1
+    BIOS=1
+else
+    BIOS=1
+fi
+
+say "disk: $DISK ($(lsblk -dn -o SIZE,MODEL "$DISK" 2>/dev/null | tr -s ' '))"
+say "user: $USER_NAME   hostname: $HOST_NAME   encryption: $([ "$ENCRYPT" -eq 1 ] && echo LUKS2 || echo none)"
+say "boot mode: UEFI=$UEFI BIOS=$BIOS   source: $SQUASH"
+say "ALL DATA ON $DISK WILL BE ERASED (GPT: 1M BIOS boot, 512M ESP, 1G /boot, rest /)."
+
+# --- helpers ----------------------------------------------------------------
+ESP="$(partition_name "$DISK" 2)"
+BOOTPART="$(partition_name "$DISK" 3)"
+ROOTPART="$(partition_name "$DISK" 4)"
+ROOTDEV="$ROOTPART"
+
+cleanup() {
+    set +e
+    for m in "$TARGET/dev/pts" "$TARGET/dev" "$TARGET/proc" "$TARGET/sys" "$TARGET/run" "$TARGET/boot/efi" "$TARGET/boot" "$TARGET"; do
+        if mountpoint -q "$m" 2>/dev/null; then
+            umount "$m" 2>/dev/null
+        fi
+    done
+    if [ "$OPENED_LUKS" -eq 1 ]; then
+        cryptsetup close aether-root 2>/dev/null
+    fi
+    rmdir "$TARGET" 2>/dev/null
+}
+trap cleanup EXIT
+
+in_target_group() {
+    chroot "$TARGET" getent group "$1" >/dev/null 2>&1
+}
+
+say "partitioning $DISK"
+parted -s "$DISK" mklabel gpt
+# 1 MiB BIOS boot partition so best-effort BIOS GRUB can embed core.img on GPT.
+parted -s "$DISK" unit MiB mkpart bios_grub 1 2
+parted -s "$DISK" set 1 bios_grub on
+parted -s "$DISK" unit MiB mkpart ESP fat32 2 514
+parted -s "$DISK" set 2 esp on
+parted -s "$DISK" unit MiB mkpart boot ext4 514 1538
+parted -s "$DISK" unit MiB mkpart root ext4 1538 100%
+partprobe "$DISK" >/dev/null 2>&1 || true
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm settle >/dev/null 2>&1 || true
+fi
+i=0
+while [ "$i" -lt 30 ]; do
+    if [ -b "$ESP" ] && [ -b "$BOOTPART" ] && [ -b "$ROOTPART" ]; then
+        break
+    fi
+    sleep 0.5
+    i=$((i + 1))
+done
+[ -b "$ESP" ] && [ -b "$BOOTPART" ] && [ -b "$ROOTPART" ] || die "new partitions did not appear"
+
+say "creating filesystems"
+mkfs.fat -F32 -n AETHER_ESP "$ESP" >/dev/null
+mkfs.ext4 -F -q -L aether-boot "$BOOTPART"
+if [ "$ENCRYPT" -eq 1 ]; then
+    printf '%s' "$PASSPHRASE" | cryptsetup luksFormat --type luks2 --batch-mode --pbkdf argon2id --key-file - "$ROOTPART"
+    printf '%s' "$PASSPHRASE" | cryptsetup open --key-file - "$ROOTPART" aether-root
+    OPENED_LUKS=1
+    ROOTDEV=/dev/mapper/aether-root
+fi
+mkfs.ext4 -F -q -L aether-root "$ROOTDEV"
+
+say "mounting target and unpacking the live filesystem (this takes a few minutes)"
+mountpoint -q "$TARGET" && die "$TARGET is already mounted"
+mkdir -p "$TARGET"
+mount "$ROOTDEV" "$TARGET"
+mkdir -p "$TARGET/boot"
+mount "$BOOTPART" "$TARGET/boot"
+# Create efi after mounting /boot: the directory must exist on the mounted
+# /boot filesystem, not on the root filesystem hidden below it.
+mkdir -p "$TARGET/boot/efi"
+mount "$ESP" "$TARGET/boot/efi"
+unsquashfs -f -no-progress -d "$TARGET" "$SQUASH" >/dev/null
+[ -f "$TARGET/etc/os-release" ] || die "unpacked target has no /etc/os-release"
+
+mkdir -p "$TARGET/dev" "$TARGET/proc" "$TARGET/sys" "$TARGET/run"
+mount --bind /dev "$TARGET/dev"
+mount --bind /dev/pts "$TARGET/dev/pts"
+mount --bind /proc "$TARGET/proc"
+mount --bind /sys "$TARGET/sys"
+mount -t tmpfs tmpfs "$TARGET/run"
+mkdir -p "$TARGET/run/lock" "$TARGET/boot/efi/EFI"
+
+say "configuring hostname, user and login"
+printf '%s\n' "$HOST_NAME" > "$TARGET/etc/hostname"
+cat > "$TARGET/etc/hosts" <<EOF
+127.0.0.1	localhost
+127.0.1.1	$HOST_NAME
+
+::1		localhost ip6-localhost ip6-loopback
+ff02::1		ip6-allnodes
+ff02::2		ip6-allrouters
+EOF
+
+if chroot "$TARGET" id "$USER_NAME" >/dev/null 2>&1; then
+    :
+else
+    chroot "$TARGET" useradd -m -s /bin/bash -c "AetherOS user" "$USER_NAME"
+fi
+groups=""
+for g in sudo adm systemd-journal audio video plugdev netdev users input render lpadmin scanner bluetooth cdrom floppy dip; do
+    if in_target_group "$g"; then
+        groups="${groups:+$groups,}$g"
+    fi
+done
+if [ -n "$groups" ]; then
+    chroot "$TARGET" usermod -aG "$groups" "$USER_NAME"
+fi
+if [ "$USER_NAME" != "aether" ] && chroot "$TARGET" id aether >/dev/null 2>&1; then
+    chroot "$TARGET" userdel -r aether >/dev/null 2>&1 || true
+    chroot "$TARGET" groupdel aether >/dev/null 2>&1 || true
+fi
+printf '%s:%s\n' "$USER_NAME" "$PASSWORD" | chroot "$TARGET" chpasswd
+chroot "$TARGET" passwd -l root >/dev/null 2>&1 || true
+
+# No passwordless privilege on the installed system: remove the live rule and
+# any other NOPASSWD file, then verify the sudoers syntax.
+rm -f "$TARGET/etc/sudoers.d/010-live-user"
+for rule in "$TARGET"/etc/sudoers.d/*; do
+    [ -f "$rule" ] || continue
+    if grep -q 'NOPASSWD' "$rule"; then
+        rm -f "$rule"
+    fi
+done
+chmod 0755 "$TARGET/etc/sudoers.d" 2>/dev/null || true
+chroot "$TARGET" visudo -cf /etc/sudoers >/dev/null || die "sudoers syntax check failed"
+
+if ! chroot "$TARGET" id greeter >/dev/null 2>&1; then
+    chroot "$TARGET" useradd --system --home /var/lib/greetd --shell /usr/sbin/nologin greeter
+fi
+install -d -m 0700 -o greeter -g greeter "$TARGET/var/lib/greetd" 2>/dev/null || true
+cat > "$TARGET/etc/greetd/config.toml" <<'EOF'
+# Installed AetherOS: a real login on VT1, then the Aether session.
+[terminal]
+vt = 1
+
+[default_session]
+command = "/usr/sbin/agreety --cmd /usr/bin/aether-session"
+user = "greeter"
+EOF
+
+say "removing live-only packages"
+remove_pkgs=()
+for p in live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools \
+    live-task-localisation live-task-recommended calamares-settings-debian; do
+    status="$(chroot "$TARGET" dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)"
+    case "$status" in
+        *"install ok installed"*) remove_pkgs+=("$p") ;;
+    esac
+done
+if [ "${#remove_pkgs[@]}" -gt 0 ]; then
+    chroot "$TARGET" env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${remove_pkgs[@]}" >/dev/null
+fi
+chroot "$TARGET" env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y >/dev/null 2>&1 || true
+rm -f "$TARGET/etc/sudoers.d/010-live-user"
+
+say "writing fstab and boot configuration"
+ESP_UUID="$(blkid -s UUID -o value "$ESP")"
+BOOT_UUID="$(blkid -s UUID -o value "$BOOTPART")"
+if [ "$ENCRYPT" -eq 1 ]; then
+    ROOT_UUID="$(blkid -s UUID -o value "$ROOTDEV")"
+    LUKS_UUID="$(blkid -s UUID -o value "$ROOTPART")"
+    cat > "$TARGET/etc/fstab" <<EOF
+# /etc/fstab: AetherOS installed system
+UUID=$ESP_UUID	/boot/efi	vfat	umask=0077	0	1
+UUID=$BOOT_UUID	/boot	ext4	defaults	0	2
+/dev/mapper/aether-root	/	ext4	errors=remount-ro	0	1
+EOF
+    cat > "$TARGET/etc/crypttab" <<EOF
+# LUKS2 root filesystem unlocked by cryptsetup-initramfs at boot.
+aether-root	UUID=$LUKS_UUID	none	luks
+EOF
+    chmod 0600 "$TARGET/etc/crypttab"
+    ROOT_GRUB="/dev/mapper/aether-root"
+else
+    ROOT_UUID="$(blkid -s UUID -o value "$ROOTPART")"
+    cat > "$TARGET/etc/fstab" <<EOF
+# /etc/fstab: AetherOS installed system
+UUID=$ESP_UUID	/boot/efi	vfat	umask=0077	0	1
+UUID=$BOOT_UUID	/boot	ext4	defaults	0	2
+UUID=$ROOT_UUID	/	ext4	errors=remount-ro	0	1
+EOF
+    ROOT_GRUB="UUID=$ROOT_UUID"
+fi
+
+cat > "$TARGET/etc/default/grub" <<'EOF'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=3
+GRUB_DISTRIBUTOR="AetherOS"
+GRUB_DISABLE_OS_PROBER=true
+GRUB_DISABLE_RECOVERY=true
+GRUB_CMDLINE_LINUX_DEFAULT="console=tty0 console=ttyS0,115200"
+GRUB_CMDLINE_LINUX=""
+EOF
+
+rm -f "$TARGET/etc/machine-id" "$TARGET/var/lib/dbus/machine-id"
+chroot "$TARGET" systemd-machine-id-setup >/dev/null 2>&1 || true
+chroot "$TARGET" systemctl enable greetd.service >/dev/null 2>&1 || true
+chroot "$TARGET" systemctl disable getty@tty1.service >/dev/null 2>&1 || true
+# Make the greeter start from graphical.target explicitly (the live image's
+# display-manager alias alone did not queue the unit in the installed boot).
+install -d -m 0755 "$TARGET/etc/systemd/system/graphical.target.wants"
+ln -sfn /usr/lib/systemd/system/greetd.service "$TARGET/etc/systemd/system/display-manager.service"
+ln -sfn /usr/lib/systemd/system/greetd.service "$TARGET/etc/systemd/system/graphical.target.wants/greetd.service"
+# Remove the live-only live-config dependency from greetd, fix unit-file
+# permissions copied from the image, and drop the live login banner/marker.
+rm -f "$TARGET/etc/systemd/system/greetd.service.d/50-aether.conf"
+chmod 0644 "$TARGET"/etc/systemd/system/greetd.service.d/*.conf 2>/dev/null || true
+chmod 0644 "$TARGET/etc/systemd/system/aether-rescue.service" 2>/dev/null || true
+rm -f "$TARGET/etc/debian_chroot"
+printf 'AetherOS 0.0.1 \\n \\l\n\n' > "$TARGET/etc/issue"
+[ -f "$TARGET/usr/bin/aether-rescue" ] || warn "aether-rescue is not in the target; the rescue GRUB entry will lack its menu"
+[ -w "$TARGET/usr/bin/aether-rescue" ] && chmod 0755 "$TARGET/usr/bin/aether-rescue"
+
+KIMG="$(find "$TARGET/boot" -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' | sort -V | tail -1)"
+[ -n "$KIMG" ] || die "no kernel found in target /boot"
+KVER="${KIMG#vmlinuz-}"
+cat > "$TARGET/etc/grub.d/40_custom" <<EOF
+#!/bin/sh
+exec tail -n +3 \$0
+menuentry 'AetherOS Rescue (no desktop)' {
+	search --no-floppy --fs-uuid --set=root $BOOT_UUID
+	linux /vmlinuz-$KVER root=$ROOT_GRUB ro console=tty0 console=ttyS0,115200 aether.rescue=1
+	initrd /initrd.img-$KVER
+}
+EOF
+chmod 0755 "$TARGET/etc/grub.d/40_custom"
+
+say "updating initramfs"
+chroot "$TARGET" env DEBIAN_FRONTEND=noninteractive update-initramfs -u -k all >/dev/null
+[ -f "$TARGET/boot/initrd.img-$KVER" ] || die "initramfs was not created for $KVER"
+if [ "$ENCRYPT" -eq 1 ] && [ ! -f "$TARGET/usr/share/initramfs-tools/hooks/cryptroot" ] && [ ! -f "$TARGET/etc/initramfs-tools/hooks/cryptroot" ]; then
+    die "cryptsetup-initramfs hook is missing in the target"
+fi
+
+say "installing GRUB"
+if [ "$UEFI" -eq 1 ]; then
+    chroot "$TARGET" grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+        --boot-directory=/boot --bootloader-id=AetherOS --removable --no-nvram >/dev/null ||
+        die "UEFI GRUB install failed"
+fi
+if [ "$BIOS" -eq 1 ]; then
+    if [ -d "$TARGET/usr/lib/grub/i386-pc" ]; then
+        if ! chroot "$TARGET" grub-install --target=i386-pc --boot-directory=/boot "$DISK" >/dev/null; then
+            if [ "$UEFI" -eq 1 ]; then
+                warn "BIOS GRUB install failed; UEFI install continues"
+            else
+                die "BIOS GRUB install failed"
+            fi
+        fi
+    elif [ "$UEFI" -eq 0 ]; then
+        die "grub-pc-bin (i386-pc modules) is missing in the target"
+    fi
+fi
+chroot "$TARGET" grub-mkconfig -o /boot/grub/grub.cfg >/dev/null
+grep -q 'AetherOS Rescue (no desktop)' "$TARGET/boot/grub/grub.cfg" ||
+    die "GRUB config has no AetherOS Rescue entry"
+if [ "$UEFI" -eq 1 ]; then
+    [ -f "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI" ] || die "UEFI fallback loader EFI/BOOT/BOOTX64.EFI is missing"
+    cp "$TARGET/boot/grub/grub.cfg" "$TARGET/boot/efi/EFI/BOOT/grub.cfg"
+    if [ -f "$TARGET/boot/efi/EFI/AetherOS/grubx64.efi" ]; then
+        cp "$TARGET/boot/grub/grub.cfg" "$TARGET/boot/efi/EFI/AetherOS/grub.cfg"
+    fi
+fi
+
+sync
+say "install complete: disk=$DISK user=$USER_NAME hostname=$HOST_NAME encryption=$([ "$ENCRYPT" -eq 1 ] && echo LUKS2 || echo none) uefi=$UEFI bios=$BIOS"
+say "Remove the installation medium and reboot; the disk boots to an AetherOS login."
+say "AetherOS Rescue is in the installed GRUB menu. LUKS2 passphrases cannot be recovered."
+printf 'INSTALL_OK\n'
