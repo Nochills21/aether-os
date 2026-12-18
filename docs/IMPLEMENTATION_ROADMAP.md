@@ -11,13 +11,15 @@ repository was run here and its result is recorded. Everything else is marked
 that every specification, module and test this document cites still exists.
 
 Last reconciled: 18 December 2026, against the working tree on branch
-`mission/aether-os-2026-12` after Batch B6. Batch B2 recorded the Linux build
+`mission/aether-os-2026-12` after Batch B7. Batch B2 recorded the Linux build
 and QEMU tests; Batch B3 added the root `Aether_OS_Master_Build_Blueprint.md`,
 its test and a documentation truth pass; Batch B4 added
 `docs/LINUX_INTEGRATION.md`, the integration map, real health readers, the
 Focus schedule and `tests/test_linux_integration.py`; Batch B5 wired the Store
 to real APT; Batch B6 added the AetherOS Rescue script, systemd unit, boot
-entries, `tests/test_rescue.py` and a QEMU rescue boot.
+entries, `tests/test_rescue.py` and a QEMU rescue boot; Batch B7 added the
+native `aether-connect` crate (`services/aether-connect`), its unit and
+loopback tests, build/ISO/CI wiring and the Connect threat-model section.
 
 ## Status vocabulary
 
@@ -59,7 +61,7 @@ product specs, and are listed separately.
 | S06 | `docs/AETHER_AI_SECURITY.md` | Capability Broker, grants, audit | `ai/aether_ai/{broker,policy,audit,netguard}.py`, `shell/src/skills.rs` | R1 |
 | S07 | `docs/AETHER_AI_SKILLS.md` | Skills, workflows, automation | `shell/src/skills`, `ai/aether_ai/{agent,planner}.py` | R2 |
 | S08 | `docs/AETHER_AI_TESTS.md` | AI test evidence | `ai/tests` | R1 |
-| S09 | `docs/AETHER_CONNECT.md` | Device linking and transfer | `shell/src/connect`, `shell/src/screens/connect.rs` | R2 |
+| S09 | `docs/AETHER_CONNECT.md` | Device linking and transfer | `shell/src/connect`, `shell/src/screens/connect.rs`, `services/aether-connect` | R2 |
 | S10 | `docs/AETHER_DEV.md` | Developer ecosystem | `shell/src/dev`, `shell/src/screens/dev.rs` | R2 |
 | S11 | `docs/AETHER_DISPLAY_AUDIO.md` | Displays and audio | `shell/src/display_audio`, `shell/src/screens/display_audio.rs` | R1 |
 | S12 | `docs/AETHER_GAMING.md` | Gaming runtime | `shell/src/gaming`, `shell/src/screens/gaming.rs` | R2 |
@@ -105,7 +107,7 @@ early implementation, not as Release 1 scope.
 | M6 — Management edition | Organization Mode console and Organization Builder, shared catalogs, policy trust, deployment model | M4, M5 | Console and builder **PASS/LIMITED**; policy signatures verify with a pinned Ed25519 key; transport, signing and ISO production **BLOCKED** |
 | M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — live ISO exists and boots in QEMU (B2, 17 Dec 2026), but no installer, physical matrix, signed artifact or security review |
 | M8 — Advanced AI | Voice, screen control, multi-step planning from a real model, user skills | M5 | **NOT STARTED** (planning partially implemented) |
-| M9 — Optional ecosystems | Zen-Lite, Gaming, Dev, Connect hardening | M3, M4 | Native implementations **PASS/LIMITED**; device/engine integration incomplete |
+| M9 — Optional ecosystems | Zen-Lite, Gaming, Dev, Connect hardening | M3, M4 | Native implementations **PASS/LIMITED**; B7 adds the `aether-connect` service with loopback pair/transfer tests, a repacked-ISO check and a QEMU guest probe; a fresh full live-build and a real second device remain **NOT TESTED**/**BLOCKED** |
 | M10 — Managed fleet | Remote assistance, hosted/self-hosted transport, IdP sign-in, update delivery | M6, M7 | **NOT STARTED** (interfaces modelled) |
 | M11 — Advanced update and image pipeline | Build host, signing host, reproducible ISO, PXE deployment service | M7, M10 | **BLOCKED** |
 | M12 — Release 2 qualification | Full matrix, privacy audit, performance re-run | M8–M11 | **NOT STARTED** |
@@ -280,7 +282,7 @@ Ordered by dependency, not by size. Each gap names the first actionable step.
 | G4 | **Verifier boundary delivered locally:** the console verifies Ed25519 policy envelopes against a pinned key before recording trust. Still missing: a management transport, key distribution, IdP sign-in and remote assistance | Management actions remain local records; envelopes arrive with local console state rather than from a server | Implement the HTTPS client with pinned TLS, key provisioning and a local stub; then IdP sign-in | M10 |
 | G5 | Bootable live ISO exists (17 Dec 2026 B2 final `8b9d117b…`, booted in QEMU/KVM); no signing host, installer or deployment service | Builder stops at a verified specification | Implement artifact production and signing in an isolated service; PXE/USB from that service | M11 |
 | G6 | **Closed for the local product:** the Builder now links to the console's saved catalog, re-reads it, and fails closed when it cannot; a deployment service must still confirm catalog and policy agreement at install time | Without that re-check, a device could install from a stale cached image | Deployment-time verification against the signed policy set (needs the M11 transport) | M11 |
-| G7 | No second machine, phone, display or battery | Connect, multi-monitor, power and hardware values are unverified on hardware | Run the device matrix on real hardware | M7 |
+| G7 | No second machine, phone, display or battery | B7 added a loopback Connect service with pair/transfer/resume/revoke tests and a single-guest QEMU probe; multi-monitor, power, hardware and real-device Connect values are unverified on hardware | Run the device matrix on real hardware | M7 |
 | G8 | Zen-Lite has no web engine; voice, screen control and model-driven planning absent | Release 2 features incomplete | Choose and sandbox an engine; bundle whisper/Piper; gate screen control on a portal | M8/M9 |
 | G9 | Packaging and system update channels are authored; the live ISO exists but there is no installer, package build or signing | No installable or signed artifact | Produce installable images and packages on the build host and verify signatures | M11 |
 | G10 | Policy enforcement at the OS layer (not just the engine) is unverified | Organization guarantees are engine-level | Map each policy key to a systemd/portal/AppArmor mechanism and test on device | M2/M6 |
@@ -302,6 +304,12 @@ results refreshed 17 December 2026 after B1.
 | `bash tests/run-all.sh` | **28 passed, 0 failed, 0 skipped** after B6 (B4 recorded 27 passed, 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; no section skipped on this run; documented-count check green) |
 | `python tests/test_rescue.py` | 13 tests pass (B6): rescue script, systemd unit, greetd drop-in, bootloader hook simulation, boot-asset/ISO checks, Recovery window link and docs |
 | `bash scripts/check-boot-assets.sh` | 129 passed, 0 failed (B6): adds rescue script, unit, drop-in, hook, boot entries and bounded doctor log export |
+| `cargo test --manifest-path services/aether-connect/Cargo.toml` | **21 unit + 2 loopback tests pass** (B7) on the Windows host and WSL Debian 13.5 with rustc 1.85.1 (`snow = "=0.10.0"` pinned for that toolchain): local-link filter, code derivation, path traversal, digest compare, protocol lines, 0600 state files, cancel/resume; two-process loopback pair, connect, capability, send/fetch digest, cancel/resume and revoke |
+| `python tests/test_connect.py` | 10 tests pass (B7 adds 5 service tests: crate sources, build/check/CI wiring, docs and threat model, crate tests, release binary `--version`) |
+| `bash scripts/check-boot-assets.sh` | 149 passed, 0 failed (B7): adds connect crate files, build installation, executable and `--version` checks |
+| `aether-connect --version` / `devices` on WSL Debian 13.5 | `aether-connect 1.0` and exit 0 (empty listing, no error) with the release binary built by rustc 1.85.1 |
+| `bash scripts/check-iso.sh /srv/aether-b7/aetheros-b7.iso` on WSL | 35 PASS, 0 failed on a repacked B6 image carrying the WSL-built binary; includes `aether-connect` present/executable and `--version`/`devices` running from the squashfs |
+| QEMU/KVM boot of the repacked B7 ISO | Guest reached the login prompt and, as user aether, `/usr/bin/aether-connect` existed, `--version` printed `aether-connect 1.0` (exit 0) and `devices` exited 0 with no devices; the Connect window was not clicked and no firewall port was opened |
 | `aether-shell --test-recovery` | 117 passed, 0 failed (B6): adds rescue tool detection (`/usr/bin/aether-rescue`) and Recovery screen link |
 | QEMU/KVM AetherOS Rescue boot (repacked B2 ISO) | Passed (B6): `aether-rescue.service` active on tty1, `greetd` inactive, no desktop session, `--summary` ran, `--collect` exported 12 files; normal boot still started the tty2 session. Repair branches not run (TARGET-UNVERIFIED) |
 | `python tests/test_blueprint.py` | 6 tests pass (B3): blueprint headings, cited paths, status labels, ecosystem items, NOT TESTED hardware rows and evidence links on positive claims |
@@ -394,6 +402,26 @@ OK; `aether-shell --store-probe` on WSL Debian 13.5 reports 0 failed after a rea
 `hello` install and removal. Not run, and therefore not claimed: the QEMU guest
 probe of a rebuilt ISO, and any physical hardware.
 
+Batch B7, recorded 18 December 2026 on the Windows host and the WSL Debian
+13.5 host (rustc 1.85.1): `services/aether-connect` builds the native
+`aether-connect` binary with local-link discovery (UDP beacon plus an
+`avahi-browse` parser), Noise IK pairing through `snow`
+(`Noise_IK_25519_ChaChaPoly_BLAKE2s`, pinned to 0.10.0 for rustc 1.85), a
+six-digit code derived on both sides from the handshake hash, private key and
+capability files (mode 0600), streamed send/fetch with progress, resume, cancel
+and SHA-256 verification, path-traversal refusal and revoke on both sides.
+`cargo test --manifest-path services/aether-connect/Cargo.toml` reports 21 unit
+tests and 2 loopback integration tests passing on both hosts;
+`aether-connect --version` and `devices` run on WSL; `scripts/build-iso.sh`,
+`scripts/check-iso.sh`, `scripts/check-boot-assets.sh` and
+`.github/workflows/gate.yml` include the crate and binary. A repacked B6 image
+carrying the WSL-built binary passed `scripts/check-iso.sh` (35 passed, 0
+failed) and booted in QEMU/KVM: as user aether, `--version` printed
+`aether-connect 1.0` and `devices` exited 0 with no devices; the guest Connect
+window was not clicked. Not run, and therefore not claimed: a fresh full
+live-build, a real phone or second computer (NOT TESTED), Bluetooth or a real
+avahi daemon, an opened firewall port, and the B9 security review.
+
 ## Dependency-ordered work queue
 
 Memory figures for a row are recorded outside this list, so a change has a
@@ -435,7 +463,7 @@ management transport and device agent. Release 1 remains unqualified.
 | G2 | Aether shell runs under cage in QEMU; COSMIC is not built and panel/dock are inside the shell window | A COSMIC session on Linux and a session autostart entry | Build COSMIC after G1; add the shell autostart unit; test on a real display |
 | G3 | AI packaging and AppArmor profile authored | Linux host, installed systemd units, AF_UNIX socket, AppArmor enforcement | Install `ai/packaging` on the G1 host and run the daemon/socket tests there |
 | G10 | policy keys enforced in the engine only | systemd/portal/AppArmor enforcement points and a managed device to observe | Map each policy key to an OS mechanism, implement the agent, test on a device |
-| G7 | Connect/power/hardware tested against scripted data | Second machine, phone, battery, second display, GPU sensors | Run the hardware matrix on physical devices |
+| G7 | Connect service tested between two loopback processes (B7), power/hardware against scripted data | Second machine, phone, battery, second display, GPU sensors | Run the hardware matrix on physical devices |
 | G4 residual | Ed25519 verification implemented; envelopes arrive in local console state | HTTPS management service with pinned TLS, key provisioning/rotation, IdP tenant, remote-assistance transport | Implement/point at a server and IdP; provision the pinned key; test sign-in and policy download |
 | G5 | builder produces a verified specification only; a bootable live ISO exists (17 Dec 2026 B2 `8b9d117b…`) but is unsigned and has no installer | Signing host/service, installer, PXE/USB deployment service | Produce and sign an artifact on isolated hosts; expose it through a deployment service |
 | G8 | browser shell, planner, skills surface implemented | Sandboxed web engine, offline whisper/Piper models, COSMIC RemoteDesktop portal, model-driven planning | Choose and bundle an engine and voice models; gate screen control on the portal |

@@ -45,7 +45,7 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 120 paths.
+- Roadmap checker: 23 specifications, 123 paths.
 - `tests/run-all.sh`: 28 passed, 0 failed, 0 skipped after Batch B6 (B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
@@ -1841,5 +1841,101 @@ the desktop.
   TARGET-UNVERIFIED. The rescue bootloader menu entry itself was verified in
   the ISO and statically, and the guest was booted with the same kernel command
   line (`aether.rescue=1 live-config.noautologin`); the ISO was a repack of the
-  B2 image, not a fresh full live-build. No physical hardware was tested. B7–B11
-  are not started.
+  B2 image, not a fresh full live-build. No physical hardware was tested. B7 is
+  recorded below; B8–B11 are not started.
+
+## Batch B7 — Aether Connect service (18 December 2026)
+
+Branch `mission/aether-os-2026-12`. Goal: implement the missing
+`aether-connect` service so the existing Connect window can discover, pair and
+transfer with another Aether device on the local link.
+
+- **New crate.** `services/aether-connect/` (`Cargo.toml`, `Cargo.lock`,
+  `src/{lib,main,link,naming,state,transport,discovery,transfer,server}.rs`,
+  `tests/loopback.rs`) builds the native `aether-connect` binary. It has
+  short-lived commands (`--version`, `devices`, `pair`, `confirm`, `connect`,
+  `disconnect`, `revoke`, `capability`, `send`, `fetch`) and one listener mode
+  (`aether-connect listen`, no permanent daemon). State lives in
+  `~/.config/aether/connect` (directories 0700, files 0600 on Unix):
+  `identity.key`, `devices/<id>.json`, `pending.json`; outbox and received
+  files live in `~/.local/share/aether/connect/{outbox,received}`.
+- **Discovery.** Local link only: a short UDP broadcast query on port 41337
+  (`AETHER_CONNECT_DISCOVERY_PORT`) answered by a running listener, plus
+  `avahi-browse -rtp _aether-connect._tcp` when available
+  (`AETHER_CONNECT_DISCOVERY_MS` bounds the wait). Off-link advertisements are
+  counted on stderr and never printed as devices; a changed key for an already
+  paired id is ignored. Discovery runs only for the command (`devices`, `pair`,
+  reconnect fallback).
+- **Pairing and transport.** Noise IK through `snow`
+  (`Noise_IK_25519_ChaChaPoly_BLAKE2s`, pinned to `=0.10.0` because the Debian
+  13 build host has rustc 1.85.1 and snow 0.10.3 needs 1.87). A six-digit code
+  is derived on both sides from the finished handshake hash and both static
+  keys; `confirm` requires the same code, allows five attempts, and clears the
+  pending code after success or the limit. `revoke` deletes the device record
+  and capability state on both sides.
+- **Transfers.** Streamed 16 KiB encrypted frames with `progress <done>
+  <total>`; SHA-256 through `sha2` on sender and receiver, `sha256 <local>
+  <remote>` plus `done` only on a match, mismatch exits 1 and discards the
+  partial file. `--resume` continues from the peer `.part` size; cancellation
+  exits 130 and keeps the `.part` file. File names must be one basename (no
+  separators, `..`, hidden names or NUL); fetch only reads regular files inside
+  the outbox after a canonical path check; received files are never marked
+  executable and never run. Capabilities default to `files` and `battery` only
+  after pairing and are stored per device.
+- **Clean-clone line endings.** `.gitattributes` now also pins `*.hook.binary`
+  and `build/live/config/includes.chroot/usr/bin/aether-rescue` to LF; the B6
+  rescue files were missing there, so `git archive HEAD` on Windows (with
+  `core.autocrlf=true`) produced CRLF in a clean export. Found by the host gate
+  and fixed here.
+- **Build and CI.** `scripts/build-iso.sh` builds the crate in release mode on
+  the Linux host, installs `/usr/bin/aether-connect` with a SHA-256 match check
+  and runs it inside the finished ISO; `scripts/check-iso.sh` runs `--version`
+  and `devices` inside the image; `scripts/check-boot-assets.sh` adds 20 checks
+  (129 → 149); `.github/workflows/gate.yml` tests and builds the crate and
+  caches its target folder; `.gitignore` ignores the crate target and the
+  staged binary. `tests/test_connect.py` adds 5 service tests (10 total) and
+  runs the crate tests in the host gate. `services/` is now checked by the
+  roadmap and blueprint path checks (121 → 123 roadmap paths).
+- **Docs.** `docs/AETHER_CONNECT.md` adds section 9 (service implementation,
+  tests, honest limits); `docs/THREAT_MODEL.md` adds the Aether Connect service
+  section; `docs/ENGINEERING_PLAN.md`, `docs/IMPLEMENTATION_ROADMAP.md`,
+  `docs/V0_1_IMPLEMENTATION_MATRIX.md`, `Aether_OS_Master_Build_Blueprint.md`
+  and `README.md` record B7.
+- **Verification (observed).**
+  - `cargo test --locked` in `services/aether-connect` on the Windows host:
+    21 unit tests and 2 loopback integration tests passed, 0 failed.
+  - WSL Debian 13.5 with rustc 1.85.1: `cargo test` passed 21 unit + 2
+    loopback tests; `cargo build --release --locked` exit 0; `aether-connect
+    --version` printed `aether-connect 1.0`; `aether-connect devices` exited 0
+    (empty listing, no error).
+  - `python tests/test_connect.py`: 10 tests OK; `aether-shell --test-connect`:
+    130 passed, 0 failed (unchanged).
+  - `bash scripts/check-boot-assets.sh`: 149 passed, 0 failed;
+    `python tests/test_blueprint.py`: 6 tests OK;
+    `python scripts/check-roadmap.py`: PASS (23 specifications, 123 paths).
+  - Repacked image: copied the B6 squash tree, installed the WSL-built
+    `aether-connect`, rebuilt `filesystem.squashfs` and repacked the B2 ISO
+    with `xorriso` (a repack, not a fresh full live-build).
+    `bash scripts/check-iso.sh /srv/aether-b7/aetheros-b7.iso` on WSL: 35 PASS,
+    0 failed, including `aether-connect` present/executable and `--version` and
+    `devices` running from the mounted squashfs.
+  - QEMU/KVM guest boot of that repacked ISO (normal boot, serial console,
+    login as aether): `/usr/bin/aether-connect` existed (0755, 1137192 bytes),
+    `aether-connect --version` printed `aether-connect 1.0` (exit 0),
+    `aether-connect devices` exited 0 with no devices. The Connect window was
+    not clicked in the guest; the engine treats a failed `aether-connect
+    --version` as the missing-service signal and that command now succeeds.
+  - `python tests/test_interactions.py`: passed in 107.9s on rerun; the first
+    gate run hit its 180s timeout while WSL `mksquashfs` was using the CPU.
+  - `bash tests/run-all.sh`: 28 passed, 0 failed, 0 skipped after the commit
+    (the pre-commit run failed only on the clean-clone test because `HEAD` was
+    still B6 without the `.gitattributes` fix, on ShellCheck SC2337 in
+    `check-iso.sh` fixed here, and the load-slowed interaction rerun above);
+    `python tests/check_counts.py`: PASS (46 claims over 16 files).
+- **Open items.** A fresh full live-build was not run: the QEMU probe used a
+  repacked B2/B6 image carrying the WSL-built binary, and the Connect window
+  was not clicked inside the guest. No phone, tablet or second computer was
+  paired: real-device pairing, Bluetooth, a real avahi daemon and opened
+  firewall ports (the default-deny drop of UDP 41337 was seen in the guest)
+  are NOT TESTED. The security review is scheduled for B9. No physical
+  hardware was tested. B8–B11 are not started.

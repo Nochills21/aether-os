@@ -78,7 +78,7 @@ STATUS_LABELS = [
 ]
 
 PREFIXES = ("docs/", "shell/", "ai/", "design/", "scripts/", "tests/",
-            "build/", "release/", "bench/", "dist/")
+            "build/", "release/", "bench/", "dist/", "services/")
 EXACT = {"ARCHITECTURE.md", "MISSION_LOG.md", "README.md", "BOOT_READINESS.md",
          "BOOT_REPORT.md", "Aether_OS_Master_Build_Blueprint.md"}
 SKIP_MARKERS = ("{", "}", "*", "<", ">", " ", "…", "...", ":", "|", "=")

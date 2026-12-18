@@ -213,14 +213,86 @@ of this document. Layout proofs for the dashboard live in
 `design/renders/connect-*.svg`, and its four sections are captured at 1280x800
 in `design/renders/live/connect-*.png`.
 
+## 9. Service implementation
+
+`services/aether-connect/` is a Rust crate that builds the native
+`aether-connect` binary. It replaces the missing service with short-lived
+commands and one listener mode, with no permanent daemon:
+
+- `aether-connect --version`, `devices`
+- `pair --id <id>` prints `code=NNNNNN`; `confirm --id <id> --code <code>`
+- `connect`, `disconnect`, `revoke`
+- `capability --id <id> --cap <name> --enable|--disable`
+- `send --id <id> --file <path> [--resume]`
+- `fetch --id <id> --name <name> [--resume]`
+- `aether-connect listen [--port N] [--advertise ADDR] [--id ID] [--name NAME]`
+  for the other side of a session; it exits after `--once`, after `--idle-ms`
+  or on a signal.
+
+State and keys live under `~/.config/aether/connect`: `identity.key`,
+`devices/<id>.json` and `pending.json`. Directories are mode 0700 and files are
+mode 0600 on Unix. `revoke` deletes the device record, which is the stored key
+and capability state. The outbox is
+`~/.local/share/aether/connect/outbox`; received files go to
+`~/.local/share/aether/connect/received`. Both are created on demand.
+
+- **Discovery** runs only for the duration of `devices`, `pair` or reconnect:
+  a short UDP broadcast query on port 41337 (`AETHER_CONNECT_DISCOVERY_PORT`)
+  answered by a running listener, plus `avahi-browse -rtp _aether-connect._tcp`
+  when avahi is installed. Every advertised address passes the local-link
+  guard (private, link-local or loopback IPv4/IPv6; `.local`/`.lan` names).
+  Off-link advertisements are counted and written to stderr, never printed as
+  devices. `AETHER_CONNECT_DISCOVERY_MS` bounds the wait.
+- **Pairing and transport.** A per-device key pair is created with `snow`
+  (`Noise_IK_25519_ChaChaPoly_BLAKE2s`) and the handshake runs over TCP. The
+  six-digit code is derived on both sides from the finished handshake hash and
+  both static keys, so no code travels in the clear; `confirm` requires the
+  same code and clears it after success or five failed attempts. An
+  advertisement that reuses a paired id with a different key is ignored, not
+  trusted.
+- **Transfers** stream 16 KiB encrypted frames with `progress <done> <total>`;
+  the receiver computes SHA-256 with `sha2` and reports it, the sender compares
+  it and prints `sha256 <local> <remote>` and `done` only on a match. A mismatch
+  fails with exit 1 and the partial file is discarded. `--resume` continues
+  from the receiver's `.part` size; cancellation (Ctrl+C, exit 130) keeps the
+  `.part` file for resume. Names must be one plain basename: separators, `..`,
+  hidden names and long names are rejected. Received files are never marked
+  executable and never run.
+- **Capabilities** default to `files` and `battery` only after pairing; each
+  switch is stored per device; `revoke` removes the key and every capability
+  on both sides.
+- **Firewall.** The nftables policy is default-deny inbound and opens no
+  connect port by default (the QEMU guest probe showed its drop log for UDP
+  41337). While pairing or transferring, the user allows TCP 41338 and UDP
+  41337 on the trusted local interface while `aether-connect listen` runs.
+  Short-lived commands open no port.
+
+### Service tests
+
+`cargo test --manifest-path services/aether-connect/Cargo.toml` runs 21 unit
+tests (local-link filter, six-digit code derivation, path traversal, digest
+comparison, protocol line output, key-store permissions, state and cancel) and
+a two-process loopback test on 127.0.0.1 covering discovery, mutual code
+pairing, connect, capability enforcement, send with digest verification,
+cancel + resume for send and fetch, path traversal refusal and revoke on both
+sides. `tests/test_connect.py` runs the crate tests inside the host gate.
+`aether-connect --version` and `devices` are checked on the WSL Linux host, by
+`scripts/check-iso.sh` against a repacked image (35 checks passed, including
+the three connect checks), and in a QEMU/KVM guest booted from that image: as
+user `aether`, `/usr/bin/aether-connect` existed, `--version` printed
+`aether-connect 1.0` and `devices` exited 0 with no devices.
+
 ### What could not be tested here
 
 This host runs Windows and has no second device, no Linux Bluetooth stack and
-no avahi. Everything above is verified against the scripted service and the
-real UI rendering; **no physical phone, tablet or second computer was paired**,
-so real-world latency, range, Bluetooth pairing and iOS behaviour remain
-unmeasured. The interface reports that honestly rather than implying a live
-device.
+no real avahi daemon. Everything above is verified against the scripted
+service, the real UI rendering and the two-process loopback service; there is
+**no physical phone, tablet or second computer paired here**, so real-world
+latency, range, Bluetooth pairing, mDNS discovery and iOS behaviour remain NOT TESTED.
+A fresh full live-build was not run (the QEMU probe used a repacked B2/B6 image
+with the WSL-built binary), the Connect window was not clicked inside the
+guest, and no firewall port was opened. The interface reports that honestly
+rather than implying a live device.
 
 No command is run through a shell, no received file is executed, and the engine
 does not claim a digest it did not receive.

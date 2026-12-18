@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ROADMAP = ROOT / "docs" / "IMPLEMENTATION_ROADMAP.md"
 
 SPEC_IDS = [f"S{i:02d}" for i in range(1, 24)]
-PREFIXES = ("docs/", "shell/", "ai/", "design/", "scripts/", "tests/", "build/")
+PREFIXES = ("docs/", "shell/", "ai/", "design/", "scripts/", "tests/", "build/", "services/")
 EXACT = {"ARCHITECTURE.md", "MISSION_LOG.md", "README.md"}
 SKIP = ("{", "}", "*", "<", ">", " ", "...", "…")
 

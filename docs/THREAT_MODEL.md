@@ -90,6 +90,38 @@ screen silently.
 - udisks2 mounts removable media only on an explicit action; nothing
   auto-executes from a mounted volume (`noexec` on removable mounts).
 
+### Aether Connect service
+
+Threat: a hostile device on the same network pairs, intercepts or writes files
+outside the transfer folder.
+
+- Discovery and connections stay on the local link; off-link advertisements
+  are dropped before they become devices, and an advertisement that reuses a
+  paired id with a different key is ignored.
+- Pairing uses Noise IK (`Noise_IK_25519_ChaChaPoly_BLAKE2s` through the `snow`
+  crate, no custom cryptography) and a six-digit code derived from the
+  handshake hash on both sides. The code is stored only in `pending.json`
+  (mode 0600) until confirmation, is cleared after success, and is cleared
+  after five wrong attempts.
+- Keys and device records live in `~/.config/aether/connect` (0700 directories,
+  0600 files on Unix); `revoke` deletes the device record and capabilities on
+  both sides.
+- Transfer names must be one basename: separators, `..`, hidden names and NUL
+  are rejected. Fetch only reads regular files inside the outbox after a
+  canonical path check. Received files are not executable and are never run.
+- Every transfer is checked with SHA-256 on the receiver; a mismatch is
+  reported and the partial file is discarded.
+- The default-deny nftables policy opens no inbound port by default. While
+  pairing or transferring, the user allows TCP 41338 and UDP 41337 on the
+  trusted local interface while `aether-connect listen` runs; short-lived
+  commands open no port.
+- **Residual risk:** first pairing trusts the discovered key until the
+  six-digit code is compared; a user who confirms without comparing both
+  screens can be paired with an impostor. No real second device, phone, avahi
+  daemon or opened firewall port was exercised here, so Bluetooth, mDNS and
+  inter-machine behaviour are NOT TESTED. The security review is scheduled for
+  B9.
+
 ### The AI assistant
 
 The AI is the newest and least understood attack surface, so it gets the

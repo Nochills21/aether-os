@@ -81,6 +81,26 @@ else
     bad 'rescue: the greetd rescue drop-in is missing from the image'
 fi
 
+# Aether Connect service inside the image.
+CONNECT="$SQ/usr/bin/aether-connect"
+if [ -x "$CONNECT" ]; then
+    ok 'the shipped aether-connect is present and executable'
+    if connect_version="$("$CONNECT" --version 2>/dev/null)" && grep -q '^aether-connect ' <<< "$connect_version"; then
+        ok 'connect: aether-connect --version runs in the image'
+    else
+        bad 'connect: aether-connect --version failed'
+    fi
+    TMPHOME="$(mktemp -d)"
+    if HOME="$TMPHOME" AETHER_CONNECT_DISCOVERY_MS=50 "$CONNECT" devices >/dev/null 2>&1; then
+        ok 'connect: aether-connect devices runs in the image'
+    else
+        bad 'connect: aether-connect devices failed'
+    fi
+    rm -rf "$TMPHOME"
+else
+    bad 'the shipped aether-connect is missing or not executable'
+fi
+
 # Graphics stack. A desktop that starts on every GPU needs the firmware and the
 # user-space drivers inside the image, not only in the package list: a package
 # that fails to install leaves a machine with no /dev/dri node and cage exits 1.

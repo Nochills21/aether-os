@@ -1,5 +1,6 @@
 # Rust build output
 shell/target/
+services/aether-connect/target/
 *.exe
 *.pdb
 
@@ -25,6 +26,7 @@ release/**/*.iso
 # The Aether boot sources in usr/ (session, doctor, desktop entries,
 # tokens-spec) and everything under etc/ stay tracked.
 build/live/config/includes.chroot/usr/bin/aether-shell
+build/live/config/includes.chroot/usr/bin/aether-connect
 build/live/config/includes.chroot/usr/bin/cosmic-*
 build/live/config/includes.chroot/usr/bin/xdg-desktop-portal-cosmic
 build/live/config/includes.chroot/usr/lib/

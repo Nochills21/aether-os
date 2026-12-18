@@ -34,7 +34,14 @@ command → fallback map, real System Health readers, the Focus schedule and the
 Control Centre / Settings → System capability rows. A control whose tool is
 missing is disabled with a reason. The Linux probe ran on the WSL Debian host;
 the QEMU guest probe of a rebuilt ISO was not run, and no physical hardware was
-tested.
+tested. Batch B7 (18 December 2026) adds the native `aether-connect` service in
+`services/aether-connect/`: local-link discovery, Noise IK pairing with a
+six-digit code, streamed send/fetch with resume, cancel and SHA-256 checks,
+per-device capabilities and revoke, with 21 unit tests and a two-process
+loopback test (host and WSL Debian 13.5). A repacked image passed
+`scripts/check-iso.sh` (35 checks) and a QEMU/KVM guest ran `aether-connect
+--version` and `devices`. A fresh full live-build and a real second device were
+not tested.
 
 ## Liquid Desktop
 
@@ -216,7 +223,7 @@ CI gate covers it.
 | 16 architecture decisions | `docs/ADR.md` headings |
 | 14 screen specifications | `docs/DESIGN_DIRECTION.md` headings |
 | 195 design lint checks | `scripts/lint-design.sh` |
-| 23 specifications, 120 paths | `scripts/check-roadmap.py` |
+| 23 specifications, 123 paths | `scripts/check-roadmap.py` |
 | 143 AI tests (2 symlink tests skip without symlink privilege; 5 real-runtime tests skip without the fetched runtime) | `ai/tests` suite |
 | 111 organization, 118 builder, 130 connect, 63 gaming, 77 dev, 105 hardware, 50 store, 117 recovery self-test checks | `aether-shell --test-*` |
 

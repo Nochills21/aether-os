@@ -149,7 +149,7 @@ Observed states are from B2 QEMU guest checks.
 | `cups` | Installed | Not probed | Printer TARGET-UNVERIFIED |
 | `systemd-timesyncd`, `systemd-zram-generator` | Installed | Not measured | zram not measured |
 | `aether-session`, `aether-doctor`, `aether-shell` | Installed in the image | QEMU session and failure runs | `kbd` 2.7.1-2 provides `chvt` and `fgconsole` |
-| `aether-connect` | Absent | Connect window reports the service missing | PLANNED (B7) |
+| `aether-connect` | Installed (B7) | Crate tests, loopback pair/transfer, WSL and QEMU guest probe of a repacked image (`--version`, `devices`) passed; fresh full live-build not run | Real second device NOT TESTED; security review in B9 |
 | `aether-rescue` | Installed (B6) | QEMU rescue boot: unit active, no desktop session, summary and 12-file log export | Repair branches TARGET-UNVERIFIED |
 | `aether-ai` daemon | Not installed | CLI only | Packaging exists, not installed (G3) |
 | `cosmic-session` | Not built | Absent in `--no-cosmic` | PLANNED/BLOCKED (ADR-0005) |
@@ -200,7 +200,7 @@ real Linux functionality and record what cannot act.
 | App Shelf | Curated app catalog and package management | P1 | B5: APT backend in `shell/src/store.rs` with fixed argv, `pkexec` authentication, `apt-cache search/policy/show`, repository origin and signature state, failure messages and wrong-id refusal; `shell/src/screens/store.rs` shows live search and trust rows; Flatpak stays optional. HOST-VERIFIED and WSL Debian 13.5 `--store-probe` install/remove; QEMU guest TARGET-UNVERIFIED | B5 |
 | Rescue | Offline recovery menu and boot entry without the desktop | P1 | B6: `/usr/bin/aether-rescue` POSIX menu (`build/live/config/includes.chroot/usr/bin/aether-rescue`), `aether-rescue.service` gated on `aether.rescue=1`, greetd drop-in, GRUB and syslinux rescue entries; QEMU guest rescue boot ran summary and log export with no desktop session; repair branches TARGET-UNVERIFIED; physical hardware NOT TESTED | B6 |
 | Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | B4: profiles apply to the real notification store (`dnd`, `important_only`), shell volume and Linux `pactl`, theme, desktop and shortcuts; optional schedule off by default writes one local user timer (`shell/src/focus.rs`, `shell/src/app.rs`); HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
-| Connect | Discover, pair, connect and transfer files with another Aether device | P1 | Shell engine/window exist (`shell/src/connect.rs`, `shell/src/screens/connect.rs`, 130 checks); the `aether-connect` service is missing | B7 |
+| Connect | Discover, pair, connect and transfer files with another Aether device | P1 | B7: native `aether-connect` crate (`services/aether-connect/src/main.rs`): local-link discovery, Noise IK pairing through `snow` with a six-digit handshake code, send/fetch with resume, cancel and SHA-256 verification, per-device capabilities and revoke; 21 unit tests and a two-process loopback test pass on the host and WSL Debian 13.5 with rustc 1.85.1; shell engine/window and 130 checks unchanged | B7 |
 | Welcome | First-boot wizard for language, account, Wi-Fi, privacy and personalisation | P0 | `shell/src/screens/welcome.rs` exists; **VERIFIED in QEMU** (B2 wizard captures and account step) | Done (B2); polish in B4/B8 |
 | Quick Settings | Fast access to theme, volume, brightness, connectivity and display from the notification footer | P1 | Shares Control Center state (`shell/src/screens/control.rs`, `shell/src/screens/menus.rs`); B4 adds the service availability block and a link to Settings → System; HOST-VERIFIED, real services TARGET-UNVERIFIED | B4 |
 | Search | Universal search across apps, settings, actions, desktops, files and terminal | P1 | `shell/src/palette.rs`; HOST-VERIFIED; file walk is shallow (depth 2, 240 entries) | B4 |
@@ -375,9 +375,9 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
   assets, design layout proofs, shell token tests, interaction suite, store,
   recovery, release artifacts, hardware, power, connect, design lint, AI suite
   and CLI smoke, documented counts, syntax, ShellCheck, structure, secrets and
-  the B3 blueprint test. Current result on this host: 26 passed, 0 failed,
-  1 skipped (the explicit SKIP is the 2 AI symlink tests on this unprivileged
-  Windows host). Historical B1/B2 records show 25 passed before B3.
+  the B3 blueprint test. Current result on this host after B7: 28 passed,
+  0 failed, 0 skipped. Historical B1/B2 records show 25 passed before B3,
+  B3 recorded 26, and B4–B6 recorded 27–28.
 - **Documented counts.** `tests/check_counts.py` recomputes every quoted number
   and fails on drift. `scripts/check-roadmap.py` checks all 23 specifications
   and cited paths. `tests/test_blueprint.py` checks this document's headings,
@@ -413,7 +413,7 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 | Store APT backend: search, trust metadata, real install/remove (B5) | **HOST-VERIFIED; WSL probe passed; QEMU guest TARGET-UNVERIFIED** | `shell/src/store.rs`; `shell/tests/test_store.rs`; `tests/fixtures/apt/`; `tests/test_store.py`; `docs/AETHER_STORE.md`; `MISSION_LOG.md` Batch B5 | QEMU guest probe of a rebuilt ISO not run; offline and lock failures tested with scripted output, not by cutting a guest's network; physical hardware NOT TESTED |
 | Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
 | ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence, LUKS2, Secure Boot, shutdown/reboot missing |
-| `aether-connect` service | **PLANNED/BLOCKED** | `shell/src/connect/engine.rs` (service check); `docs/AETHER_CONNECT.md` | Implement crate and loopback tests in B7 |
+| `aether-connect` service (B7) | **HOST-VERIFIED; WSL loopback and QEMU guest probe of a repacked image passed; real device NOT TESTED** | `services/aether-connect/src/main.rs`; `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `docs/AETHER_CONNECT.md`; `MISSION_LOG.md` Batch B7 | Fresh full live-build and window click-through not run; no phone or second computer was paired; security review stays in B9 |
 | Aether Rescue environment (B6) | **PARTIAL: QEMU rescue boot passed; repair branches TARGET-UNVERIFIED** | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 | Run repair branches on a disposable installed QEMU disk; physical hardware NOT TESTED |
 | Installer, persistence, LUKS2, users | **PLANNED/BLOCKED** | `docs/ENGINEERING_PLAN.md` B8 | Build in B8 |
 | Physical hardware | **NOT TESTED** | `docs/HARDWARE_TEST_MATRIX.md` | 0 verified rows; out of scope on this host |
@@ -451,9 +451,12 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
    schedule, but Linux service actions (NetworkManager, PipeWire, UPower,
    polkit, nftables, AppArmor, APT, Flatpak) are still TARGET-UNVERIFIED on
    the target image, and the QEMU guest probe was not run in B4.
-7. `aether-connect` service, the AI daemon installation and the A/B update
-   model are not implemented. B6 adds `aether-rescue` and the live rescue boot
-   entries; its destructive repair branches were not run in the guest.
+7. The AI daemon installation and the A/B update model are not implemented.
+   B6 adds `aether-rescue` and the live rescue boot entries; its destructive
+   repair branches were not run in the guest. B7 adds the `aether-connect`
+   service with loopback tests and a QEMU guest probe of a repacked image; no
+   real second device was paired, the guest window was not clicked and a fresh
+   full live-build was not run.
 8. Browser has no web engine; voice and screen control are not implemented.
 9. Arabic localisation (shaping, bidi, RTL, font) is missing.
 10. Linux memory, frame pacing, boot time and idle numbers are not measured.
@@ -533,7 +536,7 @@ evidence.
 | AetherOS Rescue entry boots and exports diagnostics | Done in QEMU on a repacked B2 ISO (B6): `aether-rescue.service` active on tty1, `greetd` inactive, no desktop session, `--summary` and `--collect` exported 12 files; repair branches not run | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 |
 | Real package install/remove/update through the Store | Done on WSL Debian 13.5 with `aether-shell --store-probe` (real `hello` install and removal, search, detail, origin and signature state, wrong-id refusal); QEMU guest probe not run | `shell/src/store.rs`; `tests/fixtures/apt/`; `MISSION_LOG.md` Batch B5 |
 | Linux integration probe for control, health, focus, network, power, audio, display | Done on host and WSL Linux; QEMU guest probe not run | `docs/LINUX_INTEGRATION.md`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 |
-| Connect service loopback pair/transfer tests in the image | Not started | B7 |
+| Connect service loopback pair/transfer tests in the image | Done on host and WSL Debian 13.5 (21 unit + 2 loopback tests covering pair, connect, send/fetch digest, cancel/resume and revoke); repacked ISO check-iso passed 35 checks and QEMU guest ran `--version`/`devices`; fresh full live-build and real device NOT TESTED | `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `MISSION_LOG.md` Batch B7 |
 | Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Not started | B9 |
 | Performance numbers (boot, login, idle memory, launch) on the target | Not started; no Linux benchmarks | B10 |
 | Physical hardware matrix, physical boot and hardware functions | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
@@ -541,7 +544,7 @@ evidence.
 
 ## Roadmap
 
-Status after Batch B6 on branch `mission/aether-os-2026-12`:
+Status after Batch B7 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -552,7 +555,7 @@ Status after Batch B6 on branch `mission/aether-os-2026-12`:
 | B4 | Control Centre, System Health and Focus integration | Done on host and WSL Linux; QEMU guest probe not run |
 | B5 | App Shelf / Store real package backend | Done on host and WSL Linux; QEMU guest probe not run |
 | B6 | Aether Rescue offline environment | Done on host, WSL script run and QEMU rescue boot of a repacked ISO; repair branches TARGET-UNVERIFIED; no physical hardware |
-| B7 | Aether Connect service | Not started |
+| B7 | Aether Connect service | Done on host, WSL Linux and QEMU guest probe of a repacked image (crate tests + loopback pair/transfer + `--version`/`devices`); fresh full live-build and real device NOT TESTED; security review in B9 |
 | B8 | Installer, persistence, encryption, users | Not started |
 | B9 | Security hardening and security review | Not started |
 | B10 | Performance, regression and release qualification | Not started |
@@ -579,8 +582,10 @@ physical run is recorded.
 - `ARCHITECTURE.md` — architecture, service table and memory estimates.
 - `docs/ADR.md` — architecture decision records.
 - `docs/THREAT_MODEL.md` — assets, adversaries, mitigations and residual risk.
-- `MISSION_LOG.md` — chronological record including B0, B1, B2, B3, B4, B5
-  and B6.
+- `MISSION_LOG.md` — chronological record including B0, B1, B2, B3, B4, B5,
+  B6 and B7.
+- `docs/AETHER_CONNECT.md` — Connect design, the native `aether-connect`
+  service, its commands, key store and loopback tests.
 - `docs/AETHER_RECOVERY.md` — recovery design and the AetherOS Rescue menu.
 - `docs/LINUX_INTEGRATION.md` — B4 feature → service → command → fallback map
   and engine audit.

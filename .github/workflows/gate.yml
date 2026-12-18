@@ -37,13 +37,20 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             shell/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('shell/Cargo.lock') }}
+            services/aether-connect/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('shell/Cargo.lock', 'services/aether-connect/Cargo.lock') }}
 
       # The gate runs the release binary for the engine self-tests and the
       # synthetic-interaction suite. Without it those steps skip, so the binary
       # is built first and a build failure fails the pipeline.
       - name: Build the shell (release)
         run: cargo build --release --manifest-path shell/Cargo.toml
+
+      - name: Test aether-connect
+        run: cargo test --manifest-path services/aether-connect/Cargo.toml
+
+      - name: Build aether-connect (release)
+        run: cargo build --release --manifest-path services/aether-connect/Cargo.toml
 
       - name: Run the gate
         run: bash tests/run-all.sh

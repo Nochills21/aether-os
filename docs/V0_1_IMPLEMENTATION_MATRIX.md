@@ -1,7 +1,7 @@
 # AetherOS v0.1 implementation matrix
 
 Reconciled 18 December 2026 against the working tree, not a plan from memory,
-after Batch B6. Evidence commands are the same ones `tests/run-all.sh` runs. No
+after Batch B7. Evidence commands are the same ones `tests/run-all.sh` runs. No
 item is marked verified unless its result was observed. QEMU/KVM results are
 recorded separately from physical hardware; no physical machine has been booted.
 B2 evidence is in `release/b2-2026-12-17/B2_REPORT.md`. B3 adds the root
@@ -11,7 +11,9 @@ checked by `tests/test_blueprint.py` inside the host gate. B4 adds
 `tests/test_linux_integration.py` inside the host gate. B5 wired the Store to
 real APT. B6 adds `/usr/bin/aether-rescue`, `aether-rescue.service`, the greetd
 rescue drop-in, GRUB and syslinux rescue entries, `tests/test_rescue.py` and
-QEMU rescue-boot evidence in `MISSION_LOG.md`.
+QEMU rescue-boot evidence in `MISSION_LOG.md`. B7 adds the native
+`aether-connect` crate (`services/aether-connect/`), its unit and two-process
+loopback tests, build/ISO/CI wiring and the Connect threat-model section.
 
 ## Status
 
@@ -38,6 +40,7 @@ QEMU rescue-boot evidence in `MISSION_LOG.md`.
 | System Health and Focus | **Partial** | B4 adds real readers for load, GPU driver, temperatures, battery, network state, failed units, recent errors, boot time and SMART, gated on the surface being open (`shell/src/health.rs`, `tests/fixtures/linux/`). Focus applies to the real notification store, shell volume and Linux `pactl`, theme, desktop and shortcuts; the optional schedule is off by default and writes one local user timer (`shell/src/focus.rs`). Host tests and the WSL Linux probe pass; QEMU guest probe not run. | Run the probe on the rebuilt ISO; physical sensors and audio stay NOT TESTED. |
 | Hardware manager | **Partial** | 24 compatibility rows; fwupd detection and confirmation; 0 physically verified; report export works. | Physical test matrix; no row may say VERIFIED without a record. |
 | Store | **Partial** | B5: APT backend with fixed argv, `pkexec` authentication, `apt-cache policy/show/search` parsing, origin repository and signature state, lock/offline/auth/not-found messages, wrong-id refusal, 121 self-test checks and 8 parser tests; WSL Debian 13.5 `--store-probe` installed and removed `hello` through real APT. QEMU guest and physical hardware NOT TESTED. Flatpak stays optional. | Run the Store on the booted ISO; QEMU guest probe not run. |
+| Connect service | **Partial** | B7: native `aether-connect` crate in `services/aether-connect/` with local-link discovery, Noise IK pairing through `snow` (six-digit handshake code), streamed send/fetch with resume, cancel and SHA-256 verification, capability state and revoke; 21 unit tests and a two-process loopback test pass on the Windows host and WSL Debian 13.5 (rustc 1.85.1). A repacked B6 image carrying the WSL-built binary passed `scripts/check-iso.sh` (35 checks, including three connect checks) and a QEMU/KVM guest ran `aether-connect --version` (printed `aether-connect 1.0`) and `devices` (exit 0, no devices) as user aether. A fresh full live-build and clicking the Connect window in the guest were not run; real second device NOT TESTED. Evidence: `services/aether-connect/tests/loopback.rs`, `tests/test_connect.py`, `MISSION_LOG.md` Batch B7. | Run a fresh full live-build and repeat the guest probe; test with a second device when available; security review in B9. |
 | Updates and recovery | **Partial** | Signed local update channel, staging, backup, refusal paths; snapshots/restic engines and recovery UI. B6 adds the AetherOS Rescue menu, systemd unit, greetd drop-in and GRUB/syslinux boot entries; a repacked ISO booted in QEMU to the rescue unit with no desktop session, ran `--summary` and exported 12 log files (`build/live/config/includes.chroot/usr/bin/aether-rescue`, `tests/test_rescue.py`). Repair branches are TARGET-UNVERIFIED. | Test repair branches on a disposable installed QEMU disk; prove restore, not only backup; no physical hardware tested. |
 | Essential applications | **Complete on Windows** | Files, Terminal, Settings, image viewer, capture, archive, monitor, calculator, calendar, documents, store and Zen-Lite surfaces exist. Browser engine remains partial. | Preserve; Linux file and portal integration tests. |
 | Browser | **Partial** | Zen-Lite policy and control layer; no sandboxed web engine. | Choose and sandbox the engine. |
@@ -46,7 +49,7 @@ QEMU rescue-boot evidence in `MISSION_LOG.md`.
 | Developer environment | **Complete** | Terminal, SDK manifest, extensions, dev console; independent of Kiln. | Preserve. |
 | Performance | **Partial on Windows** | Idle memory, frame pacing, command time and trace tools; no physical-hardware or Linux benchmark numbers. B2 QEMU runs are functional checks, not benchmarks. | Measure boot, login, idle and launches on the live image and physical hardware. |
 | Security | **Partial** | Lock authentication fixed; Linux PAM lock/unlock exercised in B2 QEMU; permissions, firewall rules, AppArmor packaging and signed update channel exist. | Test firewall, sandbox and Secure Boot status on the live image/hardware; physical PAM remains untested. |
-| Master blueprint and documentation truth | **Complete on this host** | `Aether_OS_Master_Build_Blueprint.md` at the root; `tests/test_blueprint.py` (6 tests) in `tests/run-all.sh`; roadmap check (23 specifications, 110 paths); documented-count check (46 claims over 16 files). The blueprint keeps hardware rows NOT TESTED and planned work labelled PLANNED/BLOCKED. | Update the blueprint and re-run its test in every later batch; keep physical rows NOT TESTED until a recorded physical run. |
+| Master blueprint and documentation truth | **Complete on this host** | `Aether_OS_Master_Build_Blueprint.md` at the root; `tests/test_blueprint.py` (6 tests) in `tests/run-all.sh`; roadmap check (23 specifications, 123 paths); documented-count check (46 claims over 16 files). The blueprint keeps hardware rows NOT TESTED and planned work labelled PLANNED/BLOCKED. | Update the blueprint and re-run its test in every later batch; keep physical rows NOT TESTED until a recorded physical run. |
 | Release engineering | **Partial** | The 15 Dec 2026 ISO has a SHA-256 sidecar, release notes, boot test report and build manifest in release/aetheros-0.0.1/; dist/ and release/ copies match and are preserved. Batch B2 adds `release/b2-2026-12-17/` with host/build logs, ISO hash `8b9d117b…`, QEMU UEFI/BIOS/session/failure evidence and `B2_REPORT.md`. No installer, signed artifact or physical qualification. | Installer, signing, physical qualification and install guide. |
 
 ## Ordered plan and dependencies

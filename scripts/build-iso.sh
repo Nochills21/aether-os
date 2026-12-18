@@ -91,6 +91,24 @@ install -Dm755 "$SHELL_BIN" "$INSTALLED_SHELL"
 check_shell_binary "$INSTALLED_SHELL" "shell in includes.chroot"
 check_shell_same "$INSTALLED_SHELL" "shell in includes.chroot"
 
+step "Aether Connect service"
+CONNECT_DIR="$ROOT/services/aether-connect"
+CONNECT_BIN="$CONNECT_DIR/target/release/aether-connect"
+(
+    cd "$CONNECT_DIR"
+    cargo build --release --locked
+)
+[ -x "$CONNECT_BIN" ] || die "connect build produced no executable at $CONNECT_BIN"
+grep -q 'ELF 64-bit LSB.*x86-64' < <(file -b "$CONNECT_BIN") ||
+    die "$CONNECT_BIN is not an amd64 Linux executable: $(file -b "$CONNECT_BIN")"
+"$CONNECT_BIN" --version >/dev/null 2>&1 || die "$CONNECT_BIN does not run (--version failed)"
+CONNECT_SHA=$(sha256sum "$CONNECT_BIN" | cut -d' ' -f1)
+echo "aether-connect sha256: $CONNECT_SHA"
+INSTALLED_CONNECT="$LIVE/config/includes.chroot/usr/bin/aether-connect"
+install -Dm755 "$CONNECT_BIN" "$INSTALLED_CONNECT"
+[ "$(sha256sum "$INSTALLED_CONNECT" | cut -d' ' -f1)" = "$CONNECT_SHA" ] ||
+    die "aether-connect in includes.chroot does not match the built binary"
+
 step "full test gate"
 bash "$ROOT/tests/run-all.sh"
 
@@ -168,12 +186,13 @@ for rel in \
     etc/aether/theme.toml \
     etc/aether/materials.toml \
     etc/xdg/autostart/aether-shell.desktop \
+    usr/bin/aether-connect \
     usr/bin/aether-rescue \
     usr/share/applications/aether-shell.desktop; do
     [ -e "$LIVE/config/includes.chroot/$rel" ] ||
         die "image is missing $rel"
 done
-echo "shell, theme and session entry are in the image"
+echo "shell, connect service, theme and session entry are in the image"
 
 step "live-build"
 LIVE_WORK="${LIVE_WORK:-/srv/aetheros-live}"
@@ -213,10 +232,16 @@ rm -f "$LIVE_WORK"/.build/chroot_* "$LIVE_WORK"/.build/binary_* 2>/dev/null || t
 install -Dm755 "$INSTALLED_SHELL" "$LIVE_WORK/config/includes.chroot/usr/bin/aether-shell"
 check_shell_binary "$LIVE_WORK/config/includes.chroot/usr/bin/aether-shell" "shell in live work tree"
 check_shell_same "$LIVE_WORK/config/includes.chroot/usr/bin/aether-shell" "shell in live work tree"
+# The connect service is a Linux binary built above; install it last and check
+# its hash like the shell.
+install -Dm755 "$INSTALLED_CONNECT" "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect"
+[ "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect" | cut -d' ' -f1)" = "$CONNECT_SHA" ] ||
+    die "aether-connect in live work tree does not match the built binary"
 
 chmod +x "$LIVE_WORK/config/hooks/live/"*.hook.chroot 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-session" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" 2>/dev/null || true
 
 # Strip CR from the text files only. The old pattern also matched
@@ -283,6 +308,12 @@ check_shell_same "$SQ_MNT/usr/bin/aether-shell" "shell inside $ISO_NAME"
 [ "$(sha256sum "$SQ_MNT/usr/bin/aether-rescue" | cut -d' ' -f1)" = \
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" | cut -d' ' -f1)" ] ||
     die "aether-rescue inside $ISO_NAME is not the one that was built"
+[ -x "$SQ_MNT/usr/bin/aether-connect" ] || die "aether-connect is missing or not executable inside $ISO_NAME"
+[ "$(sha256sum "$SQ_MNT/usr/bin/aether-connect" | cut -d' ' -f1)" = \
+  "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect" | cut -d' ' -f1)" ] ||
+    die "aether-connect inside $ISO_NAME is not the one that was built"
+"$SQ_MNT/usr/bin/aether-connect" --version >/dev/null 2>&1 ||
+    die "aether-connect inside $ISO_NAME does not run"
 echo "shell inside the ISO is a complete, runnable binary"
 umount "$SQ_MNT"
 umount "$ISO_MNT"

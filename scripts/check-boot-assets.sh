@@ -216,6 +216,23 @@ has "$BRAND" 'systemctl enable aether-rescue.service' 'rescue: unit is enabled i
 has "$BRAND" 'chmod 0755 /usr/bin/aether-rescue' 'rescue: script is executable in the image'
 has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue"' 'build: rescue script stays executable in the work tree'
 has "$BUILD" 'usr/bin/aether-rescue' 'build: rescue script is required in the image'
+# Aether Connect service: crate, build wiring and packaged binary.
+CONNECT_CRATE="$ROOT/services/aether-connect"
+for rel in Cargo.toml Cargo.lock src/lib.rs src/main.rs src/link.rs src/naming.rs src/state.rs src/transport.rs src/discovery.rs src/transfer.rs src/server.rs tests/loopback.rs; do
+    if [ -f "$CONNECT_CRATE/$rel" ]; then
+        ok "connect: crate file $rel exists"
+    else
+        bad "connect: crate file $rel is missing"
+    fi
+done
+has "$CONNECT_CRATE/Cargo.toml" 'snow = "=0.10.0"' 'connect: Noise IK uses the snow crate (0.10.0 for Rust 1.85)'
+has "$CONNECT_CRATE/Cargo.toml" 'sha2 = "0.10"' 'connect: digests use sha2'
+has "$CONNECT_CRATE/src/link.rs" 'fn is_on_link' 'connect: local-link guard is present'
+has "$CONNECT_CRATE/src/transfer.rs" 'is_safe_name' 'connect: transfer rejects unsafe names'
+has "$BUILD" 'services/aether-connect' 'build: connect crate is built on the Linux host'
+has "$BUILD" 'usr/bin/aether-connect' 'build: aether-connect is installed into the image'
+has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-connect"' 'build: aether-connect stays executable in the work tree'
+has "$BUILD" 'aether-connect inside $ISO_NAME does not run' 'build: aether-connect is run inside the finished ISO'
 has "$BRAND" 'SESSION_CMD="/usr/bin/aether-session"' 'session: the session command is defined once'
 has "$BRAND" 'command = "$SESSION_CMD"' 'session: greetd starts the session without a greeter'
 if grep -Fq 'agreety' "$BRAND"; then

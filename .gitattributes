@@ -2,6 +2,7 @@
 # live-build hooks and a clean export on Windows.
 *.sh text eol=lf
 *.hook.chroot text eol=lf
+*.hook.binary text eol=lf
 *.list.chroot text eol=lf
 *.desktop text eol=lf
 *.toml text eol=lf
@@ -12,3 +13,4 @@ build/live/config/includes.chroot/etc/pam.d/aether-shell text eol=lf
 build/live/config/includes.chroot/etc/tmpfiles.d/aether-session.conf text eol=lf
 build/live/config/includes.chroot/usr/bin/aether-session text eol=lf
 build/live/config/includes.chroot/usr/bin/aether-doctor text eol=lf
+build/live/config/includes.chroot/usr/bin/aether-rescue text eol=lf
