@@ -129,6 +129,9 @@ pub struct Args {
     pub modules_demo: bool,
     pub test_interactions: bool,
     pub test_store: bool,
+    /// Linux probe: search, inspect, install and remove one real package.
+    pub store_probe: bool,
+    pub store_probe_package: String,
     pub test_recovery: bool,
     pub test_hardware: bool,
     pub test_health: bool,
@@ -324,6 +327,8 @@ impl Default for Args {
             modules_demo: false,
             test_interactions: false,
             test_store: false,
+            store_probe: false,
+            store_probe_package: "hello".to_string(),
             test_recovery: false,
             test_hardware: false,
             test_health: false,
@@ -445,6 +450,13 @@ fn parse_args() -> Result<Args, String> {
             "--write-state" => args.write_state = true,
             "--test-interactions" => args.test_interactions = true,
             "--test-store" => args.test_store = true,
+            "--store-probe" => args.store_probe = true,
+            "--store-package" => {
+                args.store_probe_package = it
+                    .next()
+                    .ok_or("--store-package needs a package name")?
+                    .to_string();
+            }
             "--test-recovery" => args.test_recovery = true,
             "--test-hardware" => args.test_hardware = true,
             "--test-health" => args.test_health = true,
@@ -530,7 +542,7 @@ fn parse_args() -> Result<Args, String> {
                     "aether-shell [--screen <name>] [--size WxH] [--mode dark|light] [--scale N]\n\
                      [--borderless] [--capture PATH] [--capture-all DIR] [--audit] [--tokens PATH]\n\
                      screens: desktop files settings monitor assistant store recovery hardware power connect network display-audio dev launcher control-center menus skills\n\
-                     [--test-store] [--test-recovery] [--test-hardware] [--test-health] [--test-integration] [--health-probe] [--test-power] [--test-connect] [--test-network] [--test-display-audio] [--test-dev] [--test-spaces] [--test-security] [--test-skills] [--test-organization] [--test-builder] [--test-clipboard] [--test-window-capture]"
+                     [--test-store] [--store-probe] [--store-package <name>] [--test-recovery] [--test-hardware] [--test-health] [--test-integration] [--health-probe] [--test-power] [--test-connect] [--test-network] [--test-display-audio] [--test-dev] [--test-spaces] [--test-security] [--test-skills] [--test-organization] [--test-builder] [--test-clipboard] [--test-window-capture]"
                 );
                 std::process::exit(0);
             }
@@ -556,6 +568,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.test_store {
         std::process::exit(store::self_test());
+    }
+    if args.store_probe {
+        std::process::exit(store::apt_probe(&args.store_probe_package));
     }
     if args.test_recovery {
         std::process::exit(recovery::self_test());

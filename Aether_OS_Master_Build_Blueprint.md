@@ -197,7 +197,7 @@ real Linux functionality and record what cannot act.
 |---|---|---|---|---|
 | Control Centre | One quick panel and Settings coverage for appearance, display, audio, network, power, services, privacy | P1 | B4: quick panel shows Wi-Fi/Bluetooth/power availability and reasons; Settings → System lists all 15 areas and disables controls whose tool is missing (`shell/src/integration.rs`, `shell/src/screens/control.rs`, `shell/src/screens/settings.rs`); HOST-VERIFIED, WSL Linux probe recorded, QEMU guest probe TARGET-UNVERIFIED | B4 |
 | System Health | CPU, memory, GPU, temperature, battery, disk, failed units and recent errors with bounded history | P1 | B4: real readers for `/proc`, `/sys`, `df`, `systemctl`, `journalctl`, `systemd-analyze`, `smartctl`; sampling only while the surface is open (`shell/src/health.rs`, `tests/fixtures/linux/`); HOST-VERIFIED, WSL Linux probe recorded, QEMU guest probe TARGET-UNVERIFIED | B4 |
-| App Shelf | Curated app catalog and package management | P1 | `shell/src/store.rs` and `shell/src/screens/store.rs` exist; HOST-VERIFIED scripted runner, real APT install/remove absent | B5 |
+| App Shelf | Curated app catalog and package management | P1 | B5: APT backend in `shell/src/store.rs` with fixed argv, `pkexec` authentication, `apt-cache search/policy/show`, repository origin and signature state, failure messages and wrong-id refusal; `shell/src/screens/store.rs` shows live search and trust rows; Flatpak stays optional. HOST-VERIFIED and WSL Debian 13.5 `--store-probe` install/remove; QEMU guest TARGET-UNVERIFIED | B5 |
 | Rescue | Offline recovery menu and boot entry without the desktop | P1 | Recovery engine/UI exist (`shell/src/recovery.rs`, `shell/src/screens/recovery.rs`); no rescue menu binary or boot entry | B6 |
 | Focus | Profiles applied to notifications, volume, theme, workspaces and shortcuts | P1 | B4: profiles apply to the real notification store (`dnd`, `important_only`), shell volume and Linux `pactl`, theme, desktop and shortcuts; optional schedule off by default writes one local user timer (`shell/src/focus.rs`, `shell/src/app.rs`); HOST-VERIFIED, Linux apply TARGET-UNVERIFIED | B4 |
 | Connect | Discover, pair, connect and transfer files with another Aether device | P1 | Shell engine/window exist (`shell/src/connect.rs`, `shell/src/screens/connect.rs`, 130 checks); the `aether-connect` service is missing | B7 |
@@ -273,8 +273,12 @@ network traffic" is TARGET-UNVERIFIED.
 ## Updates and recovery
 
 - **Package updates.** APT is the package manager; `shell/src/updates.rs` and
-  `shell/src/store.rs` construct package-manager actions. Real install/remove
-  and update runs are PLANNED (B5, B10).
+  `shell/src/store.rs` construct package-manager actions. Batch B5 wired the
+  Store to APT with fixed argv, `pkexec` authentication, `apt-cache` metadata
+  (origin repository, signature state, size, Maintainer) and clear failure
+  messages. The real install/remove path was probed on WSL Debian 13.5
+  (`aether-shell --store-probe`); the QEMU guest probe and physical hardware
+  are not run. OS update/rollback stays PLANNED (B10).
 - **OS updates and rollback.** ADR-0003 specifies `systemd-sysupdate` with A/B
   slots and signed transfer files. Not implemented; there is no installed
   system, no sysupdate config and no rollback test. State: PLANNED/BLOCKED.
@@ -394,8 +398,9 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 | Native shell and interaction suite | **HOST-VERIFIED** | `shell/tests/`; `tests/test_interactions.py`; `README.md` | Linux interaction pass limited to B2 wizard/lock; real service actions TARGET-UNVERIFIED |
 | Design tokens and lint | **HOST-VERIFIED** | `scripts/lint-design.sh`; `design/renders/live/` | Runtime theme watcher not implemented (ADR-0014) |
 | AI control plane and local inference | **HOST-VERIFIED** | `ai/tests/`; `ai/README.md`; `docs/AETHER_AI_TESTS.md` | Linux daemon, socket and AppArmor TARGET-UNVERIFIED (G3) |
-| Engines for control, health, focus, store, network, power, display, hardware, recovery | **HOST-VERIFIED** | `docs/IMPLEMENTATION_ROADMAP.md`; `shell/tests/`; `docs/V0_1_IMPLEMENTATION_MATRIX.md` | Real Linux service actions TARGET-UNVERIFIED; B5 Store backend planned |
+| Engines for control, health, focus, store, network, power, display, hardware, recovery | **HOST-VERIFIED** | `docs/IMPLEMENTATION_ROADMAP.md`; `shell/tests/`; `docs/V0_1_IMPLEMENTATION_MATRIX.md` | Real Linux service actions TARGET-UNVERIFIED; Store APT path probed on WSL, QEMU guest not run |
 | Linux integration map, health readers and focus schedule (B4) | **HOST-VERIFIED; Linux probe on WSL; QEMU guest TARGET-UNVERIFIED** | `docs/LINUX_INTEGRATION.md`; `tests/test_linux_integration.py`; `tests/fixtures/linux/`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 | QEMU guest probe of a rebuilt ISO not run; Wi-Fi, Bluetooth, battery, audio and temperature hardware NOT TESTED |
+| Store APT backend: search, trust metadata, real install/remove (B5) | **HOST-VERIFIED; WSL probe passed; QEMU guest TARGET-UNVERIFIED** | `shell/src/store.rs`; `shell/tests/test_store.rs`; `tests/fixtures/apt/`; `tests/test_store.py`; `docs/AETHER_STORE.md`; `MISSION_LOG.md` Batch B5 | QEMU guest probe of a rebuilt ISO not run; offline and lock failures tested with scripted output, not by cutting a guest's network; physical hardware NOT TESTED |
 | Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
 | ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence, LUKS2, Secure Boot, shutdown/reboot missing |
 | `aether-connect` service | **PLANNED/BLOCKED** | `shell/src/connect/engine.rs` (service check); `docs/AETHER_CONNECT.md` | Implement crate and loopback tests in B7 |
@@ -515,7 +520,7 @@ evidence.
 | Persistence survives reboot; real user login; no passwordless sudo | Not started | B8 |
 | Optional LUKS2 install boots with passphrase | Not started | B8 |
 | AetherOS Rescue entry boots and exports diagnostics | Not started | B6 |
-| Real package install/remove/update through the Store | Not started | B5 |
+| Real package install/remove/update through the Store | Done on WSL Debian 13.5 with `aether-shell --store-probe` (real `hello` install and removal, search, detail, origin and signature state, wrong-id refusal); QEMU guest probe not run | `shell/src/store.rs`; `tests/fixtures/apt/`; `MISSION_LOG.md` Batch B5 |
 | Linux integration probe for control, health, focus, network, power, audio, display | Done on host and WSL Linux; QEMU guest probe not run | `docs/LINUX_INTEGRATION.md`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 |
 | Connect service loopback pair/transfer tests in the image | Not started | B7 |
 | Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Not started | B9 |
@@ -525,7 +530,7 @@ evidence.
 
 ## Roadmap
 
-Status after Batch B4 on branch `mission/aether-os-2026-12`:
+Status after Batch B5 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -534,7 +539,7 @@ Status after Batch B4 on branch `mission/aether-os-2026-12`:
 | B2 | Linux build, boot and session verification | Done (QEMU only; no physical hardware) |
 | B3 | Master blueprint and truth pass | Done (this document, `tests/test_blueprint.py`, doc truth pass) |
 | B4 | Control Centre, System Health and Focus integration | Done on host and WSL Linux; QEMU guest probe not run |
-| B5 | App Shelf / Store real package backend | Not started |
+| B5 | App Shelf / Store real package backend | Done on host and WSL Linux; QEMU guest probe not run |
 | B6 | Aether Rescue offline environment | Not started |
 | B7 | Aether Connect service | Not started |
 | B8 | Installer, persistence, encryption, users | Not started |

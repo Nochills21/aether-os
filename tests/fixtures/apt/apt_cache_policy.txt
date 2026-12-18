@@ -1,0 +1,6 @@
+hello:
+  Installed: (none)
+  Candidate: 2.10-5
+  Version table:
+     2.10-5 500
+        500 https://deb.debian.org/debian trixie/main amd64 Packages

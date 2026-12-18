@@ -53,6 +53,76 @@ configured remotes. `install`, `remove`, `update`, `update_all`,
 `add_flathub` and `remove_remote` are the engine entry points;
 `cancel_job` stops the current job.
 
+## APT backend (Batch B5)
+
+AetherOS uses the distribution's APT. The store never installs a second
+package ecosystem and never runs `dpkg -i` on a downloaded file.
+
+- Fixed argument lists, no shell string:
+  - list installed: `dpkg-query -W -f=...`
+  - list updates: `apt list --upgradable`
+  - search: `apt-cache search --names-only <word>...`
+  - detail: `apt-cache policy <id>`, `apt-cache show <id>`, `apt-cache depends <id>`
+  - install: `apt-get -y install <id>`
+  - remove: `apt-get -y remove <id>`
+  - update: `apt-get -y install --only-upgrade <id>`
+  - update all: `apt-get -y upgrade`
+- Every package id and search word is checked before use: alphanumeric plus
+  `. + - _`, never a leading `-`. A wrong id such as `--help` or
+  `hello;rm` is refused before any process starts.
+- `RealRunner` sets `DEBIAN_FRONTEND=noninteractive` and `LC_ALL=C` so apt
+  never waits on a prompt and messages parse the same way on every host.
+
+### Authentication
+
+Package changes need administrator rights. `stream_command_priv` runs the
+command directly as root; for a normal user it prefixes `pkexec` (policykit
+prompt on the desktop). When neither root nor `pkexec` is available the
+action fails before a process starts. A dismissed or refused prompt exits
+126 and is shown as "Authentication was cancelled or refused."
+
+### Failures
+
+`classify_failure` turns apt-get output into a message the user can act on:
+busy lock, no network or failed fetch, package not found, interrupted dpkg,
+not enough disk space, unmet dependencies, refused authentication, and a
+fallback with the last `E:` line. Progress comes from real `Get:` byte
+sizes against the `Need to get` total (0 to 90%), then streamed lines.
+
+### Catalog and trust
+
+The catalog is the editorial list plus packages that APT reports. Search
+text on the APT backend also queries `apt-cache search --names-only` and
+merges those results; a new search replaces the old remote results. The
+detail panel shows:
+
+- the candidate version and origin repository from `apt-cache policy`
+- the repository URL and signature state: "Signed APT repository, checked
+  by apt (GPG)" when a configured repository provides the candidate, or
+  "Installed package; no repository candidate" when only the local dpkg
+  status has it
+- installed size (kB to human size) and Maintainer from `apt-cache show`
+- dependencies from `apt-cache show` or `apt-cache depends`
+- native package permissions: full user filesystem, no sandbox namespace
+
+The store does not invent a publisher, rating or screenshot. A missing
+Maintainer is shown as "Unknown - not reported by the package manager".
+
+### Flatpak is optional
+
+Flatpak is used only when the `flatpak` binary is installed on the host.
+The AetherOS image ships APT without Flatpak, so the sandbox filter,
+Flathub controls and Flatpak remotes do not appear there. When Flatpak is
+installed, its existing screens work as before.
+
+### Real APT probe
+
+`aether-shell --store-probe [--store-package hello]` runs against the real
+backend on a Linux host: backend detection, installed list, `apt-cache`
+search, detail (version, repository, signature, size), wrong-id refusal,
+install of one small package, and removal. It needs network access and,
+on a non-root host, a working `pkexec`; run it in a disposable guest.
+
 ## Integration points
 
 - Store window is window #5 (id `WindowId::Store`), opened from the dock,
@@ -66,15 +136,23 @@ configured remotes. `install`, `remove`, `update`, `update_all`,
 
 ## Tests
 
-- `aether-shell --test-store` runs the self-test (50 checks) using the
-  scripted `ScriptRunner`; it never calls flatpak, apt, dnf or pacman.
+- `aether-shell --test-store` runs the self-test (121 checks) using the
+  scripted `ScriptRunner` for Flatpak and APT; it never calls flatpak, apt,
+  dnf or pacman. The APT block covers search, detail, policy signatures,
+  fixed argv, the `pkexec` prefix, lock, offline, refused-authentication and
+  missing-package failures, and wrong-id refusal.
+- `shell/tests/test_store.rs` has 8 tests for the APT parsers against the
+  recorded `tests/fixtures/apt/` files (real Debian trixie output).
 - `tests/test_store.py` runs the self-test against the release binary and
-  checks the store sources exist; `tests/run-all.sh` runs it.
+  checks the store sources, fixtures and hardening rules; `tests/run-all.sh`
+  runs it.
+- `aether-shell --store-probe` runs the real APT path on a Linux host.
 - `scripts/render-screens.py` renders a `store` layout proof at
   1280x800, 1920x1080 and 2560x1600.
 
 ## Environment note
 
-This host has no Flatpak, apt, dnf or pacman. Live package operations on a
-Linux host require one of those backends; the scripted `ScriptRunner` and
-`--test-store` cover the engine paths on any host.
+The Windows build host has no Flatpak, apt, dnf or pacman. Live APT
+operations were checked on the WSL Debian 13.5 host with `--store-probe`;
+the scripted `ScriptRunner` and `--test-store` cover the engine paths on any
+host. QEMU guest testing and physical hardware testing remain open.

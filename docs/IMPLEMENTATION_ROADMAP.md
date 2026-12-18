@@ -94,7 +94,7 @@ early implementation, not as Release 1 scope.
 
 | Milestone | Scope | Hard dependencies | State |
 | --- | --- | --- | --- |
-| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 600 shell tests; design proofs generated) |
+| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 608 shell tests; design proofs generated) |
 | M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **PARTIAL** — B2 17 Dec 2026 QEMU/KVM: clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…` built (`--no-cosmic`), final ISO boots to desktop under UEFI and BIOS, session/wizard/lock screen and `nomodeset` failure path exercised; installer, persistence, LUKS2, Secure Boot and physical boot not done |
 | M2 — Security and recovery layer | AppArmor/bubblewrap/portals, sysupdate A/B, snapper, recovery hooks | M1 | **BLOCKED** |
 | M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; Aether shell under cage **PASS in QEMU** (17 Dec 2026 B2: UEFI/BIOS desktop + wizard, lock screen); COSMIC session **BLOCKED** (not built) |
@@ -292,13 +292,16 @@ results refreshed 17 December 2026 after B1.
 | Command | Result |
 | --- | --- |
 | `cargo build --release` (in `shell/`) | exit 0 |
-| `cargo test --tests` (in `shell/`) | **600 passed, 0 failed** across 23 binaries, including 25 organization and 26 builder tests |
+| `cargo test --tests` (in `shell/`) | **608 passed, 0 failed** across 24 binaries, including 25 organization, 26 builder and 8 store parser tests |
 | `aether-shell --test-organization` | 111 checks, 0 failures |
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
 | `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
 | `bash tests/run-all.sh` | **27 passed, 0 failed, 1 skipped** after B4 (B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks; documented-count check green) |
 | `python tests/test_blueprint.py` | 6 tests pass (B3): blueprint headings, cited paths, status labels, ecosystem items, NOT TESTED hardware rows and evidence links on positive claims |
+| `aether-shell --test-store` | 121 passed, 0 failed (B5): scripted Flatpak plus APT search, detail, policy signatures, fixed argv, `pkexec`, lock/offline/auth/missing failures and wrong-id refusal |
+| `cargo test --test test_store` | 8 tests pass (B5): APT policy/show/search parsers against real Debian trixie fixtures in `tests/fixtures/apt/` |
+| `aether-shell --store-probe` on WSL Debian 13.5 | 0 failed (B5): real `apt-cache` search and detail (version, `trixie (deb.debian.org)`, signed repository, size, maintainer), wrong-id refusal, real install of `hello` and removal |
 | `aether-shell --test-health` | 36 passed, 0 failed (B4): `/proc`, `/sys`, `df`, `systemctl`, `journalctl`, `systemd-analyze` and `smartctl` fixtures; sampling gated on the surface being open |
 | `aether-shell --test-integration` | 21 passed, 0 failed (B4): 26-tool capability probe, fixed-argv actions, `pkexec` path, no shell string, no secret |
 | `python tests/test_linux_integration.py` | 7 tests pass (B4): self-tests, fixtures, integration map, Control Centre/Settings reasons and probe script |
@@ -353,6 +356,20 @@ reports 600 passed, 0 failed across 23 binaries; `--test-health` 36 passed;
 probe passed with 0 failed. Not run, and therefore not claimed: the QEMU guest
 probe of a rebuilt ISO, and any physical Wi-Fi, Bluetooth, audio, temperature,
 battery or external-display hardware.
+
+Batch B5, recorded 18 December 2026 on the Windows host and the WSL Debian
+13.5 host: `shell/src/store.rs` runs APT through fixed argv lists with
+`pkexec` for a normal user, validates package ids and search terms, parses
+`apt-cache search/policy/show` and `apt-get` byte progress, and explains lock,
+offline, refused-authentication, missing-package and interrupted-dpkg errors.
+Settings show repository origin, signature state, installed size and
+Maintainer from apt metadata; Flatpak stays optional and its sandbox filter is
+hidden without a Flatpak backend. `aether-shell --test-store` reports 121
+passed, 0 failed; `cargo test --test test_store` 8 passed; `cargo test --tests`
+608 passed, 0 failed across 24 binaries; `python tests/test_store.py` 5 tests
+OK; `aether-shell --store-probe` on WSL Debian 13.5 reports 0 failed after a real
+`hello` install and removal. Not run, and therefore not claimed: the QEMU guest
+probe of a rebuilt ISO, and any physical hardware.
 
 ## Dependency-ordered work queue
 

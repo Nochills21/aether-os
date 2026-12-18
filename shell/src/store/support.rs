@@ -289,6 +289,269 @@ pub fn self_test() -> i32 {
         "installed by suggestion",
     );
 
+    // 10. APT parsers: policy, show and search output from recorded formats.
+    {
+        let policy = parse_apt_policy(
+            "hello:\n  Installed: 2.10-5\n  Candidate: 2.10-6\n  Version table:\n     2.10-6 500\n        500 https://deb.debian.org/debian trixie/main amd64 Packages\n        100 /var/lib/dpkg/status\n",
+        );
+        checks.check("apt policy installed parsed", policy.installed.as_deref() == Some("2.10-5"), format!("{:?}", policy.installed));
+        checks.check("apt policy candidate parsed", policy.candidate.as_deref() == Some("2.10-6"), format!("{:?}", policy.candidate));
+        checks.check(
+            "apt policy repository parsed",
+            policy.repository.as_deref().is_some_and(|r| r.contains("deb.debian.org") && r.contains("trixie")),
+            format!("{:?}", policy.repository),
+        );
+        checks.check(
+            "apt policy repository url parsed",
+            policy.repository_url.as_deref() == Some("https://deb.debian.org/debian"),
+            format!("{:?}", policy.repository_url),
+        );
+        checks.check("apt policy priority parsed", policy.priority.as_deref() == Some("500"), format!("{:?}", policy.priority));
+
+        let show = parse_apt_show(
+            "Package: hello\nVersion: 2.10-6\nInstalled-Size: 281\nMaintainer: Santiago Vila <sanvila@debian.org>\nDepends: libc6 (>= 2.34)\nDescription: example package based on GNU hello\n The GNU hello program produces a familiar, friendly greeting.\n .\n It is easy to use.\nHomepage: https://www.gnu.org/software/hello/\n",
+        );
+        checks.check("apt show maintainer parsed", show.maintainer.as_deref().is_some_and(|m| m.contains("Santiago Vila")), format!("{:?}", show.maintainer));
+        checks.check("apt show installed size parsed", show.installed_size_kb == Some(281), format!("{:?}", show.installed_size_kb));
+        checks.check("apt show summary parsed", show.summary == "example package based on GNU hello", show.summary.clone());
+        checks.check("apt show description parsed", show.description.contains("familiar, friendly greeting"), show.description.clone());
+        checks.check("apt show depends parsed", show.depends.iter().any(|d| d.starts_with("libc6")), format!("{:?}", show.depends));
+
+        let rows = parse_apt_search("hello - example package based on GNU hello\ncowsay - configurable talking cow\n");
+        checks.check("apt search rows parsed", rows.len() == 2, format!("{}", rows.len()));
+        checks.check("apt search summary parsed", rows[0].summary == "example package based on GNU hello", rows[0].summary.clone());
+        checks.check("apt search keeps real origin", rows[0].origin == "apt", rows[0].origin.clone());
+
+        let lock = vec!["E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 123 (apt-get)".to_string()];
+        checks.check("lock failure explained", classify_failure(100, &lock).contains("busy"), classify_failure(100, &lock));
+        let offline_line = vec!["Temporary failure resolving 'deb.debian.org'".to_string()];
+        checks.check("offline failure explained", classify_failure(100, &offline_line).contains("No network connection"), classify_failure(100, &offline_line));
+        let auth_line = vec!["Error executing command as another user: Request dismissed".to_string()];
+        checks.check("pkexec refusal explained", classify_failure(126, &auth_line).contains("Authentication"), classify_failure(126, &auth_line));
+        let missing = vec!["E: Unable to locate package ghost".to_string()];
+        checks.check("missing package explained", classify_failure(100, &missing).contains("not found"), classify_failure(100, &missing));
+        let broken = vec!["dpkg was interrupted, you must manually run 'dpkg --configure -a'".to_string()];
+        checks.check("interrupted dpkg explained", classify_failure(100, &broken).contains("interrupted"), classify_failure(100, &broken));
+        checks.check("apt need bytes parsed", apt_need_bytes("Need to get 1,234 kB of archives.") == Some(1234 * 1024), format!("{:?}", apt_need_bytes("Need to get 1,234 kB of archives.")));
+        checks.check(
+            "apt get bytes parsed",
+            apt_get_bytes("Get:1 https://deb.debian.org/debian trixie/main amd64 hello amd64 2.10-6 [56.8 kB]").is_some(),
+            "none",
+        );
+        checks.check("wrong id rejected", !valid_package_id("--help") && !valid_package_id("foo;rm") && valid_package_id("libc6") && valid_package_id("g++"), "validator wrong");
+        checks.check("wrong search rejected", !valid_search_query("-o x") && !valid_search_query("a -b") && valid_search_query("web browser"), "validator wrong");
+    }
+
+    // 11. APT backend: detection, search, detail and privileged mutations.
+    {
+        let runner = Arc::new(ScriptRunner::new());
+        runner.add("apt-get --version", 0, "apt 3.0.3 (amd64)\n");
+        runner.add(
+            "dpkg-query -W",
+            0,
+            "hello\t2.10-5\t281\nbash\t5.2-1\t2000\n",
+        );
+        runner.add(
+            "apt list --upgradable",
+            0,
+            "Listing...\nhello/trixie 2.10-6 amd64 [upgradable from: 2.10-5]\n",
+        );
+        runner.add("pkexec --version", 0, "pkexec version 127\n");
+        runner.add(
+            "apt-cache policy hello",
+            0,
+            "hello:\n  Installed: 2.10-5\n  Candidate: 2.10-6\n  Version table:\n     2.10-6 500\n        500 https://deb.debian.org/debian trixie/main amd64 Packages\n        100 /var/lib/dpkg/status\n",
+        );
+        runner.add(
+            "apt-cache show hello",
+            0,
+            "Package: hello\nVersion: 2.10-6\nInstalled-Size: 281\nMaintainer: Santiago Vila <sanvila@debian.org>\nDepends: libc6 (>= 2.34)\nDescription: example package based on GNU hello\n The GNU hello program produces a familiar, friendly greeting.\n",
+        );
+        runner.add("apt-cache depends hello", 0, "hello\n  Depends: libc6\n");
+        runner.add(
+            "apt-cache search --names-only web",
+            0,
+            "cowsay - configurable talking cow\nwebserver - tiny web server\n",
+        );
+        runner.add(
+            "apt-cache search --names-only locked",
+            0,
+            "locked - package behind a busy lock\n",
+        );
+        runner.add(
+            "apt-cache search --names-only offline",
+            0,
+            "offlinepkg - package that needs the network\n",
+        );
+        runner.add(
+            "apt-cache search --names-only auth",
+            0,
+            "authpkg - package that needs authentication\n",
+        );
+        runner.add(
+            "apt-cache search --names-only ghost",
+            0,
+            "ghostpkg - package that is not in the archive\n",
+        );
+        runner.add_stream(
+            "apt-get -y install cowsay",
+            0,
+            &[
+                "Reading package lists...",
+                "Need to get 100 kB of archives.",
+                "Get:1 https://deb.debian.org/debian trixie/main amd64 cowsay all 3.7+dfsg-6 [50.0 kB]",
+                "Get:2 https://deb.debian.org/debian trixie/main amd64 cowsay-data all 3.7+dfsg-6 [50.0 kB]",
+                "Unpacking cowsay (3.7+dfsg-6) ...",
+                "Setting up cowsay (3.7+dfsg-6) ...",
+            ],
+            20,
+        );
+        runner.add("apt-get -y remove hello", 0, "");
+        runner.add_stream(
+            "apt-get -y install locked",
+            100,
+            &[
+                "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 123 (apt-get)",
+                "E: Unable to acquire the dpkg frontend lock (/var/lib/dpkg/lock-frontend), is another process using it?",
+            ],
+            0,
+        );
+        runner.add_stream(
+            "apt-get -y install offlinepkg",
+            100,
+            &[
+                "Err:1 https://deb.debian.org/debian trixie/main amd64 offlinepkg",
+                "  Temporary failure resolving 'deb.debian.org'",
+                "E: Failed to fetch https://deb.debian.org/debian/pool/main/o/offlinepkg",
+            ],
+            0,
+        );
+        runner.add_stream(
+            "apt-get -y install authpkg",
+            126,
+            &["Error executing command as another user: Request dismissed"],
+            0,
+        );
+        runner.add_stream(
+            "apt-get -y install ghostpkg",
+            100,
+            &["E: Unable to locate package ghostpkg"],
+            0,
+        );
+        let _ = std::fs::remove_file(&history);
+        let mut apt = Store::new(runner.clone());
+        checks.check("apt backend detected", apt.backend == Backend::Apt, apt.backend.label());
+        pump_until(&mut apt, |s| s.loaded && !s.loading && s.rx.is_none(), 5_000);
+        checks.check("apt installed list parsed", apt.installed.len() == 2, format!("{}", apt.installed.len()));
+        checks.check("apt update list parsed", apt.updates.len() == 1 && apt.updates[0].version == "2.10-6", format!("{}", apt.updates.len()));
+        checks.check("apt update badge", apt.has_update("hello"), "no badge");
+
+        // Search through apt-cache and merge into the catalog.
+        checks.check("apt search accepted", apt.request_search("web"), "refused");
+        let searched = pump_until(&mut apt, |s| s.package("cowsay").is_some(), 5_000);
+        checks.check("apt search result in catalog", searched, "missing");
+        checks.check("apt search keeps editorial entries", apt.package("org.gimp.GIMP").is_some(), "catalog lost");
+        checks.check("second search accepted", apt.request_search("locked"), "refused");
+        pump_until(&mut apt, |s| s.package("locked").is_some() && s.package("cowsay").is_none(), 5_000);
+        checks.check("old search results replaced", apt.package("cowsay").is_none() && apt.package("locked").is_some(), "stale results");
+        checks.check("third search accepted", apt.request_search("web"), "refused");
+        pump_until(&mut apt, |s| s.package("cowsay").is_some() && s.package("locked").is_none(), 5_000);
+        checks.check("search results come back", apt.package("cowsay").is_some(), "missing cowsay");
+
+        // Detail from apt-cache policy and show.
+        apt.open("hello");
+        pump_until(&mut apt, |s| s.detail.as_ref().is_some_and(|d| d.source.contains("apt-cache")), 5_000);
+        let detail = apt.detail.clone().unwrap_or_default();
+        checks.check("apt detail candidate version", detail.version == "2.10-6", detail.version.clone());
+        checks.check("apt detail repository origin", detail.origin.contains("deb.debian.org") && detail.origin.contains("trixie"), detail.origin.clone());
+        checks.check("apt detail repository url", detail.repository.as_deref() == Some("https://deb.debian.org/debian"), format!("{:?}", detail.repository));
+        checks.check("apt detail signature state", detail.trusted && detail.signature.contains("Signed APT repository"), detail.signature.clone());
+        checks.check("apt detail installed size", detail.installed_size.as_deref() == Some("281 KB"), format!("{:?}", detail.installed_size));
+        checks.check("apt detail publisher from maintainer", detail.publisher.as_deref().is_some_and(|p| p.contains("Santiago Vila")), format!("{:?}", detail.publisher));
+        checks.check("apt detail depends", detail.dependencies.iter().any(|d| d.starts_with("libc6")), format!("{:?}", detail.dependencies));
+
+        // Install through the privileged path, with real byte progress.
+        let calls_before = runner.calls().len();
+        checks.check("apt install accepted", apt.install("cowsay"), "refused");
+        let progressed = pump_until(&mut apt, |s| s.job.as_ref().is_some_and(|j| j.progress > 0.0), 5_000);
+        checks.check("apt download progress reported", progressed, "no progress");
+        pump_until(&mut apt, |s| s.job.as_ref().is_some_and(|j| j.finished()), 5_000);
+        checks.check("apt install finished", apt.job.as_ref().is_some_and(|j| j.status == JobStatus::Done), format!("{:?}", apt.job.as_ref().map(|j| j.status.clone())));
+        let calls = runner.calls();
+        let install_call = calls.iter().skip(calls_before).find(|c| c.contains("apt-get -y install cowsay"));
+        checks.check("apt install used fixed argv", install_call.is_some(), format!("{:?}", &calls[calls_before..]));
+        if privilege_mode(runner.as_ref()) == Privilege::Pkexec {
+            checks.check("apt install asked polkit via pkexec", install_call.is_some_and(|c| c.starts_with("pkexec apt-get -y install cowsay")), format!("{:?}", install_call));
+        }
+        checks.check("no shell was started", !calls.iter().any(|c| c.contains("sh -c") || c.starts_with("sh ")), format!("{:?}", calls.iter().filter(|c| c.contains("sh")).collect::<Vec<_>>()));
+        apt.clear_job();
+        pump_until(&mut apt, |s| !s.loading && s.rx.is_none(), 5_000);
+
+        // Remove through the same fixed argument list.
+        checks.check("apt remove accepted", apt.remove("hello"), "refused");
+        pump_until(&mut apt, |s| s.job.as_ref().is_some_and(|j| j.finished()), 5_000);
+        checks.check("apt remove finished", apt.job.as_ref().is_some_and(|j| j.status == JobStatus::Done), format!("{:?}", apt.job.as_ref().map(|j| j.status.clone())));
+        apt.clear_job();
+        pump_until(&mut apt, |s| !s.loading && s.rx.is_none(), 5_000);
+
+        // Lock, offline, refused authentication and missing package messages.
+        for (query, pkg, needle, label) in [
+            ("locked", "locked", "busy", "lock"),
+            ("offline", "offlinepkg", "No network connection", "offline"),
+            ("auth", "authpkg", "Authentication was cancelled or refused", "auth"),
+            ("ghost", "ghostpkg", "not found", "missing"),
+        ] {
+            checks.check(&format!("apt search {label} package"), apt.request_search(query), "refused");
+            pump_until(&mut apt, |s| s.package(pkg).is_some(), 5_000);
+            checks.check(&format!("apt {label} install accepted"), apt.install(pkg), "refused");
+            pump_until(&mut apt, |s| s.job.as_ref().is_some_and(|j| j.finished()), 5_000);
+            let message = match apt.job.as_ref().map(|j| j.status.clone()) {
+                Some(JobStatus::Failed(message)) => message,
+                other => format!("{other:?}"),
+            };
+            checks.check(&format!("apt {label} failure explained"), message.contains(needle), message.clone());
+            checks.check(&format!("apt {label} failure recorded"), apt.history.first().is_some_and(|h| !h.ok), "no entry");
+            pump_until(&mut apt, |s| !s.loading && s.rx.is_none(), 5_000);
+            apt.clear_job();
+        }
+
+        // Wrong ids never reach the package manager.
+        let calls_before = runner.calls().len();
+        checks.check("apt wrong id option refused", !apt.install("--help"), "accepted");
+        checks.check("apt wrong id shell text refused", !apt.install("cowsay;rm -rf /"), "accepted");
+        checks.check("apt wrong id remove refused", !apt.remove("-y"), "accepted");
+        checks.check("apt wrong id started no process", runner.calls().len() == calls_before, "process started");
+        checks.check("apt wrong id sets error", apt.last_error.is_some(), "no error");
+    }
+
+    // 12. APT without pkexec on a non-root host: refused before any process.
+    {
+        let runner = Arc::new(ScriptRunner::new());
+        runner.add("apt-get --version", 0, "apt 3.0.3 (amd64)\n");
+        runner.add("dpkg-query -W", 0, "");
+        runner.add("apt list --upgradable", 0, "Listing...\n");
+        runner.add("apt-cache search --names-only cowsay", 0, "cowsay - configurable talking cow\n");
+        let mode = privilege_mode(runner.as_ref());
+        let mut apt = Store::new(runner.clone());
+        pump_until(&mut apt, |s| s.loaded && !s.loading && s.rx.is_none(), 5_000);
+        apt.request_search("cowsay");
+        pump_until(&mut apt, |s| s.package("cowsay").is_some(), 5_000);
+        if mode == Privilege::None {
+            checks.check("apt install accepted without pkexec", apt.install("cowsay"), "refused");
+            pump_until(&mut apt, |s| s.job.as_ref().is_some_and(|j| j.finished()), 5_000);
+            let message = match apt.job.as_ref().map(|j| j.status.clone()) {
+                Some(JobStatus::Failed(message)) => message,
+                other => format!("{other:?}"),
+            };
+            checks.check("apt missing pkexec explained", message.contains("pkexec is missing"), message);
+        } else {
+            checks.check("privileged host runs apt directly or through pkexec", matches!(mode, Privilege::Root | Privilege::Pkexec), "unexpected privilege mode");
+            checks.check("apt install reaches runner on privileged host", apt.install("cowsay"), "refused");
+            pump_until(&mut apt, |s| s.job.as_ref().is_some_and(|j| j.finished()), 5_000);
+            checks.check("apt install without script fails cleanly", apt.job.as_ref().is_some_and(|j| matches!(j.status, JobStatus::Failed(_))), format!("{:?}", apt.job.as_ref().map(|j| j.status.clone())));
+        }
+    }
+
     let _ = std::fs::remove_file(&history);
     println!("\nstore self-test: {} passed, {} failed", checks.passed, checks.failed);
     if checks.failed == 0 { 0 } else { 1 }

@@ -45,7 +45,7 @@ Verified on this host (files + live runs):
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
-- Roadmap checker: 23 specifications, 116 paths.
+- Roadmap checker: 23 specifications, 117 paths.
 - `tests/run-all.sh`: 27 passed, 0 failed, 1 skipped after Batch B4 (B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; the explicit SKIP line names the 2 AI symlink tests skipped because this unprivileged Windows host cannot create symlinks).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
@@ -1704,3 +1704,60 @@ run**. No physical hardware was tested.
   B2 ISO predates these flags), so the guest probe stays TARGET-UNVERIFIED.
   Wi-Fi, Bluetooth, audio, temperature, battery and external-display hardware
   stay NOT TESTED. B5–B11 are not started.
+
+## Batch B5 — App Shelf / Store real package backend (18 December 2026)
+
+Status: **PARTIAL — host work done, real APT probe passed on WSL, QEMU guest
+probe not run**. No physical hardware was tested.
+
+- **APT backend hardening.** `shell/src/store.rs` runs APT through fixed
+  argument lists (no shell string): `apt-cache search --names-only`,
+  `apt-cache policy`, `apt-cache show`, `apt-cache depends`, `apt-get -y
+  install|remove`, `apt-get -y install --only-upgrade`, `apt-get -y upgrade`.
+  Package ids and search words are validated (no leading `-`, no shell
+  characters) before any process starts. `RealRunner` sets
+  `DEBIAN_FRONTEND=noninteractive` and `LC_ALL=C`.
+- **Authentication.** `stream_command_priv` runs directly as root; a normal
+  user goes through `pkexec` (policykit prompt). Without root or `pkexec` the
+  action fails before a process starts. A dismissed prompt (exit 126 or polkit
+  text) is shown as "Authentication was cancelled or refused."
+- **Progress and errors.** `apt-get` byte progress comes from `Need to get`
+  and `Get: ... [kB]` lines. `classify_failure` explains lock contention,
+  offline or failed fetch, missing package, interrupted dpkg, low disk space,
+  unmet dependencies and refused authentication, and falls back to the last
+  `E:` line.
+- **Catalog and trust.** Typing in the Store search box on the APT backend
+  queries `apt-cache search --names-only` and merges those results; a new
+  search replaces the old remote results. The detail panel shows the candidate
+  version, origin repository and URL, signature state from `apt-cache policy`
+  ("Signed APT repository, checked by apt (GPG)" or "Installed package; no
+  repository candidate"), installed size and Maintainer from `apt-cache show`,
+  and dependencies. Publisher, ratings and screenshots are never invented.
+- **Flatpak stays optional.** The sandbox filter is drawn only when the Flatpak
+  backend is in use; AetherOS ships APT without Flatpak, so Flathub and remote
+  controls stay hidden there. A removal bug was fixed: a package removed since
+  the last refresh no longer stays marked installed, and a completed refresh
+  no longer starts another refresh loop.
+- **Tests and fixtures.** `shell/tests/test_store.rs` has 8 parser tests
+  against recorded Debian trixie `apt-cache` output in `tests/fixtures/apt/`.
+  `--test-store` now has 121 checks (was 50), including scripted APT search,
+  detail, fixed argv, `pkexec`, lock/offline/refusal/missing-package failures
+  and wrong-id refusal. `tests/test_store.py` has 5 tests. New probe:
+  `aether-shell --store-probe [--store-package <name>]`.
+- **Verification (observed).**
+  - `cargo test --tests`: 608 passed, 0 failed across 24 binaries.
+  - `aether-shell --test-store`: 121 passed, 0 failed.
+  - `aether-shell --test-interactions`: 393 passed, 0 failed.
+  - `python tests/test_store.py`: 5 tests OK; `python tests/test_blueprint.py`:
+    6 tests OK; `python scripts/check-roadmap.py`: PASS (23 specifications,
+    117 paths).
+  - `bash tests/run-all.sh`: 27 passed, 0 failed, 1 skipped.
+  - WSL Debian 13.5 (root, real APT 3.0.4): `--test-store` 121 passed, 0
+    failed; `--store-probe` 16 passed, 0 failed. The probe read real metadata
+    (`hello` 2.10-5, origin `trixie/main (deb.debian.org)`, repository
+    `https://deb.debian.org/debian`, signed repository, 280 KB, Maintainer
+    Santiago Vila), refused wrong ids, installed `hello` and removed it again.
+- **Open items.** The QEMU guest probe of a rebuilt ISO was not run, so the
+  guest acceptance stays TARGET-UNVERIFIED. Offline and lock failures were
+  tested with scripted output and parser tests, not by cutting a guest's
+  network. No physical hardware was tested. B6–B11 are not started.

@@ -268,45 +268,42 @@ pub fn draw(
     } else {
         header_controls(store, theme, ty, ui, focus, content, cmds);
         let chips_y = content.top() + 52.0;
-        let chip_rect = Rect::from_min_size(Pos2::new(content.left(), chips_y), Vec2::new(116.0, 24.0));
-        let response = ui.interact(chip_rect, egui::Id::new("store-sandbox-filter"), Sense::click());
-        let focused = focus.register(response.id, chip_rect);
-        painter.rect_filled(
-            chip_rect,
-            theme.radii().component("switch"),
-            if store.only_sandboxed { theme.colors.accent_muted() } else { theme.colors.surface(1) },
-        );
-        painter.rect_stroke(
-            chip_rect,
-            theme.radii().component("switch"),
-            Stroke::new(1.0, if store.only_sandboxed { theme.colors.accent() } else { theme.colors.border_subtle() }),
-        );
-        painter.circle_filled(
-            Pos2::new(chip_rect.left() + 12.0, chip_rect.center().y),
-            2.5,
-            if store.only_sandboxed { theme.colors.accent() } else { theme.colors.text_tertiary() },
-        );
-        painter.text(
-            Pos2::new(chip_rect.left() + 20.0, chip_rect.center().y),
-            Align2::LEFT_CENTER,
-            "Sandboxed",
-            ty.regular(ty.caption),
-            if store.only_sandboxed { theme.colors.accent() } else { theme.colors.text_secondary() },
-        );
-        if focused {
-            widgets::focus_ring(&painter, theme, chip_rect);
-        }
-        if widgets::activated(ui.ctx(), &response, focused) {
-            store.only_sandboxed = !store.only_sandboxed;
-        }
-        if store.only_sandboxed && store.backend != store::Backend::Flatpak {
-            painter.text(
-                Pos2::new(chip_rect.right() + 12.0, chip_rect.center().y),
-                Align2::LEFT_CENTER,
-                "Only Flatpak packages are sandboxed",
-                ty.regular(ty.caption),
-                theme.colors.text_tertiary(),
+        // Flatpak is optional: the sandbox filter only exists when a Flatpak
+        // backend is actually installed and in use.
+        if store.backend == store::Backend::Flatpak {
+            let chip_rect = Rect::from_min_size(Pos2::new(content.left(), chips_y), Vec2::new(116.0, 24.0));
+            let response = ui.interact(chip_rect, egui::Id::new("store-sandbox-filter"), Sense::click());
+            let focused = focus.register(response.id, chip_rect);
+            painter.rect_filled(
+                chip_rect,
+                theme.radii().component("switch"),
+                if store.only_sandboxed { theme.colors.accent_muted() } else { theme.colors.surface(1) },
             );
+            painter.rect_stroke(
+                chip_rect,
+                theme.radii().component("switch"),
+                Stroke::new(1.0, if store.only_sandboxed { theme.colors.accent() } else { theme.colors.border_subtle() }),
+            );
+            painter.circle_filled(
+                Pos2::new(chip_rect.left() + 12.0, chip_rect.center().y),
+                2.5,
+                if store.only_sandboxed { theme.colors.accent() } else { theme.colors.text_tertiary() },
+            );
+            painter.text(
+                Pos2::new(chip_rect.left() + 20.0, chip_rect.center().y),
+                Align2::LEFT_CENTER,
+                "Sandboxed",
+                ty.regular(ty.caption),
+                if store.only_sandboxed { theme.colors.accent() } else { theme.colors.text_secondary() },
+            );
+            if focused {
+                widgets::focus_ring(&painter, theme, chip_rect);
+            }
+            if widgets::activated(ui.ctx(), &response, focused) {
+                store.only_sandboxed = !store.only_sandboxed;
+            }
+        } else {
+            store.only_sandboxed = false;
         }
 
         let inner = Rect::from_min_max(Pos2::new(list_rect.left(), chips_y + 34.0), list_rect.max);
@@ -359,12 +356,17 @@ fn header_controls(
     if response.has_focus() {
         widgets::focus_ring(&painter, theme, search);
     }
+    if response.changed() {
+        let query = store.search.clone();
+        store.request_search(&query);
+    }
     if !store.search.is_empty() {
         let clear = Rect::from_center_size(Pos2::new(search.right() - 12.0, search.center().y), Vec2::splat(16.0));
         let clear_response = ui.interact(clear, egui::Id::new("store-search-clear"), Sense::click());
         widgets::icon(&painter, Rect::from_center_size(clear.center(), Vec2::splat(8.0)), Icon::Close, theme.colors.text_tertiary());
         if clear_response.clicked() {
             store.search.clear();
+            store.request_search("");
         }
     }
     let refresh = Rect::from_min_size(Pos2::new(content.right() - 30.0, content.top() + 4.0), Vec2::new(26.0, 26.0));
@@ -817,18 +819,31 @@ fn detail(
         // Meta chips
         let mut y = hero.bottom() + 12.0;
         let mut x = hero.left();
+        let chip_source = loaded
+            .as_ref()
+            .map(|d| d.origin.clone())
+            .filter(|origin| !origin.is_empty())
+            .unwrap_or_else(|| package.origin.clone());
+        let chip_signature = loaded
+            .as_ref()
+            .map(|d| d.signature.clone())
+            .filter(|signature| !signature.is_empty())
+            .unwrap_or_else(|| {
+                if store.available() {
+                    store.backend.signature().to_string()
+                } else {
+                    "None".to_string()
+                }
+            });
+        let chip_trusted = loaded.as_ref().map_or(store.available(), |d| d.trusted);
         for (label, value, good) in [
             (
                 "Source",
-                format!("{} · {}", store.backend.label(), package.origin),
+                format!("{} · {}", store.backend.label(), chip_source),
                 store.available(),
             ),
             ("Sandbox", store.backend.sandbox().to_string(), store.backend == store::Backend::Flatpak),
-            (
-                "Signature",
-                if store.available() { "Verified at install".to_string() } else { "None".to_string() },
-                store.available(),
-            ),
+            ("Signature", chip_signature, chip_trusted),
         ] {
             let text = format!("{label}: {value}");
             let galley = painter.layout_no_wrap(text.clone(), ty.regular(ty.caption), theme.colors.text_secondary());
@@ -956,9 +971,21 @@ fn detail(
         let mut facts: Vec<(String, String)> = vec![
             ("Version".into(), package.version_label()),
             ("Branch".into(), if package.branch.is_empty() { "stable".into() } else { package.branch.clone() }),
-            ("Origin".into(), package.origin.clone()),
+            (
+                "Origin".into(),
+                loaded
+                    .as_ref()
+                    .map(|d| d.origin.clone())
+                    .filter(|origin| !origin.is_empty())
+                    .unwrap_or_else(|| package.origin.clone()),
+            ),
             ("Installed size".into(), loaded.as_ref().and_then(|d| d.installed_size.clone()).unwrap_or_else(|| store.format_size(&package))),
         ];
+        if let Some(detail) = &loaded {
+            if let Some(repository) = &detail.repository {
+                facts.push(("Repository".into(), repository.clone()));
+            }
+        }
         if let Some(detail) = &loaded {
             if let Some(runtime) = &detail.runtime {
                 facts.push(("Runtime".into(), runtime.clone()));
@@ -1022,13 +1049,24 @@ fn security_rows(package: &Package, detail: Option<&store::Detail>, store: &Stor
             access.join(" + ")
         }
     });
+    let origin = detail
+        .map(|d| d.origin.clone())
+        .filter(|origin| !origin.is_empty())
+        .unwrap_or_else(|| package.origin.clone());
     vec![
         (
             "Publisher".into(),
-            publisher.clone().unwrap_or_else(|| "Unknown - not shown by the remote".into()),
+            publisher.clone().unwrap_or_else(|| "Unknown - not reported by the package manager".into()),
             publisher.is_none(),
         ),
-        ("Package source".into(), format!("{} · {}", store.backend.label(), package.origin), !store.available()),
+        ("Package source".into(), format!("{} · {}", store.backend.label(), origin), !store.available()),
+        (
+            "Repository".into(),
+            detail
+                .and_then(|d| d.repository.clone())
+                .unwrap_or_else(|| "Not reported".into()),
+            false,
+        ),
         (
             "Sandbox".into(),
             detail.map(|d| d.sandbox.clone()).unwrap_or_else(|| store.backend.sandbox().into()),
@@ -1104,7 +1142,7 @@ fn empty_state(painter: &egui::Painter, theme: &Theme, ty: &Type, rect: Rect, se
             if available {
                 "Install an application from Discover and it appears here.".to_string()
             } else {
-                "Install Flatpak or use your distribution's package manager to enable installs.".to_string()
+                "No package manager backend was found. Install apt, dnf, flatpak or pacman to enable installs.".to_string()
             },
         ),
         _ => ("No applications match", "Try another search term or category.".to_string()),

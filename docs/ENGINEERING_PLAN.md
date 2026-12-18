@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3 and B4 are done; B5–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4 and B5 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run); B6–B11 are not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -131,7 +131,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B2 | Linux build, boot and session verification | P0 | B0, B1 | 3 | [x] Done (17 Dec 2026) |
 | B3 | Master blueprint and truth pass | P1 | B0 (final update after B2) | 4 | [x] Done (18 Dec 2026) |
 | B4 | Control Centre, System Health and Focus integration | P1 | B2 | 5 | [x] Done (18 Dec 2026) |
-| B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [ ] Not started |
+| B5 | App Shelf / Store real package backend | P1 | B2 | 6 | [x] Done (18 Dec 2026; PARTIAL: host and WSL probe, QEMU guest probe not run) |
 | B6 | Aether Rescue offline environment | P1 | B2 | 7 | [ ] Not started |
 | B7 | Aether Connect service | P1 | B2 | 8 | [ ] Not started |
 | B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [ ] Not started |
@@ -616,6 +616,27 @@ id; interaction assertions.
 **Completion criteria:** on the booted QEMU image the Store lists real
 packages, installs and removes one after confirmation, shows repository origin
 and signature state, and reports failures clearly; host tests pass.
+
+**Status:** PARTIAL (done on the host and WSL Debian 13.5; QEMU guest
+probe not run; no physical hardware tested).
+
+- `shell/src/store.rs`: fixed APT argv lists, id and search validation,
+  `pkexec` for non-root users, `apt-cache search/policy/show` parsing,
+  `apt-get` byte progress and failure messages (lock, offline, refused
+authentication, missing package, interrupted dpkg, disk space, dependencies).
+  No downloaded installers and no shell string.
+- `shell/src/screens/store.rs`: live `apt-cache` search on the APT backend,
+  repository URL and signature chip/rows from `apt-cache policy`, Maintainer
+  and installed size from `apt-cache show`; Flatpak sandbox filter hidden
+  without a Flatpak backend.
+- Tests: `aether-shell --test-store` 121 passed, 0 failed; `cargo test --test
+test_store` 8 passed (real Debian trixie fixtures in `tests/fixtures/apt/`);
+`python tests/test_store.py` 5 tests OK; `aether-shell --store-probe` on WSL
+Debian 13.5 passed with 0 failed (search, detail, origin/signature, wrong-id
+refusal, real install and removal of `hello`).
+- Not run: QEMU guest probe of a rebuilt ISO, physical hardware. Offline and
+lock failures were tested with scripted output and parser tests, not by
+cutting the network on a guest.
 
 ---
 

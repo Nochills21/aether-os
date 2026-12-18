@@ -1,0 +1,30 @@
+Package: hello
+Version: 2.10-5
+Installed-Size: 280
+Maintainer: Santiago Vila <sanvila@debian.org>
+Architecture: amd64
+Replaces: hello-debhelper (<< 2.9), hello-traditional
+Depends: libc6 (>= 2.38)
+Conflicts: hello-traditional
+Breaks: hello-debhelper (<< 2.9)
+Description-en: example package based on GNU hello
+ The GNU hello program produces a familiar, friendly greeting.  It
+ allows non-programmers to use a classic computer science tool which
+ would otherwise be unavailable to them.
+ .
+ Seriously, though: this is an example of how to do a Debian package.
+ It is the Debian version of the GNU Project's `hello world' program
+ (which is itself an example for the GNU Project).
+Description-md5: c4a4aec43084cfb4a44c959b27e3a6d6
+Homepage: https://www.gnu.org/software/hello/
+Tag: devel::debian, devel::examples, devel::lang:c, devel::lang:posix-shell,
+ devel::packaging, implemented-in::c, interface::commandline,
+ role::documentation, role::program, scope::utility, suite::debian,
+ suite::gnu
+Section: devel
+Priority: optional
+Filename: pool/main/h/hello/hello_2.10-5_amd64.deb
+Size: 53228
+MD5sum: 205bff7f0368ca10574c658af3cbb572
+SHA256: 4536aabbb75ec21ffe161099ee4b97274945770bdb0682e25ec322421211ca5e
+

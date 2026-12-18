@@ -170,6 +170,8 @@ pub struct Detail {
     pub sandbox: String,
     pub signature: String,
     pub trusted: bool,
+    /// Repository that provides the candidate version (apt policy URL).
+    pub repository: Option<String>,
     pub dependencies: Vec<String>,
     pub notes: Vec<String>,
     /// Where this detail came from: "flatpak info", "catalog copy", ...
@@ -255,6 +257,8 @@ pub struct Job {
     pub log: Vec<String>,
     pub started: Instant,
     pub cancellable: bool,
+    /// True once the post-mutation refresh has been started for this job.
+    pub refreshed: bool,
 }
 
 impl Job {
@@ -293,6 +297,8 @@ impl Runner for RealRunner {
     fn run(&self, program: &str, args: &[&str]) -> Result<RunOutput, String> {
         let output = Command::new(program)
             .args(args)
+            .env("DEBIAN_FRONTEND", "noninteractive")
+            .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .output()
             .map_err(|error| format!("{program}: {error}"))?;
@@ -312,6 +318,8 @@ impl Runner for RealRunner {
     ) -> Result<i32, String> {
         let mut child = Command::new(program)
             .args(args)
+            .env("DEBIAN_FRONTEND", "noninteractive")
+            .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -364,6 +372,7 @@ impl Runner for RealRunner {
 /// so the state machine can be exercised without touching the host's packages.
 pub struct ScriptRunner {
     scripted: Mutex<Vec<Scripted>>,
+    calls: Mutex<Vec<String>>,
 }
 
 pub struct Scripted {
@@ -375,7 +384,12 @@ pub struct Scripted {
 
 impl ScriptRunner {
     pub fn new() -> Self {
-        Self { scripted: Mutex::new(Vec::new()) }
+        Self { scripted: Mutex::new(Vec::new()), calls: Mutex::new(Vec::new()) }
+    }
+
+    /// Every program and argument list that was asked of this runner, in order.
+    pub fn calls(&self) -> Vec<String> {
+        self.calls.lock().unwrap().clone()
     }
 
     pub fn add(&self, contains: &str, code: i32, stdout: &str) {
@@ -407,6 +421,7 @@ impl ScriptRunner {
 
 impl Runner for ScriptRunner {
     fn run(&self, program: &str, args: &[&str]) -> Result<RunOutput, String> {
+        self.calls.lock().unwrap().push(format!("{program} {}", args.join(" ")).trim().to_string());
         match self.find(program, args) {
             Some((output, _, _)) => Ok(output),
             None => Err(format!("{program}: not scripted for {args:?}")),
@@ -420,6 +435,7 @@ impl Runner for ScriptRunner {
         cancel: &AtomicBool,
         on_line: &mut dyn FnMut(&str),
     ) -> Result<i32, String> {
+        self.calls.lock().unwrap().push(format!("{program} {}", args.join(" ")).trim().to_string());
         let (output, stream, delay) = match self.find(program, args) {
             Some(entry) => entry,
             None => return Err(format!("{program}: not scripted for {args:?}")),
@@ -449,6 +465,7 @@ pub enum Event {
     Progress(f32),
     Catalog { installed: Vec<Package>, updates: Vec<Package> },
     Remotes(Vec<Remote>),
+    Search(Vec<Package>),
     Detail(Box<Detail>),
     Finished { ok: bool, message: String, code: i32 },
 }
@@ -471,7 +488,11 @@ pub struct Store {
     pub last_error: Option<String>,
     pub loaded: bool,
     pub loading: bool,
+    pub search_pending: bool,
+    /// Last query sent to the package manager's own search (APT only).
+    pub remote_query: Option<String>,
     pub completed: Option<(String, bool, String)>,
+    remote_ids: Vec<String>,
     rx: Option<Receiver<Event>>,
     cancel: Arc<AtomicBool>,
     runner: Arc<dyn Runner>,
@@ -501,7 +522,10 @@ impl Store {
             last_error: None,
             loaded: false,
             loading: false,
+            search_pending: false,
+            remote_query: None,
             completed: None,
+            remote_ids: Vec::new(),
             rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             runner,
@@ -541,6 +565,46 @@ impl Store {
         });
     }
 
+    /// Ask the package manager for packages that match a search term. APT is
+    /// the only backend with a searchable remote index; other backends filter
+    /// the local catalog only. Returns true when a query was started or cleared.
+    pub fn request_search(&mut self, query: &str) -> bool {
+        if self.backend != Backend::Apt {
+            return false;
+        }
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            if self.remote_query.is_some() || !self.remote_ids.is_empty() {
+                self.drop_remote_results();
+                self.remote_query = None;
+                return true;
+            }
+            return false;
+        }
+        if !valid_search_query(trimmed) || self.remote_query.as_deref() == Some(trimmed) {
+            return false;
+        }
+        if self.search_pending
+            || self.rx.is_some()
+            || self.job.as_ref().is_some_and(|job| !job.finished())
+        {
+            return false;
+        }
+        self.remote_query = Some(trimmed.to_string());
+        self.search_pending = true;
+        let term = trimmed.to_string();
+        self.spawn(move |tx, runner| {
+            let found = search_apt(runner.as_ref(), &term).unwrap_or_default();
+            let _ = tx.send(Event::Search(found));
+        });
+        true
+    }
+
+    fn drop_remote_results(&mut self) {
+        let old = std::mem::take(&mut self.remote_ids);
+        self.catalog.retain(|p| !old.contains(&p.id) || p.installed);
+    }
+
     pub fn poll(&mut self) -> bool {
         let Some(rx) = self.rx.take() else { return false };
         let mut applied = false;
@@ -576,6 +640,27 @@ impl Store {
                 }
                 Ok(Event::Remotes(remotes)) => {
                     self.remotes = remotes;
+                    applied = true;
+                }
+                Ok(Event::Search(found)) => {
+                    self.drop_remote_results();
+                    for mut package in found {
+                        if self.catalog.iter().any(|p| p.id == package.id) {
+                            continue;
+                        }
+                        if let Some(installed) = self.installed.iter().find(|p| p.id == package.id) {
+                            package.installed = true;
+                            package.installed_version = Some(
+                                installed
+                                    .installed_version
+                                    .clone()
+                                    .unwrap_or_else(|| installed.version.clone()),
+                            );
+                        }
+                        self.remote_ids.push(package.id.clone());
+                        self.catalog.push(package);
+                    }
+                    self.search_pending = false;
                     applied = true;
                 }
                 Ok(Event::Detail(detail)) => {
@@ -627,6 +712,7 @@ impl Store {
         }
         if finished {
             self.loading = false;
+            self.search_pending = false;
             self.cancel.store(false, Ordering::Relaxed);
             if let Some(job) = &mut self.job {
                 if matches!(job.status, JobStatus::Running) {
@@ -634,10 +720,16 @@ impl Store {
                 }
             }
             // Refresh installed state after a mutation so cards tell the truth.
-            if self.job.as_ref().is_some_and(|job| {
+            // The flag keeps a completed refresh from starting another one.
+            let need_refresh = self.job.as_ref().is_some_and(|job| {
                 job.finished()
+                    && !job.refreshed
                     && matches!(job.kind, JobKind::Install | JobKind::Remove | JobKind::Update | JobKind::UpdateAll)
-            }) {
+            });
+            if need_refresh {
+                if let Some(job) = &mut self.job {
+                    job.refreshed = true;
+                }
                 self.refresh();
             }
         } else {
@@ -657,6 +749,11 @@ impl Store {
             if let Some(version) = installed_ids.get(&package.id) {
                 package.installed = true;
                 package.installed_version = Some(version.clone());
+            } else {
+                // A package removed since the last refresh must stop claiming
+                // to be installed.
+                package.installed = false;
+                package.installed_version = None;
             }
             if let Some(version) = update_ids.get(&package.id) {
                 package.version = version.clone();
@@ -819,12 +916,17 @@ impl Store {
             log: Vec::new(),
             started: Instant::now(),
             cancellable: true,
+            refreshed: false,
         });
         *self.jobs.lock().unwrap() += 1;
         true
     }
 
     pub fn install(&mut self, id: &str) -> bool {
+        if !valid_package_id(id) {
+            self.last_error = Some(format!("Invalid package id: {id}"));
+            return false;
+        }
         let Some(package) = self.package(id).cloned() else { return false };
         if package.installed {
             self.last_error = Some(format!("{} is already installed.", package.name));
@@ -843,15 +945,19 @@ impl Store {
                 let args = ["install", "-y", "--noninteractive", remote.as_str(), id.as_str()];
                 stream_command(runner, "flatpak", &args, cancel, tx)
             }
-            Backend::Apt => stream_command(runner, "apt-get", &["-y", "install", id.as_str()], cancel, tx),
-            Backend::Dnf => stream_command(runner, "dnf", &[ "-y", "install", id.as_str()], cancel, tx),
-            Backend::Pacman => stream_command(runner, "pacman", &["-S", "--noconfirm", id.as_str()], cancel, tx),
+            Backend::Apt => stream_command_priv(runner, "apt-get", &["-y", "install", id.as_str()], cancel, tx),
+            Backend::Dnf => stream_command_priv(runner, "dnf", &["-y", "install", id.as_str()], cancel, tx),
+            Backend::Pacman => stream_command_priv(runner, "pacman", &["-S", "--noconfirm", id.as_str()], cancel, tx),
             Backend::None => Err("No package backend is available on this system.".into()),
         });
         true
     }
 
     pub fn remove(&mut self, id: &str) -> bool {
+        if !valid_package_id(id) {
+            self.last_error = Some(format!("Invalid package id: {id}"));
+            return false;
+        }
         let Some(package) = self.package(id).cloned() else { return false };
         if !self.start_job(JobKind::Remove, id, &package.name) {
             return false;
@@ -862,15 +968,19 @@ impl Store {
         let id = id.to_string();
         self.run_stream_job(tx, cancel, move |runner, tx, cancel| match backend {
             Backend::Flatpak => stream_command(runner, "flatpak", &["uninstall", "-y", id.as_str()], cancel, tx),
-            Backend::Apt => stream_command(runner, "apt-get", &["-y", "remove", id.as_str()], cancel, tx),
-            Backend::Dnf => stream_command(runner, "dnf", &["-y", "remove", id.as_str()], cancel, tx),
-            Backend::Pacman => stream_command(runner, "pacman", &["-R", "--noconfirm", id.as_str()], cancel, tx),
+            Backend::Apt => stream_command_priv(runner, "apt-get", &["-y", "remove", id.as_str()], cancel, tx),
+            Backend::Dnf => stream_command_priv(runner, "dnf", &["-y", "remove", id.as_str()], cancel, tx),
+            Backend::Pacman => stream_command_priv(runner, "pacman", &["-R", "--noconfirm", id.as_str()], cancel, tx),
             Backend::None => Err("No package backend is available on this system.".into()),
         });
         true
     }
 
     pub fn update(&mut self, id: &str) -> bool {
+        if !valid_package_id(id) {
+            self.last_error = Some(format!("Invalid package id: {id}"));
+            return false;
+        }
         let name = self.package(id).map(|p| p.name.clone()).unwrap_or_else(|| id.to_string());
         if !self.start_job(JobKind::Update, id, &name) {
             return false;
@@ -881,9 +991,9 @@ impl Store {
         let id = id.to_string();
         self.run_stream_job(tx, cancel, move |runner, tx, cancel| match backend {
             Backend::Flatpak => stream_command(runner, "flatpak", &["update", "-y", id.as_str()], cancel, tx),
-            Backend::Apt => stream_command(runner, "apt-get", &["-y", "install", "--only-upgrade", id.as_str()], cancel, tx),
-            Backend::Dnf => stream_command(runner, "dnf", &["-y", "upgrade", id.as_str()], cancel, tx),
-            Backend::Pacman => stream_command(runner, "pacman", &["-S", "--noconfirm", id.as_str()], cancel, tx),
+            Backend::Apt => stream_command_priv(runner, "apt-get", &["-y", "install", "--only-upgrade", id.as_str()], cancel, tx),
+            Backend::Dnf => stream_command_priv(runner, "dnf", &["-y", "upgrade", id.as_str()], cancel, tx),
+            Backend::Pacman => stream_command_priv(runner, "pacman", &["-S", "--noconfirm", id.as_str()], cancel, tx),
             Backend::None => Err("No package backend is available on this system.".into()),
         });
         true
@@ -898,9 +1008,9 @@ impl Store {
         let tx = self.begin_stream();
         self.run_stream_job(tx, cancel, move |runner, tx, cancel| match backend {
             Backend::Flatpak => stream_command(runner, "flatpak", &["update", "-y"], cancel, tx),
-            Backend::Apt => stream_command(runner, "apt-get", &["-y", "upgrade"], cancel, tx),
-            Backend::Dnf => stream_command(runner, "dnf", &["-y", "upgrade"], cancel, tx),
-            Backend::Pacman => stream_command(runner, "pacman", &["-Syu", "--noconfirm"], cancel, tx),
+            Backend::Apt => stream_command_priv(runner, "apt-get", &["-y", "upgrade"], cancel, tx),
+            Backend::Dnf => stream_command_priv(runner, "dnf", &["-y", "upgrade"], cancel, tx),
+            Backend::Pacman => stream_command_priv(runner, "pacman", &["-Syu", "--noconfirm"], cancel, tx),
             Backend::None => Err("No package backend is available on this system.".into()),
         });
         true
@@ -933,7 +1043,7 @@ impl Store {
     }
 
     pub fn remove_remote(&mut self, name: &str) -> bool {
-        if name.is_empty() || name == "flathub-appstream" {
+        if !valid_remote_name(name) || name == "flathub-appstream" {
             return false;
         }
         if !self.start_job(JobKind::RemoteRemove, name, name) {
@@ -1042,12 +1152,209 @@ fn stream_command(
     cancel: &AtomicBool,
     tx: &Sender<Event>,
 ) -> Result<i32, String> {
-    runner.run_stream(program, args, cancel, &mut |line| {
+    let seen: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let total: Mutex<Option<u64>> = Mutex::new(None);
+    let got: Mutex<u64> = Mutex::new(0);
+    let code = runner.run_stream(program, args, cancel, &mut |line| {
         let _ = tx.send(Event::Line(line.to_string()));
         if let Some(percent) = percent_from_line(line) {
             let _ = tx.send(Event::Progress(percent));
         }
-    })
+        if let Some(bytes) = apt_need_bytes(line) {
+            *total.lock().unwrap() = Some(bytes);
+        }
+        if let Some(bytes) = apt_get_bytes(line) {
+            let mut got = got.lock().unwrap();
+            *got += bytes;
+            if let Some(total) = *total.lock().unwrap() {
+                if total > 0 {
+                    let fraction = (*got as f32 / total as f32 * 0.9).clamp(0.0, 0.9);
+                    let _ = tx.send(Event::Progress(fraction));
+                }
+            }
+        }
+        let mut seen = seen.lock().unwrap();
+        seen.push(line.to_string());
+        if seen.len() > 200 {
+            seen.remove(0);
+        }
+    })?;
+    if code == 0 || code == 130 {
+        return Ok(code);
+    }
+    let lines = seen.lock().unwrap().clone();
+    Err(classify_failure(code, &lines))
+}
+
+/// Run a package manager command that needs administrator rights. Root runs
+/// the command directly; a normal user goes through `pkexec` (polkit prompt).
+/// When neither is available the action is refused before any process starts.
+fn stream_command_priv(
+    runner: &dyn Runner,
+    program: &str,
+    args: &[&str],
+    cancel: &AtomicBool,
+    tx: &Sender<Event>,
+) -> Result<i32, String> {
+    match privilege_mode(runner) {
+        Privilege::Root => stream_command(runner, program, args, cancel, tx),
+        Privilege::Pkexec => {
+            let mut full = Vec::with_capacity(args.len() + 2);
+            full.push(program);
+            full.extend_from_slice(args);
+            stream_command(runner, "pkexec", &full, cancel, tx)
+        }
+        Privilege::None => Err(
+            "Administrator authentication is not available (pkexec is missing).".to_string(),
+        ),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Privilege {
+    Root,
+    Pkexec,
+    None,
+}
+
+#[cfg(unix)]
+fn is_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+#[cfg(not(unix))]
+fn is_root() -> bool {
+    false
+}
+
+/// How this process can obtain root for a package mutation.
+pub fn privilege_mode(runner: &dyn Runner) -> Privilege {
+    if is_root() {
+        return Privilege::Root;
+    }
+    if let Ok(output) = runner.run("pkexec", &["--version"]) {
+        if output.code == 0 {
+            return Privilege::Pkexec;
+        }
+    }
+    Privilege::None
+}
+
+/// Package ids are passed as one argv element. Reject anything that is not a
+/// plain package name so a value can never look like an option or a shell
+/// fragment.
+pub fn valid_package_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !id.starts_with('-')
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '_'))
+}
+
+pub fn valid_remote_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('-')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+pub fn valid_search_query(query: &str) -> bool {
+    let trimmed = query.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 64
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '+' | '.' | '-' | '_'))
+        && trimmed.split_whitespace().all(|word| !word.starts_with('-'))
+}
+
+/// Turn a failed package-manager run into a message a user can act on.
+pub fn classify_failure(code: i32, lines: &[String]) -> String {
+    let text = lines.join("\n").to_lowercase();
+    let has = |needle: &str| text.contains(needle);
+    if has("request dismissed") || has("not authorized") || has("error executing command as another user") {
+        return "Authentication was cancelled or refused.".to_string();
+    }
+    if code == 126 {
+        return "Authentication was cancelled or refused.".to_string();
+    }
+    if code == 127 && has("pkexec") {
+        return "Authentication failed: pkexec could not run the package manager.".to_string();
+    }
+    if has("could not get lock")
+        || has("unable to acquire the dpkg frontend lock")
+        || has("is another process using it")
+        || has("waiting for cache lock")
+    {
+        return "The package manager is busy. Wait for the other install or update to finish, then try again.".to_string();
+    }
+    if has("temporary failure resolving")
+        || has("could not resolve")
+        || has("failed to fetch")
+        || has("network is unreachable")
+        || has("unable to connect")
+        || has("connection failed")
+    {
+        return "No network connection to the package repository. Check the network and try again.".to_string();
+    }
+    if has("unable to locate package") {
+        return "Package not found in the configured repositories.".to_string();
+    }
+    if has("dpkg was interrupted") {
+        return "A previous package operation was interrupted. Run 'dpkg --configure -a' first.".to_string();
+    }
+    if has("you don't have enough free space") || has("no space left on device") {
+        return "Not enough free disk space for this package.".to_string();
+    }
+    if has("unmet dependencies") || has("has unmet dependencies") {
+        return "The package has unmet dependencies that cannot be installed.".to_string();
+    }
+    let error_line = lines
+        .iter()
+        .rev()
+        .map(|line| line.trim())
+        .find(|line| line.starts_with("E: ") || line.starts_with("Error:"));
+    match error_line {
+        Some(line) => format!("Package manager failed: {line}"),
+        None => format!("Package manager exited with status {code}"),
+    }
+}
+
+/// Total download size from apt-get's "Need to get 1,234 kB of archives."
+pub fn apt_need_bytes(line: &str) -> Option<u64> {
+    let line = line.trim();
+    let rest = line.strip_prefix("Need to get ")?;
+    let mut parts = rest.split_whitespace();
+    let number = parts.next()?;
+    let unit = parts.next().unwrap_or("");
+    parse_byte_amount(&format!("{number}{unit}"))
+}
+
+fn parse_byte_amount(value: &str) -> Option<u64> {
+    let cleaned = value.replace(',', "");
+    let digits_end = cleaned
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(cleaned.len());
+    let number: f64 = cleaned[..digits_end].parse().ok()?;
+    let unit = cleaned[digits_end..].trim();
+    let factor = match unit {
+        "B" | "" => 1.0,
+        "kB" | "KB" => 1024.0,
+        "MB" => 1024.0 * 1024.0,
+        "GB" => 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    Some((number * factor) as u64)
+}
+
+/// Downloaded bytes in an apt-get line: "Get:1 http://... hello 2.10 [56.8 kB]".
+pub fn apt_get_bytes(line: &str) -> Option<u64> {
+    let line = line.trim();
+    if !line.starts_with("Get:") {
+        return None;
+    }
+    let start = line.rfind('[')?;
+    let end = line[start..].find(']')? + start;
+    parse_byte_amount(line[start + 1..end].trim())
 }
 
 // ---------------------------------------------------------------------------
@@ -1341,6 +1648,172 @@ fn remote_name(origin: &str) -> String {
     }
 }
 
+/// Parsed `apt-cache policy` fields: installed and candidate versions and the
+/// repository that provides the candidate.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AptPolicy {
+    pub installed: Option<String>,
+    pub candidate: Option<String>,
+    pub repository: Option<String>,
+    pub repository_url: Option<String>,
+    pub priority: Option<String>,
+}
+
+pub fn parse_apt_policy(text: &str) -> AptPolicy {
+    let mut policy = AptPolicy::default();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if let Some(value) = line.strip_prefix("Installed:") {
+            let value = value.trim();
+            if !value.is_empty() && value != "(none)" {
+                policy.installed = Some(value.to_string());
+            }
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("Candidate:") {
+            let value = value.trim();
+            if !value.is_empty() && value != "(none)" {
+                policy.candidate = Some(value.to_string());
+            }
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(priority) = parts.next() else { continue };
+        let Some(url) = parts.next() else { continue };
+        if !priority.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file:/")) {
+            continue;
+        }
+        let suite = parts.next().unwrap_or("");
+        let host = url
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_start_matches("file://")
+            .split('/')
+            .next()
+            .unwrap_or(url);
+        policy.priority = Some(priority.to_string());
+        policy.repository_url = Some(url.to_string());
+        policy.repository = Some(if suite.is_empty() {
+            host.to_string()
+        } else {
+            format!("{suite} ({host})")
+        });
+    }
+    policy
+}
+
+/// Parsed `apt-cache show` fields. `Maintainer` is the archive's own metadata;
+/// nothing here is invented when the field is absent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AptShow {
+    pub version: Option<String>,
+    pub maintainer: Option<String>,
+    pub installed_size_kb: Option<u64>,
+    pub summary: String,
+    pub description: String,
+    pub depends: Vec<String>,
+}
+
+pub fn parse_apt_show(text: &str) -> AptShow {
+    let mut show = AptShow::default();
+    let mut in_description = false;
+    let mut long: Vec<String> = Vec::new();
+    for raw in text.lines() {
+        if in_description {
+            if let Some(rest) = raw.strip_prefix(' ') {
+                let value = rest.trim();
+                if value == "." {
+                    long.push(String::new());
+                } else if !value.is_empty() {
+                    long.push(value.to_string());
+                }
+                continue;
+            }
+            in_description = false;
+        }
+        let Some((key, value)) = raw.split_once(':') else { continue };
+        let value = value.trim();
+        match key.trim() {
+            "Version" if show.version.is_none() => show.version = Some(value.to_string()),
+            "Maintainer" if show.maintainer.is_none() => show.maintainer = Some(value.to_string()),
+            "Installed-Size" => show.installed_size_kb = value.parse().ok(),
+            "Depends" if show.depends.is_empty() => {
+                show.depends = value
+                    .split(',')
+                    .map(|item| item.trim().to_string())
+                    .filter(|item| !item.is_empty())
+                    .collect();
+            }
+            // Debian trixie prints `Description-en:` (and other translations)
+            // when the package carries translated descriptions.
+            key if key == "Description" || key.starts_with("Description-") => {
+                if show.summary.is_empty() {
+                    show.summary = value.to_string();
+                    in_description = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    let long_text = long.join(" ");
+    let long_text = long_text.trim();
+    show.description = if long_text.is_empty() {
+        show.summary.clone()
+    } else {
+        format!("{}: {}", show.summary, long_text)
+    };
+    show
+}
+
+/// `apt-cache search --names-only` rows: "name - summary".
+pub fn parse_apt_search(text: &str) -> Vec<Package> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with("W:") || line.starts_with("E:") || line.starts_with("N:") {
+                return None;
+            }
+            let (id, summary) = line.split_once(" - ")?;
+            let id = id.trim();
+            if !valid_package_id(id) {
+                return None;
+            }
+            Some(Package {
+                id: id.to_string(),
+                name: id.to_string(),
+                summary: summary.trim().to_string(),
+                version: String::new(),
+                branch: String::new(),
+                origin: "apt".into(),
+                size: None,
+                installed: false,
+                installed_version: None,
+                category: category_of(id),
+                publisher: None,
+                description: String::new(),
+            })
+        })
+        .take(120)
+        .collect()
+}
+
+fn search_apt(runner: &dyn Runner, query: &str) -> Result<Vec<Package>, String> {
+    if !valid_search_query(query) {
+        return Err("Invalid search term.".into());
+    }
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let mut args: Vec<&str> = vec!["search", "--names-only"];
+    args.extend(words);
+    let output = runner.run("apt-cache", &args)?;
+    if output.code != 0 {
+        return Ok(Vec::new());
+    }
+    Ok(parse_apt_search(&output.stdout))
+}
+
 fn apt_detail(runner: &dyn Runner, id: &str, known: Option<&Package>) -> Detail {
     let mut detail = Detail {
         id: id.to_string(),
@@ -1349,8 +1822,8 @@ fn apt_detail(runner: &dyn Runner, id: &str, known: Option<&Package>) -> Detail 
         description: known.map(|p| p.description.clone()).unwrap_or_default(),
         origin: "apt".into(),
         sandbox: Backend::Apt.sandbox().to_string(),
-        signature: Backend::Apt.signature().to_string(),
-        trusted: true,
+        signature: "Not checked yet".into(),
+        trusted: false,
         source: "apt-cache".to_string(),
         permissions: vec![
             "Native package: full user filesystem".into(),
@@ -1358,21 +1831,57 @@ fn apt_detail(runner: &dyn Runner, id: &str, known: Option<&Package>) -> Detail 
         ],
         ..Detail::default()
     };
-    if let Ok(depends) = runner.run("apt-cache", &["depends", id]) {
-        if depends.code == 0 {
-            for line in depends.stdout.lines() {
-                if let Some(value) = line.trim().strip_prefix("Depends: ") {
-                    detail.dependencies.push(value.to_string());
-                }
+    if let Ok(policy_out) = runner.run("apt-cache", &["policy", id]) {
+        if policy_out.code == 0 {
+            let policy = parse_apt_policy(&policy_out.stdout);
+            if let Some(candidate) = policy.candidate.clone() {
+                detail.version = candidate;
+            } else if let Some(installed) = policy.installed.clone() {
+                detail.version = installed;
+            }
+            if let Some(repo) = policy.repository.clone() {
+                detail.origin = repo;
+                detail.repository = policy.repository_url.clone();
+                detail.signature = "Signed APT repository, checked by apt (GPG)".into();
+                detail.trusted = true;
+            } else if policy.installed.is_some() {
+                detail.signature = "Installed package; no repository candidate".into();
+                detail.trusted = false;
+                detail.notes.push("No configured repository provides this package.".into());
             }
         }
     }
-    if let Ok(policy) = runner.run("apt-cache", &["policy", id]) {
-        if policy.code == 0 {
-            for line in policy.stdout.lines() {
-                let line = line.trim();
-                if let Some(value) = line.strip_prefix("Installed: ") {
-                    detail.version = value.to_string();
+    if let Ok(show_out) = runner.run("apt-cache", &["show", id]) {
+        if show_out.code == 0 {
+            let show = parse_apt_show(&show_out.stdout);
+            if let Some(maintainer) = show.maintainer {
+                detail.publisher = Some(maintainer);
+            }
+            if let Some(kb) = show.installed_size_kb {
+                detail.installed_size = Some(human_size(kb * 1024));
+            }
+            if detail.summary.is_empty() && !show.summary.is_empty() {
+                detail.summary = show.summary.clone();
+            }
+            if detail.description.is_empty() && !show.description.is_empty() {
+                detail.description = show.description.clone();
+            }
+            if detail.version.is_empty() {
+                if let Some(version) = show.version {
+                    detail.version = version;
+                }
+            }
+            if detail.dependencies.is_empty() && !show.depends.is_empty() {
+                detail.dependencies = show.depends;
+            }
+            detail.source = "apt-cache show/policy".into();
+        }
+    }
+    if let Ok(depends) = runner.run("apt-cache", &["depends", id]) {
+        if depends.code == 0 && detail.dependencies.is_empty() {
+            for line in depends.stdout.lines() {
+                if let Some(value) = line.trim().strip_prefix("Depends: ") {
+                    detail.dependencies.push(value.to_string());
                 }
             }
         }
@@ -1804,4 +2313,190 @@ fn _read_all(mut file: std::fs::File) -> Vec<u8> {
     let mut buffer = Vec::new();
     let _ = file.read_to_end(&mut buffer);
     buffer
+}
+
+/// `--store-probe [package]`: exercise the real package backend on a Linux
+/// host: search, detail (origin, repository, signature, size), wrong-id
+/// refusal, install a small package and remove it again. Returns 0 when every
+/// check passes.
+pub fn apt_probe(package: &str) -> i32 {
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut check = |name: &str, ok: bool, detail: String| {
+        if ok {
+            passed += 1;
+            println!("PASS  store-probe: {name}");
+        } else {
+            failed += 1;
+            println!("FAIL  store-probe: {name} ({detail})");
+        }
+    };
+    let runner: Arc<dyn Runner> = Arc::new(RealRunner);
+    let mut store = Store::new(runner);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !store.loaded && Instant::now() < deadline {
+        store.poll();
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    check(
+        "APT backend detected",
+        store.backend == Backend::Apt,
+        store.backend.label().to_string(),
+    );
+    check(
+        "installed packages listed",
+        !store.installed.is_empty(),
+        format!("{}", store.installed.len()),
+    );
+    println!("backend_note={}", store.backend_note);
+
+    // Search through apt-cache.
+    store.request_search(package);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        store.poll();
+        if store.remote_query.is_some() && !store.search_pending && !store.loading {
+            break;
+        }
+        if Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let found = store.catalog.iter().any(|p| p.id == package);
+    check(
+        "apt-cache search finds the package",
+        found,
+        format!("{} in catalog={}", store.catalog.len(), found),
+    );
+
+    // Detail: origin repository and signature state from apt-cache policy/show.
+    store.open(package);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while store.loading && Instant::now() < deadline {
+        store.poll();
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let detail = store.detail.clone().unwrap_or_default();
+    println!(
+        "detail package={} version={} origin={} repository={} signature={} installed_size={} publisher={}",
+        detail.name,
+        detail.version,
+        detail.origin,
+        detail.repository.clone().unwrap_or_else(|| "none".into()),
+        detail.signature,
+        detail.installed_size.clone().unwrap_or_else(|| "none".into()),
+        detail.publisher.clone().unwrap_or_else(|| "none".into()),
+    );
+    check("detail version from apt-cache", !detail.version.is_empty(), detail.version.clone());
+    check(
+        "detail shows repository origin",
+        detail.repository.is_some(),
+        detail.origin.clone(),
+    );
+    check(
+        "detail shows verified repository signature",
+        detail.trusted && detail.signature.contains("Signed"),
+        detail.signature.clone(),
+    );
+    check(
+        "detail shows installed size",
+        detail.installed_size.is_some(),
+        "none".into(),
+    );
+
+    // Wrong ids are refused before any process starts.
+    check(
+        "wrong id --help refused",
+        !store.install("--help"),
+        "accepted".to_string(),
+    );
+    check(
+        "wrong id with shell characters refused",
+        !store.install("hello;rm"),
+        "accepted".to_string(),
+    );
+    check(
+        "refused ids start no job",
+        store.job.is_none(),
+        "job started".to_string(),
+    );
+
+    // Make sure the package starts not installed.
+    if store.package(package).is_some_and(|p| p.installed) {
+        let removed = store.remove(package);
+        check("pre-clean remove accepted", removed, "refused".to_string());
+        if removed {
+            wait_for_job(&mut store, 180);
+            store.clear_job();
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while store.loading && Instant::now() < deadline {
+                store.poll();
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    }
+
+    // Install the small package, then remove it again.
+    let accepted = store.install(package);
+    check("install accepted", accepted, store.last_error.clone().unwrap_or_default());
+    if accepted {
+        wait_for_job(&mut store, 180);
+        let status = store.job.as_ref().map(|j| j.status.clone());
+        let ok = matches!(status, Some(JobStatus::Done));
+        check(
+            "install finished",
+            ok,
+            store
+                .job
+                .as_ref()
+                .map(|j| format!("{:?}", j.status))
+                .unwrap_or_else(|| "no job".into()),
+        );
+        // Wait for the automatic refresh after the mutation.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while store.loading && Instant::now() < deadline {
+            store.poll();
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        check(
+            "package now listed as installed",
+            store.package(package).is_some_and(|p| p.installed),
+            "not installed in catalog".to_string(),
+        );
+        store.clear_job();
+        if ok {
+            let removed = store.remove(package);
+            check("remove accepted", removed, "refused".to_string());
+            if removed {
+                wait_for_job(&mut store, 180);
+                let removed_ok = store.job.as_ref().is_some_and(|j| j.status == JobStatus::Done);
+                check("remove finished", removed_ok, "remove failed".to_string());
+                let deadline = Instant::now() + Duration::from_secs(30);
+                while store.loading && Instant::now() < deadline {
+                    store.poll();
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                check(
+                    "package no longer installed",
+                    store.package(package).is_some_and(|p| !p.installed),
+                    "still installed".to_string(),
+                );
+            }
+        }
+    }
+    println!("\nstore probe: {passed} passed, {failed} failed");
+    if failed == 0 { 0 } else { 1 }
+}
+
+fn wait_for_job(store: &mut Store, seconds: u64) {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        store.poll();
+        let done = store.job.as_ref().is_some_and(|j| j.finished());
+        if done || Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
