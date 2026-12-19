@@ -1,0 +1,10 @@
+unsigned baseline:
+c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f  dist/aetheros-0.0.1-amd64.iso
+1413529600 bytes
+signed copy:
+7ffe0f30f958b71b34b033f88c77b1064f48c63bcfd0e80acc56299ba05a4e05  dist/aetheros-0.0.1-amd64-signed.iso
+1428029440 bytes
+signed copy signature:
+64
+sidecar:
+7ffe0f30f958b71b34b033f88c77b1064f48c63bcfd0e80acc56299ba05a4e05  aetheros-0.0.1-amd64-signed.iso

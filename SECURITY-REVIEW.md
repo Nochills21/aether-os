@@ -110,8 +110,14 @@ for B9, so the QEMU ISO evidence predates these source fixes.
 - Firewall policy enforcement was observed indirectly in the B7 guest (drop
   log); the printing/mDNS toggle UI, AppArmor enforcement and a fresh image
   with B9 changes are TARGET-UNVERIFIED.
-- Secure Boot, signed artefacts, physical installs and physical hardware remain
-  NOT TESTED / PLANNED; no signed release artefact exists yet (B10/B11).
+- Secure Boot signing follow-up (19 December 2026): the vendor chain
+  (Microsoft-signed shim -> Debian-signed GRUB/kernel) is verified; the signed
+  ISO copy adds local AetherOS MOK signatures on GRUB/kernel/`efi.img` plus a
+  detached Ed25519 release signature. QEMU/KVM OVMF Secure Boot passed on both
+  the unsigned baseline and the signed copy. Physical Secure Boot, the MOK
+  enrolment screen, installed-system Secure Boot and production key custody
+  remain NOT TESTED; the unsigned baseline stays unsigned. Evidence:
+  `release/secure-boot-2026-12-19/REPORT.md`, `docs/SECURE_BOOT_SIGNING.md`.
 - No real second device, phone, avahi daemon or opened firewall port was
   exercised for Connect; Bluetooth/mDNS/inter-machine behaviour is NOT TESTED.
 - The dependency advisories F-01, F-03 and F-10 stay open until the build

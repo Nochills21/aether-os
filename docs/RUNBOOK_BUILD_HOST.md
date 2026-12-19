@@ -16,9 +16,9 @@ records the real host run and the remaining static/archive checks. Evidence:
 
 | Claim | Status | Evidence |
 |---|---|---|
-| Every apt package name is in trixie for amd64 | **PASS** | 60/60 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,824 packages, re-checked 11 December 2026; five X11/OpenGL headers added for the Aether shell) |
+| Every apt package name is in trixie for amd64 | **PASS** | 61/61 names found in `dists/trixie/main/binary-amd64/Packages.gz` (68,824 packages, re-checked 11 December 2026; five X11/OpenGL headers added for the Aether shell; `sbsigntool` added for Secure Boot signing on 19 December 2026) |
 | The script parses | **PASS** | `bash -n scripts/bootstrap-debian.sh` |
-| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 30 passed, 0 failed, 0 skipped after B9 (B8 recorded 29, B6 recorded 28, B4 recorded 27 passed with 1 skipped, B3 recorded 26, B1/B2 recorded 25; no section skipped on this run) |
+| The repository gate passes with it | **PASS** | `bash tests/run-all.sh` → 31 passed, 0 failed, 1 skipped after Secure Boot signing (2 AI symlink tests skipped on Windows); B9 recorded 30, B8 recorded 29, B6 recorded 28, B4 recorded 27 passed with 1 skipped, B3 recorded 26, B1/B2 recorded 25 |
 | `--dry-run` mutates nothing | **PASS** (inspection) | every mutating command is wrapped in `run()` or sits in an `if [ "$DRY_RUN" -eq 0 ]` branch |
 | A failed tool check exits non-zero | **PASS** (inspection) | `check()` counts failures; the script exits 1 when the count is non-zero. The same helper text was run in isolation and exited 1 on a false check |
 | One unresolvable name does not abort the install | **PASS** (automated, real code path) | `tests/test_bootstrap.py` sources `scripts/bootstrap-debian.sh` and calls its `plan_packages()` with a stub `apt-cache` first on `PATH`: `just` is reported missing, the other required names still reach the install set, `syslinux-efi` and `libssl-dev` warn and skip, and the call returns 0. 2 tests, OK |
@@ -28,9 +28,10 @@ records the real host run and the remaining static/archive checks. Evidence:
 | Build host and QEMU boot (`--no-cosmic`) | **PASS in QEMU only** | B2 built clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…`; final ISO passed UEFI and BIOS boot, wizard, lock screen and `nomodeset` failure path in QEMU/KVM. No physical hardware was tested. Evidence: `release/b2-2026-12-17/B2_REPORT.md` |
 | COSMIC builds with Debian's rustc 1.85.1 | **NOT TESTED** | requires the checkout and a full build |
 
-No package name needed a correction: all 60 resolve in trixie main amd64. The
+No package name needed a correction: all 61 resolve in trixie main amd64. The
 five X11/OpenGL development headers added on 11 December 2026 were checked
-against the same index. One
+against the same index; `sbsigntool` was added for Secure Boot signing on
+19 December 2026. The script also checks `sbsign` and `sbverify`. One
 behaviour did change, from the earlier draft of the script: `just` was treated
 as a soft install and is now a hard requirement, because the archive confirms it
 as `just 1.40.0-1+b1` (amd64). The interactive confirmation prompt for
@@ -113,10 +114,11 @@ What it does, in order:
    runs `apt-get full-upgrade` with conffile prompts keeping the old files. That
    is a real in-place upgrade, with the usual risk; a fresh trixie image is
    preferable.
-3. **Packages.** The 60 names checked above, in three groups. 33 required:
+3. **Packages.** The 61 names checked above, in three groups. 34 required:
    live-build, debootstrap, squashfs-tools, xorriso, the syslinux and grub-efi
-   packages named in `build/live/auto/config`, dosfstools, mtools, QEMU with
-   OVMF, `just`, the compilers `build-iso.sh` preflights, and `libwayland-dev`.
+   packages named in `build/live/auto/config`, `sbsigntool` for Secure Boot
+   signing, dosfstools, mtools, QEMU with OVMF, `just`, the compilers
+   `build-iso.sh` preflights, and `libwayland-dev`.
    2 optional: `syslinux-efi` and `qemu-system-gui`. 23 dev: the `-dev`
    headers a COSMIC build needs first, plus the X11, XInput, cursor, RandR and
    OpenGL headers the Aether shell needs on Linux. `cargo` and `rustc` join

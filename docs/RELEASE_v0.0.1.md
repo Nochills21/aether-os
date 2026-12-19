@@ -1,5 +1,21 @@
 # AetherOS 0.0.1 — release notes
 
+> **Secure Boot signing — 19 December 2026:** The unsigned candidate
+> `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f` above is
+> unchanged, and `dist/aetheros-0.0.1-amd64.iso` stays the unsigned baseline. A
+> signed copy was produced at `dist/aetheros-0.0.1-amd64-signed.iso`
+> (1,428,029,440 bytes, SHA-256
+> `7ffe0f30f958b71b34b033f88c77b1064f48c63bcfd0e80acc56299ba05a4e05`) with
+> additive AetherOS MOK signatures on GRUB, `/boot/grub/efi.img` and the live
+> kernels, plus a detached Ed25519 release signature. The vendor chain is a
+> Microsoft-signed shim (UEFI CA 2011/2023) plus Debian-signed GRUB and kernel.
+> Secure Boot checks passed (12/0), ISO structure checks passed (47), and the
+> unsigned baseline and signed copy both reached the live desktop under QEMU/KVM
+> OVMF Secure Boot. **Physical Secure Boot, MOK enrolment, installed-system
+> Secure Boot and physical hardware are NOT TESTED; the keys are local test
+> keys, not a production signing service.** See `docs/SECURE_BOOT_SIGNING.md`
+> and `release/secure-boot-2026-12-19/REPORT.md`.
+
 > **Batch B11 handoff — 19 December 2026:** No new image was built after Batch
 > B10; the candidate remains `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
 > (1,413,529,600 bytes; `--no-cosmic`; 1093 packages). Batch B11 delivers the
@@ -7,8 +23,9 @@
 > and report `TEST-PLAN.md` / `TEST-REPORT.md`, the final host gate (30 passed,
 > 0 failed, 0 skipped), docs checks and a fresh QEMU/KVM UEFI live desktop
 > smoke check on the candidate. **Release 1 is not qualified:** no physical
-> hardware was tested, the image is unsigned and not bit-for-bit reproducible,
-> and the open items remain as listed in the final report.
+> hardware was tested, the unsigned baseline remains unsigned and not
+> bit-for-bit reproducible, and the open items remain as listed in the final
+> report.
 
 > **Batch B10 update — 19 December 2026:** The image described on this page
 > (`fcb04757…`, 15 December 2026) and the B2 candidate stay preserved. Batch

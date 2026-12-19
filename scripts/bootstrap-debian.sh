@@ -53,6 +53,7 @@ APT_REQUIRED=(
     live-build debootstrap squashfs-tools xorriso
     isolinux syslinux syslinux-common
     grub-efi-amd64 grub-efi-amd64-bin grub-pc-bin
+    sbsigntool
     dosfstools mtools
     qemu-system-x86 qemu-utils ovmf
     just build-essential pkg-config clang mold libwayland-dev
@@ -371,6 +372,8 @@ PROFILE
     check_dir "/usr/lib/grub/x86_64-efi"
     check "x86_64 emulator" qemu-system-x86_64 --version
     check "qemu-img"        qemu-img --version
+    check "sbsign"          sbsign --version
+    check "sbverify"        sbverify --version
     check_file "/usr/share/OVMF/OVMF_CODE.fd"
     check "cargo"           cargo --version
     check "rustc"           rustc --version

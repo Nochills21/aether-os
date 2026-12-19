@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7, B8, B9 and B10 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9: security review completed (`SECURITY-REVIEW.md`, no open critical/high finding; Connect discovery/pairing/transfer hardening, gitleaks allowlists, osv-scanner advisories explained with owners and mitigations, Kiln/Klim exclusion test in the gate; fresh full live-build not repeated); B10: fresh full live-build ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages, `check-iso.sh` 47 checks passed, WSL gate 30 passed / 0 failed / 1 skipped), five-stage `scripts/qa-install.sh` regression passed on the fresh ISO in QEMU/KVM, 4 GB and 8 GB performance profiles plus installed-disk login measured in QEMU/KVM (boot to desktop 46.00 s / 46.51 s, idle RAM 577/603 MB PARTIAL, idle CPU 1.81/1.93 % PASS; window cycles and GUI launch not measured), release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, ISO unsigned and not bit-for-bit reproducible); B11: handoff and final report completed (`TEST-PLAN.md`, `TEST-REPORT.md`, `release/b11-2026-12-19/FINAL_REPORT.md`; final host gate 30 passed / 0 failed / 0 skipped, docs checks passed, final QEMU/KVM UEFI live desktop smoke passed; no image change; Release 1 not qualified, physical hardware NOT TESTED).**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7, B8, B9 and B10 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9: security review completed (`SECURITY-REVIEW.md`, no open critical/high finding; Connect discovery/pairing/transfer hardening, gitleaks allowlists, osv-scanner advisories explained with owners and mitigations, Kiln/Klim exclusion test in the gate; fresh full live-build not repeated); B10: fresh full live-build ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages, `check-iso.sh` 47 checks passed, WSL gate 30 passed / 0 failed / 1 skipped), five-stage `scripts/qa-install.sh` regression passed on the fresh ISO in QEMU/KVM, 4 GB and 8 GB performance profiles plus installed-disk login measured in QEMU/KVM (boot to desktop 46.00 s / 46.51 s, idle RAM 577/603 MB PARTIAL, idle CPU 1.81/1.93 % PASS; window cycles and GUI launch not measured), release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, ISO unsigned and not bit-for-bit reproducible); B11: handoff and final report completed (`TEST-PLAN.md`, `TEST-REPORT.md`, `release/b11-2026-12-19/FINAL_REPORT.md`; final host gate 30 passed / 0 failed / 0 skipped, docs checks passed, final QEMU/KVM UEFI live desktop smoke passed; no image change; Release 1 not qualified, physical hardware NOT TESTED); Secure Boot signing follow-up (19 December 2026): signed ISO copy with additive AetherOS MOK and detached Ed25519 release signatures, vendor chain verified, QEMU/KVM OVMF Secure Boot live desktop PASS on unsigned baseline and signed copy; host gate 31 passed, 0 failed, 1 skipped (2 AI symlink tests skipped on Windows); unsigned baseline preserved, physical Secure Boot/MOK enrolment/installed-system boot NOT TESTED.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -1048,9 +1048,20 @@ screendump 1280x800, 94 colours, dark 0.78). Raw outputs are in
 `release/b11-2026-12-19/final/`. No image or source code changed after B10.
 The working tree is clean except the pre-existing untracked `tmp/`; no
 symlinks, ISOs, build outputs or temporary files are tracked. **Not done / open:**
-all physical hardware and physical performance are NOT TESTED; the ISO is
-unsigned; Release 1 is not qualified; the remaining blockers and evidence
-paths are listed in `release/b11-2026-12-19/FINAL_REPORT.md`.
+all physical hardware and physical performance are NOT TESTED; the unsigned
+baseline remains unsigned; Release 1 is not qualified; the remaining blockers
+and evidence paths are listed in `release/b11-2026-12-19/FINAL_REPORT.md`.
+
+**Secure Boot signing follow-up (19 December 2026).** Implemented key
+generation, additive `sbsign` signing on GRUB and live kernels, El Torito
+`efi.img` update, ISO repack, Ed25519 release signing, chain verification and a
+QEMU OVMF Secure Boot driver. Plan and commands are in
+`docs/SECURE_BOOT_SIGNING.md`; evidence is in
+`release/secure-boot-2026-12-19/REPORT.md`. The unsigned baseline stays
+unchanged; the signed copy passed 12/0 Secure Boot checks, 47 check-iso checks
+and Ed25519 verify; QEMU/KVM OVMF Secure Boot reached the live desktop on both
+images. Physical Secure Boot, MOK enrolment, installed-system Secure Boot and
+production key custody are NOT TESTED.
 
 ---
 

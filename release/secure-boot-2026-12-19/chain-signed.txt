@@ -1,0 +1,15 @@
+PASS  vendor signature on shim (/EFI/boot/bootx64.efi) (Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023)
+PASS  vendor signature on GRUB (/EFI/boot/grubx64.efi) (Debian Secure Boot CA)
+PASS  AetherOS MOK signature on GRUB (/EFI/boot/grubx64.efi)
+PASS  El Torito efi.img shim matches /EFI/boot/bootx64.efi
+PASS  El Torito efi.img GRUB matches /EFI/boot/grubx64.efi
+PASS  vendor signature on GRUB inside /boot/grub/efi.img (Debian Secure Boot CA)
+PASS  AetherOS MOK signature on GRUB inside /boot/grub/efi.img
+PASS  vendor signature on shim inside /boot/grub/efi.img (Microsoft Corporation UEFI CA 2011|Microsoft UEFI CA 2023)
+PASS  vendor signature on kernel (/live/vmlinuz) (Debian Secure Boot CA)
+PASS  AetherOS MOK signature on kernel (/live/vmlinuz)
+PASS  vendor signature on kernel (/live/vmlinuz-6.12.117+deb13-amd64) (Debian Secure Boot CA)
+PASS  AetherOS MOK signature on kernel (/live/vmlinuz-6.12.117+deb13-amd64)
+
+secure-boot: 12 passed, 0 failed
+check-secure-boot: PASS

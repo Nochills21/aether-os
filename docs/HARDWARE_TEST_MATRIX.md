@@ -57,6 +57,12 @@ Status values: `NOT TESTED`, `PASS`, `PARTIAL`, `FAIL`.
 A VM proves that the image boots, installs and runs the desktop. It never proves
 physical compatibility, and it can never move a row above to VERIFIED.
 
+Secure Boot note (19 December 2026): QEMU/KVM with OVMF Secure Boot
+(Microsoft and Debian keys) booted the unsigned baseline and the signed ISO
+copy to the live desktop. That is virtual firmware only. **Physical Secure
+Boot and MOK enrolment remain NOT TESTED**, and no physical row moves. See
+`release/secure-boot-2026-12-19/REPORT.md`.
+
 | Hypervisor | Boot | Install | Desktop | Suspend | Status |
 |---|---|---|---|---|---|
 | QEMU/KVM, UEFI | — | — | — | — | NOT TESTED |

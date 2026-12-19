@@ -13,11 +13,13 @@ ISO_NAME="aetheros-0.0.1-amd64.iso"
 SKIP_COSMIC=0
 CLEAN=0
 NO_COSMIC=0
+SIGN=0
 for arg in "$@"; do
     case "$arg" in
         --skip-cosmic) SKIP_COSMIC=1 ;;
         --no-cosmic) NO_COSMIC=1 ;;
         --clean) CLEAN=1 ;;
+        --sign) SIGN=1 ;;
         *) echo "unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
@@ -340,6 +342,21 @@ umount "$SQ_MNT"
 umount "$ISO_MNT"
 rmdir "$SQ_MNT" "$ISO_MNT"
 trap - EXIT
+
+step "release signing"
+if [ "$SIGN" -eq 1 ]; then
+    SIGNING_DIR="${AETHER_SIGNING_DIR:-}"
+    [ -n "$SIGNING_DIR" ] || die "--sign needs AETHER_SIGNING_DIR (run scripts/secure-boot-keygen.sh --out DIR)"
+    SIGNED_ISO="$ROOT/dist/aetheros-0.0.1-amd64-signed.iso"
+    bash "$ROOT/scripts/sign-iso.sh" \
+        --iso "$ROOT/dist/$ISO_NAME" --keys "$SIGNING_DIR" --out "$SIGNED_ISO" \
+        --release-key "$SIGNING_DIR/aetheros-release.key" \
+        --release-pub "$SIGNING_DIR/aetheros-release.pub"
+    echo "signed ISO: $SIGNED_ISO"
+else
+    echo "release: UNSIGNED baseline; no AetherOS MOK or release signature."
+    echo "         Run scripts/sign-iso.sh or rebuild with --sign and AETHER_SIGNING_DIR=DIR."
+fi
 
 echo
 echo "ISO:      $ROOT/dist/$ISO_NAME"

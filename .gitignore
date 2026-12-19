@@ -39,3 +39,8 @@ build/live/config/includes.chroot/usr/share/xdg-desktop-portal/
 # Logs, backups and editor files
 *.log
 *.bak
+
+# Signing private keys must never be committed
+*.key
+*.p12
+*.pfx

@@ -5,17 +5,24 @@ image. AetherOS has no web pages, no browser UI and no hosted web preview, so
 the browser, Lighthouse, axe-core, responsive-width and linkinator items do not
 apply. The equivalent desktop evidence is the Rust shell interaction suite,
 design-token lint + contrast proofs, and QEMU/KVM guest runs. Every result is
-saved under `release/b2-2026-12-17/`, `release/b10-2026-12-18/` or
-`release/b11-2026-12-19/`.
+saved under `release/b2-2026-12-17/`, `release/b10-2026-12-18/`,
+`release/b11-2026-12-19/` or `release/secure-boot-2026-12-19/`.
 
 ## Scope and environments
 
 - Host: Windows 11 host + WSL2 Debian 13.5 (trixie), QEMU 10.0.13 with KVM,
   OVMF 2025.02, rustc/cargo 1.85.1.
-- Candidate image: `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes,
-  SHA-256 `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`.
-- **Physical hardware is NOT TESTED.** No physical boot, install, GPU, Wi-Fi,
-  Bluetooth, audio, suspend, external display or battery run exists.
+- Unsigned baseline candidate: `dist/aetheros-0.0.1-amd64.iso`,
+  1,413,529,600 bytes, SHA-256
+  `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
+  (unchanged).
+- Signed copy: `dist/aetheros-0.0.1-amd64-signed.iso`, 1,428,029,440 bytes,
+  SHA-256 `7ffe0f30f958b71b34b033f88c77b1064f48c63bcfd0e80acc56299ba05a4e05`;
+  adds AetherOS MOK signatures to GRUB/kernel while keeping the vendor chain,
+  plus a detached Ed25519 release signature.
+- **Physical hardware and physical Secure Boot are NOT TESTED.** No physical
+  boot, install, GPU, Wi-Fi, Bluetooth, audio, suspend, external display,
+  battery run, physical UEFI Secure Boot boot or MokManager enrolment exists.
 
 ## Journeys and edge cases
 
@@ -39,6 +46,8 @@ saved under `release/b2-2026-12-17/`, `release/b10-2026-12-18/` or
 | Performance (QEMU) | 4 GB and 8 GB profiles, idle RAM/CPU, diskstats, launch times, window cycles | Measured QEMU numbers recorded; idle RAM PARTIAL; window cycles NOT MEASURED | `design/renders/perf/LINUX_BASELINE.md` |
 | Security checks | gitleaks with allowlists, osv-scanner, Kiln/Klim exclusion | No open critical/high; advisories explained; exclusion test passes | `SECURITY-REVIEW.md`; `tests/test_no_kiln_klim.py` |
 | Final handoff (B11) | Fresh host gate, docs checks, committed-tree audit, fresh QEMU live boot smoke | Gate 30 passed / 0 failed / 0 skipped; docs checks pass; live desktop pass | `release/b11-2026-12-19/final/` |
+| Secure Boot chain and signatures | `check-secure-boot.sh` on unsigned baseline and signed copy; Ed25519 release verify; tamper test | Unsigned 8/0 vendor chain; signed 12/0 with AetherOS MOK on GRUB/efi.img/kernels; Ed25519 verify PASS; physical Secure Boot NOT TESTED | `release/secure-boot-2026-12-19/REPORT.md`, `chain-unsigned.txt`, `chain-signed.txt`, `release-verify.txt` |
+| QEMU OVMF Secure Boot live boot | OVMF Secure Boot vars with Microsoft + Debian keys; boot unsigned baseline and signed copy | Both reach a 1280x800 painted desktop (94 colours); virtual firmware only, physical Secure Boot NOT TESTED | `release/secure-boot-2026-12-19/qa-signed-results.txt`, `qa-unsigned-results.txt`, `qa-signed-firmware.txt` |
 
 ## Web-only items set aside
 
@@ -68,4 +77,16 @@ bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso /srv/aether-b11/qa --on
 # Full installer regression and QEMU performance profiles
 bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso /srv/aether-b10/regression
 bash scripts/qa-perf.sh dist/aetheros-0.0.1-amd64.iso /srv/aether-b10/perf --settle 120 --window 300
+
+# Secure Boot signing and QEMU OVMF Secure Boot (WSL Debian 13.5, root)
+bash scripts/secure-boot-keygen.sh --out /srv/aether-sb-keys
+bash scripts/sign-iso.sh --iso dist/aetheros-0.0.1-amd64.iso \
+  --keys /srv/aether-sb-keys --out dist/aetheros-0.0.1-amd64-signed.iso \
+  --release-key /srv/aether-sb-keys/aetheros-release.key \
+  --release-pub /srv/aether-sb-keys/aetheros-release.pub
+bash scripts/check-secure-boot.sh dist/aetheros-0.0.1-amd64-signed.iso \
+  --mok-cert /srv/aether-sb-keys/aetheros-mok.crt --require-aetheros
+bash scripts/sign-release.sh verify dist/aetheros-0.0.1-amd64-signed.iso \
+  --pub /srv/aether-sb-keys/aetheros-release.pub
+bash scripts/qa-secure-boot.sh dist/aetheros-0.0.1-amd64-signed.iso /srv/aether-sb-qa
 ```

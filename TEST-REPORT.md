@@ -4,7 +4,11 @@ Date: 19 December 2026. Branch: `mission/aether-os-2026-12`.
 Test plan: `TEST-PLAN.md`. Candidate image:
 `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes, SHA-256
 `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
-(unchanged since Batch B10; B11 changes docs and evidence only).
+(unchanged since Batch B10; B11 changes docs and evidence only). The Secure
+Boot signing follow-up (19 December 2026) leaves that unsigned baseline
+unchanged and adds the signed copy `dist/aetheros-0.0.1-amd64-signed.iso`,
+1,428,029,440 bytes, SHA-256
+`7ffe0f30f958b71b34b033f88c77b1064f48c63bcfd0e80acc56299ba05a4e05`.
 
 ## Final B11 run (raw outputs in `release/b11-2026-12-19/final/`)
 
@@ -20,6 +24,29 @@ Test plan: `TEST-PLAN.md`. Candidate image:
 | `scripts/check-iso.sh` on candidate ISO | 47 PASS, all checks passed | `final/check-iso.log` |
 | Final QEMU/KVM UEFI live desktop smoke (`qa-install.sh --only live`) | exit 0, `qa-install: OK`; `PASS live: UEFI ISO boot reaches a live desktop (screendump)` — 1280x800, 94 colours, dark 0.78 | `final/qa-live.log`, `final/qa-live-results.txt`, `final/qa-live-desktop.png` |
 
+## Secure Boot signing follow-up (19 December 2026)
+
+Raw outputs are in `release/secure-boot-2026-12-19/`.
+
+| Check | Result | Raw output |
+|---|---|---|
+| `python tests/test_secure_boot.py` | 5 tests OK | `release/secure-boot-2026-12-19/docs-checks.txt` |
+| `bash tests/run-all.sh` | **31 passed, 0 failed, 1 skipped** (2 AI symlink tests skipped on Windows) | `release/secure-boot-2026-12-19/gate.txt` |
+| `python scripts/check-roadmap.py` | PASS (23 specifications, 131 paths) | `release/secure-boot-2026-12-19/docs-checks.txt` |
+| `python tests/test_blueprint.py` | 6 tests OK | `release/secure-boot-2026-12-19/docs-checks.txt` |
+| `python tests/check_counts.py` | PASS (46 claims over 16 files) | `release/secure-boot-2026-12-19/docs-checks.txt` |
+| Unsigned baseline `scripts/check-secure-boot.sh` | PASS, 8/0; vendor chain only, no AetherOS MOK signature | `release/secure-boot-2026-12-19/chain-unsigned.txt` |
+| Signed copy `scripts/check-secure-boot.sh --mok-cert ... --require-aetheros` | PASS, 12/0 | `release/secure-boot-2026-12-19/chain-signed.txt` |
+| Signed copy `scripts/check-iso.sh` | PASS, 47 checks | `release/secure-boot-2026-12-19/sign-iso.txt` |
+| `scripts/sign-release.sh verify` | PASS | `release/secure-boot-2026-12-19/release-verify.txt` |
+| QEMU/KVM OVMF Secure Boot live desktop — unsigned baseline | PASS, 1280x800, 94 colours, dark=0.78 | `release/secure-boot-2026-12-19/qa-unsigned-results.txt`, `qa-unsigned-desktop.png` |
+| QEMU/KVM OVMF Secure Boot live desktop — signed copy | PASS, 1280x800, 94 colours, dark=0.77 | `release/secure-boot-2026-12-19/qa-signed-results.txt`, `qa-signed-desktop.png` |
+
+**Limits:** the unsigned baseline stays unsigned. Physical Secure Boot, physical
+firmware, MOK enrolment via MokManager, installed-system Secure Boot and
+physical hardware are NOT TESTED. The keys are local test keys, not production
+key custody. No production signing service was tested.
+
 ## Earlier saved evidence for every journey
 
 | Area | Result | Evidence |
@@ -33,6 +60,7 @@ Test plan: `TEST-PLAN.md`. Candidate image:
 | B10 performance, 4 GB / 8 GB QEMU/KVM | Boot to desktop 46.00 s / 46.51 s; idle RAM 577 MB / 603 MB (**PARTIAL** vs 550 MB target, under 1024 MB gate); idle CPU 1.81 % / 1.93 % (**PASS**); disk 82 KiB read / 0 written; launch 8–18 ms; window cycles exit 2 `cosmic-term not found` → **NOT MEASURED** | `design/renders/perf/LINUX_BASELINE.md`; `design/renders/perf/b10-4gb/`, `b10-8gb/` |
 | B10 installed-disk login | Boot `systemd-analyze` 35.587 s; password Enter → desktop 12.50 s; username Enter → desktop 18.67 s | `design/renders/perf/b10-login/` |
 | B9 security review | `gitleaks` clean with allowlists; `osv-scanner` advisories explained; no open critical/high | `SECURITY-REVIEW.md` |
+| Secure Boot signing (19 Dec 2026) | Vendor chain + signed copy (AetherOS MOK on GRUB/kernel/`efi.img` + Ed25519 release signature); QEMU OVMF Secure Boot live desktop PASS on both; physical Secure Boot NOT TESTED | `release/secure-boot-2026-12-19/REPORT.md` |
 
 ## Failures fixed during the mission
 
@@ -41,12 +69,12 @@ Test plan: `TEST-PLAN.md`. Candidate image:
 - Root-host `tests/test_store.py` polkit expectation: fixed in B10.
 - B10 audit corrections: package count 1093 (not 1087), missing raw evidence/perf run log/serial logs, systemd blame values: fixed in B10 repair commit `70bf15e`.
 
-No final B11 check failed.
+No final B11 check failed. The Secure Boot signing follow-up had no failed check.
 
 ## Not tested / not measured / open
 
 - **All physical hardware and physical performance: NOT TESTED** (0 verified hardware rows).
-- Secure Boot and signed artifact: not started; ISO unsigned.
+- Unsigned baseline stays unsigned by design; the signed copy carries local AetherOS MOK + detached Ed25519 signatures (not production custody). **Physical Secure Boot, the MOK enrolment screen and installed-system Secure Boot are NOT TESTED.**
 - Bit-for-bit reproducibility: not measured (one build only).
 - Window cycles, GUI window launch latency, frame pacing/GPU acceleration, long-run idle drift, thermals: NOT MEASURED.
 - Calamares GUI/LUKS click-through, Rescue repair branches, Store APT inside the QEMU guest, Connect click-through/second-device pairing, AppArmor enforcement, printing toggle: TARGET-UNVERIFIED.

@@ -84,6 +84,19 @@ docs checks and a fresh QEMU/KVM UEFI live desktop smoke on the candidate ISO
 qualified:** physical hardware is NOT TESTED, the image is unsigned, and the
 open items are listed in the final report.
 
+Secure Boot signing follow-up (19 December 2026): the unsigned baseline
+`dist/aetheros-0.0.1-amd64.iso` (`c9ce2080…`) is unchanged, and a signed copy
+`dist/aetheros-0.0.1-amd64-signed.iso` (`7ffe0f30…`, 1,428,029,440 bytes)
+keeps the Microsoft-signed shim and Debian-signed GRUB/kernel chain and adds
+AetherOS MOK signatures on GRUB and the live kernels plus a detached Ed25519
+release signature. `scripts/check-secure-boot.sh` passed 12/12 and
+`scripts/check-iso.sh` passed 47 checks; QEMU/KVM OVMF Secure Boot booted both
+the unsigned baseline and the signed copy to the live desktop. **Physical
+Secure Boot, the MOK enrolment screen, installed-system Secure Boot and
+physical hardware remain NOT TESTED; the keys are local test keys, not a
+production signing service.** See `docs/SECURE_BOOT_SIGNING.md` and
+`release/secure-boot-2026-12-19/REPORT.md`.
+
 ## Liquid Desktop
 
 The shell now carries the full Aether Flow desktop, not only the material table:

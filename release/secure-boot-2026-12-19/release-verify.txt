@@ -1,0 +1,1 @@
+release-sign: PASS dist/aetheros-0.0.1-amd64-signed.iso matches dist/aetheros-0.0.1-amd64-signed.iso.sig

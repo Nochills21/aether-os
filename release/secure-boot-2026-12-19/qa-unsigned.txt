@@ -1,0 +1,3 @@
+PASS  secure-boot: OVMF vars carry Microsoft UEFI CA and Debian Secure Boot keys -- Microsoft=True Debian=True
+PASS  secure-boot: ISO live desktop paints under OVMF Secure Boot (screendump) -- /srv/aether-sb-2026-12-19/qa-unsigned/secure-boot-desktop.png (1280x800 colours=94 dark=0.78)
+qa-secure-boot: OK

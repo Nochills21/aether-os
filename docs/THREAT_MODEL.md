@@ -38,11 +38,15 @@ grants an app full home access and then runs untrusted code.
   only, which also means hibernation is unavailable (a hibernation image is an
   unencrypted copy of RAM unless swap is encrypted).
 - ESP holds no secrets. Only the bootloader, kernels and initramfs.
-- Secure Boot: shim is Microsoft-signed; our kernel and modules are signed with
-  a project key enrol-able via MOK. **Residual risk:** until we obtain our own
-  shim signature, enabling Secure Boot requires a manual enrolment step; a user
-  who skips it has no boot-chain verification. Documented in the installer, not
-  hidden.
+- Secure Boot: the live ISO uses Debian's Microsoft-signed shim and
+  Debian-signed GRUB/kernel. The signed copy (`docs/SECURE_BOOT_SIGNING.md`)
+  adds an additive AetherOS MOK signature (RSA-3072) on GRUB and the live
+  kernels and a detached Ed25519 release signature. **Residual risk:** AetherOS
+  has no Microsoft-signed shim of its own; stock firmware trusts Debian's
+  chain. Physical Secure Boot, MOK enrolment via MokManager, installed-system
+  Secure Boot and production key custody are NOT TESTED. The unsigned baseline
+  stays unsigned, so a user who skips the signed copy or enrolment has no
+  AetherOS boot-chain signature. Documented in the installer, not hidden.
 
 ### Update channel
 

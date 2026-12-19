@@ -1,0 +1,57 @@
+$ python scripts/check-roadmap.py
+roadmap: PASS (23 specifications, 131 paths, evidence register present)
+rc=0
+$ python tests/test_blueprint.py
+test_ecosystem_additions_are_listed (__main__.BlueprintTest.test_ecosystem_additions_are_listed) ... ok
+test_every_named_repository_path_exists (__main__.BlueprintTest.test_every_named_repository_path_exists) ... ok
+test_hardware_rows_stay_not_tested (__main__.BlueprintTest.test_hardware_rows_stay_not_tested) ... ok
+test_implemented_claims_cite_evidence (__main__.BlueprintTest.test_implemented_claims_cite_evidence) ... ok
+test_required_headings_exist (__main__.BlueprintTest.test_required_headings_exist) ... ok
+test_status_labels_and_roadmap_present (__main__.BlueprintTest.test_status_labels_and_roadmap_present) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.023s
+
+OK
+rc=0
+$ python tests/check_counts.py
+counts: PASS (46 claims over 16 files)
+counts: measured adr_decisions=17, ai_passed=143, ai_skipped=0, ai_tests=143, browser_captures=21, builder_checks=118, connect_checks=130, dev_checks=77, gaming_checks=63, hardware_checks=105, interaction_assertions=393, lint_checks=195, live_captures=248, live_files=249, organization_checks=111, recovery_checks=117, roadmap_paths=131, roadmap_specs=23, screen_specs=14, shell_binaries=24, shell_failures=0, shell_tests=608, store_checks=121, svg_proofs=57
+rc=0
+$ python tests/test_tracked_assets.py
+test_boot_files_in_clean_export_are_lf (__main__.CleanCloneBootAssets.test_boot_files_in_clean_export_are_lf) ... ok
+test_check_boot_assets_passes_in_clean_export (__main__.CleanCloneBootAssets.test_check_boot_assets_passes_in_clean_export) ... ok
+test_clean_export_contains_boot_assets_and_build_inputs (__main__.CleanCloneBootAssets.test_clean_export_contains_boot_assets_and_build_inputs) ... ok
+test_committed_boot_config_copies_match_design (__main__.CleanCloneBootAssets.test_committed_boot_config_copies_match_design) ... ok
+test_compiled_shell_is_not_tracked_and_stays_ignored (__main__.CleanCloneBootAssets.test_compiled_shell_is_not_tracked_and_stays_ignored) ... ok
+test_required_assets_are_tracked_and_not_ignored (__main__.CleanCloneBootAssets.test_required_assets_are_tracked_and_not_ignored) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 32.320s
+
+OK
+rc=0
+$ python tests/test_no_kiln_klim.py
+ok: 502 tracked files checked, no excluded project name outside documentation
+rc=0
+$ bash scripts/check-release-artifacts.sh
+artifact-check: building the release set the normal way
+artifact-check: release binaries:
+target/release/aether-shell
+target/release/aether-shell.d
+target/release/aether-shell.exe
+artifact-check: cargo refuses the stub without test-tools, as intended
+artifact-check: PASS. The release set carries the shell only.
+rc=0
+$ python tests/test_secure_boot.py
+test_keygen_writes_protected_keys_and_code_signing_cert (__main__.KeyAndSignatureTools.test_keygen_writes_protected_keys_and_code_signing_cert) ... ok
+test_release_signature_verifies_and_rejects_tamper (__main__.KeyAndSignatureTools.test_release_signature_verifies_and_rejects_tamper) ... ok
+test_build_and_bootstrap_offer_optional_signing (__main__.SecureBootFiles.test_build_and_bootstrap_offer_optional_signing) ... ok
+test_plan_keeps_unsigned_and_physical_limits_visible (__main__.SecureBootFiles.test_plan_keeps_unsigned_and_physical_limits_visible) ... ok
+test_signing_scripts_are_present_and_wired (__main__.SecureBootFiles.test_signing_scripts_are_present_and_wired) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 4.200s
+
+OK
+rc=0

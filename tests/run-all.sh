@@ -266,6 +266,18 @@ else
     skip "install: installer checks (no Python 3.11+)"
 fi
 
+# 1k-ter. Secure Boot signing and release signature --------------------------
+if [ -n "$PY" ]; then
+    if out=$("$PY" "$ROOT/tests/test_secure_boot.py" 2>&1); then
+        pass "secure-boot: signing tools, keys and release signature ($(printf '%s' "$out" | grep -oE 'Ran [0-9]+ tests' || echo 'ok'))"
+    else
+        fail "secure-boot: signing tools, keys and release signature"
+        printf '%s\n' "$out" | tail -30
+    fi
+else
+    skip "secure-boot signing checks (no Python 3.11+)"
+fi
+
 # 2. design lint ------------------------------------------------------------
 if [ -n "$PY" ]; then
     if out=$(bash "$ROOT/scripts/lint-design.sh" 2>&1); then
@@ -421,6 +433,14 @@ required=(
     "tests/test_no_kiln_klim.py"
     "scripts/qa-install.sh"
     "scripts/qa_install_driver.py"
+    "scripts/secure-boot-keygen.sh"
+    "scripts/sign-release.sh"
+    "scripts/check-secure-boot.sh"
+    "scripts/sign-iso.sh"
+    "scripts/qa-secure-boot.sh"
+    "scripts/qa_secure_boot_driver.py"
+    "tests/test_secure_boot.py"
+    "docs/SECURE_BOOT_SIGNING.md"
 )
 missing=0
 for rel in "${required[@]}"; do

@@ -46,7 +46,7 @@ Verified on this host (files + live runs):
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 131 paths.
-- `tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after Batch B11 (B10 recorded 30 passed, 0 failed, 0 skipped; B9 recorded 30 passed, 0 failed, 0 skipped; B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
+- `tests/run-all.sh`: 31 passed, 0 failed, 1 skipped after the Secure Boot signing follow-up (2 AI symlink tests skipped on Windows; B11 recorded 30 passed, 0 failed, 0 skipped; B10 recorded 30 passed, 0 failed, 0 skipped; B9 recorded 30 passed, 0 failed, 0 skipped; B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -2240,3 +2240,48 @@ packages, unsigned, not bit-for-bit reproducible).
   QEMU guest, Connect click-through/second-device pairing, AppArmor
   enforcement and printing toggle TARGET-UNVERIFIED; `snow`/dependency
   advisories await newer rustc. Release 1 is not qualified.
+
+### 19 December 2026 — Secure Boot signing follow-up
+
+Implemented Secure Boot signing for the release image without hiding the
+unsigned baseline or physical-hardware limits:
+
+- Plan and commands: `docs/SECURE_BOOT_SIGNING.md`. The vendor chain is a
+  Microsoft-signed shim (UEFI CA 2011/2023) plus Debian-signed GRUB and
+  kernel. A signed copy keeps those signatures and appends an AetherOS MOK
+  signature (RSA-3072 codeSigning) on GRUB, `/boot/grub/efi.img` and both
+  live kernel names; `scripts/sign-release.sh` adds a detached Ed25519
+  signature over the whole ISO.
+- Scripts/tests/wiring: `scripts/secure-boot-keygen.sh`, `scripts/sign-iso.sh`,
+  `scripts/sign-release.sh`, `scripts/check-secure-boot.sh`,
+  `scripts/qa-secure-boot.sh`, `scripts/qa_secure_boot_driver.py`,
+  `tests/test_secure_boot.py` (5 tests); `tests/run-all.sh` adds the section;
+  `scripts/build-iso.sh --sign` needs `AETHER_SIGNING_DIR` and prints an
+  UNSIGNED message otherwise; `scripts/bootstrap-debian.sh` adds `sbsigntool`
+  and `sbsign`/`sbverify` checks; `.gitignore` excludes `*.key`, `*.p12`,
+  `*.pfx`.
+- Local keys were generated under `/srv/aether-sb-2026-12-19/keys` and never
+  entered the repository. They are evidence/demo keys, not production/HSM
+  custody.
+- Results: unsigned baseline `dist/aetheros-0.0.1-amd64.iso` stays unchanged
+  (`c9ce2080…`, 1,413,529,600 bytes) with 8/0 chain checks. Signed copy
+  `dist/aetheros-0.0.1-amd64-signed.iso` (`7ffe0f30…`, 1,428,029,440 bytes)
+  passed 12/0 chain checks, 47 check-iso checks and Ed25519 verify. QEMU/KVM
+  OVMF Secure Boot (Microsoft + Debian vars) reached the live desktop on both
+  images: unsigned 1280x800, 94 colours, dark=0.78; signed 1280x800, 94
+  colours, dark=0.77. Evidence: `release/secure-boot-2026-12-19/REPORT.md`.
+- **Limits kept visible:** the unsigned baseline stays unsigned; physical
+  Secure Boot, physical firmware, MOK enrolment via MokManager,
+  installed-system Secure Boot and physical hardware are NOT TESTED; there is
+  no Microsoft-signed AetherOS shim; signing changes ISO bytes and
+  reproducibility was not measured.
+- Docs updated: blueprint, this log, ADR-0010, `docs/ENGINEERING_PLAN.md`,
+  `docs/IMPLEMENTATION_ROADMAP.md`, `docs/RELEASE_v0.0.1.md`, `README.md`,
+  `TEST-PLAN.md`, `TEST-REPORT.md`, `docs/RUNBOOK_BUILD_HOST.md`,
+  `docs/THREAT_MODEL.md`, `docs/INSTALL.md`, `docs/HARDWARE_TEST_MATRIX.md`,
+  `docs/V0_1_IMPLEMENTATION_MATRIX.md`, `SECURITY-REVIEW.md`.
+- Open: physical Secure Boot/MOK enrolment/installed-system boot, production
+  key custody, Release 1 qualification, physical hardware and the earlier
+  open items (window cycles, GUI launch, frame pacing, idle RAM PARTIAL,
+  Calamares GUI/LUKS, Rescue repair branches, Store APT in guest, Connect
+  second device, AppArmor enforcement, printing toggle, newer rustc).

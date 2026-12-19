@@ -1,0 +1,47 @@
+=== signed GRUB /EFI/boot/grubx64.efi ===
+signature 1
+image signature issuers:
+ - /CN=Debian Secure Boot CA
+image signature certificates:
+ - subject: /CN=Debian Secure Boot Signer 2022 - grub2
+   issuer:  /CN=Debian Secure Boot CA
+signature 2
+image signature issuers:
+ - /C=US/O=AetherOS Project/CN=AetherOS Secure Boot MOK 2026
+image signature certificates:
+ - subject: /C=US/O=AetherOS Project/CN=AetherOS Secure Boot MOK 2026
+   issuer:  /C=US/O=AetherOS Project/CN=AetherOS Secure Boot MOK 2026
+=== signed kernel /live/vmlinuz-6.12.117+deb13-amd64 ===
+signature 1
+image signature issuers:
+ - /CN=Debian Secure Boot CA
+image signature certificates:
+ - subject: /CN=Debian Secure Boot Signer 2022 - linux
+   issuer:  /CN=Debian Secure Boot CA
+signature 2
+image signature issuers:
+ - /C=US/O=AetherOS Project/CN=AetherOS Secure Boot MOK 2026
+image signature certificates:
+ - subject: /C=US/O=AetherOS Project/CN=AetherOS Secure Boot MOK 2026
+   issuer:  /C=US/O=AetherOS Project/CN=AetherOS Secure Boot MOK 2026
+=== signed shim /EFI/boot/bootx64.efi ===
+warning: data remaining[908192 vs 1036152]: gaps between PE/COFF sections?
+signature 1
+image signature issuers:
+ - /C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=Microsoft Corporation UEFI CA 2011
+image signature certificates:
+ - subject: /C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=Microsoft Windows UEFI Driver Publisher
+   issuer:  /C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=Microsoft Corporation UEFI CA 2011
+ - subject: /C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=Microsoft Corporation UEFI CA 2011
+   issuer:  /C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=Microsoft Corporation Third Party Marketplace Root
+signature 2
+image signature issuers:
+ - /C=US/O=Microsoft Corporation/CN=Microsoft UEFI CA 2023
+image signature certificates:
+ - subject: /C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=Microsoft UEFI CA 2023 signer
+   issuer:  /C=US/O=Microsoft Corporation/CN=Microsoft UEFI CA 2023
+ - subject: /C=US/O=Microsoft Corporation/CN=Microsoft UEFI CA 2023
+   issuer:  /C=US/O=Microsoft Corporation/CN=Microsoft RSA Devices Root CA 2021
+=== sbverify with AetherOS MOK cert ===
+Signature verification OK
+Signature verification OK

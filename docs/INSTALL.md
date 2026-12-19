@@ -87,6 +87,17 @@ not `root`); hostname 1–63 characters (`[a-z0-9-]`); password or passphrase
 read from mode-0600 files or from the terminal; they are never put on a command
 line. The installed system has no passwordless sudo and no live autologin.
 
+### Secure Boot note
+
+The live ISO keeps Debian's Microsoft-signed shim and Debian-signed GRUB and
+kernel. The signed copy adds an additive AetherOS MOK signature on GRUB and
+live kernels plus a detached Ed25519 release signature. AetherOS has no
+Microsoft-signed shim of its own, and the installed GRUB written by the
+installer was not tested under Secure Boot. **Physical Secure Boot, MOK
+enrolment and installed-system Secure Boot are NOT TESTED.** Do not assume
+Secure Boot firmware accepts the installed bootloader without a physical test.
+See `docs/SECURE_BOOT_SIGNING.md`.
+
 ### First boot of the installed disk
 
 Remove the ISO and boot the disk. GRUB starts the installed kernel; `greetd`

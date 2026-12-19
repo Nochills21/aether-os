@@ -252,6 +252,15 @@ implies a Microsoft-signed AetherOS bootloader.
 **Cost.** One interactive step at install; DKMS-style third-party modules need
 re-signing.
 
+**Status (19 December 2026).** PARTIAL. The live ISO vendor chain
+(Microsoft-signed shim -> Debian-signed GRUB and kernel) is verified, and
+`scripts/sign-iso.sh` adds an AetherOS MOK signature to the signed copy while
+preserving the Debian signatures. `scripts/sign-release.sh` adds a detached
+Ed25519 release signature. The unsigned baseline stays unsigned. No
+Microsoft-signed AetherOS shim exists; production key custody, MOK enrolment on
+physical firmware and installed-system Secure Boot are NOT TESTED. Evidence:
+`docs/SECURE_BOOT_SIGNING.md`, `release/secure-boot-2026-12-19/REPORT.md`.
+
 ---
 
 ## ADR-0011 — AI runtime: llama.cpp, on-demand, memory-capped
