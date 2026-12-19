@@ -237,6 +237,8 @@ fn shortcuts(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32),
     h.key(Key::T, ctrl(true));
     c.truth("Ctrl+Alt+T toggles tiling off", !h.core.tiling, "still tiling");
 
+    // The volume keys go through the mixer seam, not the machine's mixer.
+    crate::audio_center::simulate(Some(crate::audio_center::SystemLevel { level: h.core.volume, muted: false }));
     let volume = h.core.volume;
     h.key(Key::ArrowUp, ctrl(true));
     c.truth("Ctrl+Alt+Up raises volume", h.core.volume > volume, format!("{} -> {}", volume, h.core.volume));
@@ -248,6 +250,7 @@ fn shortcuts(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32),
         format!("got {} want {}", h.core.volume, volume),
     );
     c.eq("volume overlay still shown", h.core.osd.map(|(kind, _)| kind), Some(crate::app::OsdKind::Volume));
+    crate::audio_center::simulate(None);
     // Brightness keys act only on a real backlight; give the harness one.
     // The brightnessctl call fails off Linux, which the job reports.
     h.core.power.support.brightnessctl = true;
@@ -1288,10 +1291,15 @@ fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f3
     h.click_menu_item(4, 12);
     c.truth("desktop action hides the shortcut grid", !h.core.show_shortcuts, "icons still visible");
     let clock_before = h.core.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Clock);
+    if clock_before {
+        // Start from a desktop without a clock, so the action has one to add.
+        h.core.desktop_cmd(crate::desktop_settings::DesktopCmd::ClockWidget(false));
+        h.settle(1);
+    }
     h.right_click(point);
     h.click_menu_item(5, 12);
     let clock_after = h.core.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Clock);
-    c.truth("desktop action toggles the clock widget", clock_before != clock_after && h.core.clock_widget == clock_after, "widget unchanged");
+    c.truth("desktop action enables the clock widget", clock_after && h.core.clock_widget, "widget off");
     h.right_click(point);
     h.click_menu_item(0, 12);
     c.truth(

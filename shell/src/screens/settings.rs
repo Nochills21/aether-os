@@ -863,7 +863,10 @@ fn network(v: &View, ui: &mut Ui, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     group(v, ui, Some("Radios"), |ui| {
         for (label, on, off) in [("Wi-Fi", Action::WifiOn, Action::WifiOff), ("Bluetooth", Action::BluetoothOn, Action::BluetoothOff)] {
             let available = v.integration.available(on.tool());
-            let desc = if available { None } else { Some("Not available on this machine.") };
+            // An unavailable radio says which tool is missing instead of
+            // offering buttons that would fail.
+            let why = format!("Not available here: {}", v.integration.reason(on.tool()));
+            let desc = if available { None } else { Some(why.as_str()) };
             row(v, ui, label, desc, 180.0, |ui| {
                 ui.add_enabled_ui(available, |ui| {
                     if button(v, ui, focus, "Turn off", false) {

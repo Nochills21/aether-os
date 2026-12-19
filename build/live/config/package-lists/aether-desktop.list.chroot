@@ -31,6 +31,11 @@ galculator
 foot
 # pactl, which the shell uses to read and set the output volume.
 pulseaudio-utils
+# Notifications from other apps (D-Bus activated), screenshots and the
+# Wayland clipboard for terminal users.
+mako-notifier
+grim
+wl-clipboard
 
 # --- installer (Calamares front-end and text installer) ------------------
 calamares

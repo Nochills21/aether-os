@@ -37,23 +37,45 @@ pub struct Device {
     pub state: String,
 }
 
+/// Test seam for the input harness: while set, `read` and `apply` act on
+/// this stored level instead of the machine's mixer, so running the tests
+/// neither changes the developer's volume nor depends on a sound server.
+/// Nothing outside `interaction.rs` sets it.
+static SIMULATED: std::sync::Mutex<Option<SystemLevel>> = std::sync::Mutex::new(None);
+
+pub fn simulate(level: Option<SystemLevel>) {
+    *SIMULATED.lock().unwrap_or_else(|e| e.into_inner()) = level;
+}
+
+fn simulated() -> Option<SystemLevel> {
+    *SIMULATED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The real system level and the mute state, as the system reports them.
 pub fn read() -> Result<SystemLevel, String> {
-    platform::read()
+    match simulated() {
+        Some(level) => Ok(level),
+        None => platform::read(),
+    }
 }
 
 /// Set the master level on the default output and return what it read back.
 pub fn set_level(level: f32) -> Result<SystemLevel, String> {
-    platform::apply(level, platform::read()?.muted)
+    apply(level, read()?.muted)
 }
 
 /// Set the mute state on the default output and return what it read back.
 pub fn set_muted(muted: bool) -> Result<SystemLevel, String> {
-    platform::apply(platform::read()?.level, muted)
+    apply(read()?.level, muted)
 }
 
 /// Set both at once, then read back.
 pub fn apply(level: f32, muted: bool) -> Result<SystemLevel, String> {
+    if simulated().is_some() {
+        let level = SystemLevel { level: level.clamp(0.0, 1.0), muted };
+        simulate(Some(level));
+        return Ok(level);
+    }
     platform::apply(level, muted)
 }
 

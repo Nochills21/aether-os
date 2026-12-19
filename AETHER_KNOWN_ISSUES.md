@@ -1,0 +1,50 @@
+# AetherOS known issues and issue register
+
+Statuses: Discovered → Reproduced → In progress → Fixed → Automated test
+passed → VMware verified, or Deferred (with the reason). "UNVERIFIED" means
+nobody has seen it work on the named hardware; it is not a claim that it
+works.
+
+## Register
+
+| ID | Issue | Status | Evidence |
+| --- | --- | --- | --- |
+| C1 | Tiny UI and slow pointer on HiDPI (no scaling) | Automated test passed | `prefs`, `compositor::auto_scale` tests; renders at 1×/1.5×/2×. VMware: see `AETHER_VM_VALIDATION.md` |
+| C2 | No window management under cage | Automated test passed | rc.xml generation test; VMware check pending |
+| C3 | Settings text overlapping | Automated test passed | 60 Settings renders (12 pages × 5 size/scale pairs) reviewed |
+| C4 | Screenshot tool was a stub | Fixed | Renders produced by it are in the review above |
+| H1 | Software cursor on every GPU | Fixed | `aether-session` only sets it for llvmpipe |
+| H2 | Settings not persisted | Automated test passed | prefs round-trip and malformed-file tests |
+| H3 | Installed apps not in the launcher | Automated test passed | `apps::` and `launcher::` tests |
+| H4 | Wizard collected unused values | Automated test passed | interaction tests (welcome) |
+| H5 | Audio probe used an unsupported flag | Automated test passed | integration self-test 21/21 |
+| H6 | Health widget never sampled | Fixed | |
+| H7 | Shortcuts to repository folders | Fixed | |
+| H8 | Fake brightness control | Automated test passed | interaction test with a scripted backlight |
+| H9 | Volume not the system level | Fixed | |
+| M1–M7 | See `AETHER_MASTER_AUDIT.md` | Fixed | |
+
+## Known limitations (Deferred)
+
+- **First-party apps live inside the shell.** Files, Settings, Monitor and the
+  other built-in windows are drawn by the shell process, so they cannot be
+  moved to another output or shown in labwc's Alt+Tab. Other programs are
+  real windows. Splitting them into separate processes is a larger change.
+- **Bluetooth:** on/off only. Pairing needs a device list and agent that the
+  shell does not have yet; `bluetoothctl` in the terminal works.
+- **Users, Updates:** no Settings pages. Rather than show controls that do
+  nothing, the pages are absent. Updates run through the Store window's apt
+  backend only where it says so.
+- **Multiple monitors:** each output's resolution, refresh, rotation and scale
+  can be set; arranging outputs relative to each other is not offered, and
+  there is no automatic revert timer after a display change.
+- **Arabic and other right-to-left scripts:** egui 0.29 has no bidirectional
+  text shaping, so Arabic renders unjoined and left-to-right inside the shell.
+  Firefox and GTK apps are unaffected. UNVERIFIED beyond that statement.
+- **cage fallback:** when labwc cannot start, pointer settings, rotation and
+  other app windows are unavailable; Settings says so.
+- **Hardware:** labwc on the Zenbook's Radeon 840M is UNVERIFIED until the
+  owner boots the new ISO. Only the VMware VM (llvmpipe or VMware SVGA) has
+  been tested.
+- **Lint:** about 440 compiler warnings predate this work; clippy runs on the
+  Linux build host only.

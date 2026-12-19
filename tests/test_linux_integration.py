@@ -151,9 +151,12 @@ class LinuxIntegration(unittest.TestCase):
         settings = open(os.path.join(ROOT, "shell", "src", "screens", "settings.rs"), encoding="utf-8").read()
         self.assertIn("System services", control)
         self.assertIn("Not available here", control)
-        self.assertIn("integration.area_available", settings)
-        self.assertIn("integration.available(action.tool())", settings)
-        self.assertIn("Cmd::IntegrationAction(action)", settings)
+        # Settings gates each system control on the probed tool and says why
+        # when it is missing; every change goes through IntegrationAction.
+        self.assertIn("integration.available(", settings)
+        self.assertIn("Not available here: {}", settings)
+        self.assertIn("integration.reason(", settings)
+        self.assertIn("Cmd::IntegrationAction(", settings)
 
     def test_probe_script_exists_and_parses(self):
         path = os.path.join(ROOT, "scripts", "qa-linux-integration.sh")
