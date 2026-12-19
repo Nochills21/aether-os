@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7 and B8 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9: security review completed (`SECURITY-REVIEW.md`, no open critical/high finding; Connect discovery/pairing/transfer hardening, gitleaks allowlists, osv-scanner advisories explained with owners and mitigations, Kiln/Klim exclusion test in the gate; fresh full live-build not repeated); B10–B11 are not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7, B8, B9 and B10 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9: security review completed (`SECURITY-REVIEW.md`, no open critical/high finding; Connect discovery/pairing/transfer hardening, gitleaks allowlists, osv-scanner advisories explained with owners and mitigations, Kiln/Klim exclusion test in the gate; fresh full live-build not repeated); B10: fresh full live-build ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages, `check-iso.sh` 47 checks passed, WSL gate 30 passed / 0 failed / 1 skipped), five-stage `scripts/qa-install.sh` regression passed on the fresh ISO in QEMU/KVM, 4 GB and 8 GB performance profiles plus installed-disk login measured in QEMU/KVM (boot to desktop 46.00 s / 46.51 s, idle RAM 577/603 MB PARTIAL, idle CPU 1.81/1.93 % PASS; window cycles and GUI launch not measured), release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, ISO unsigned and not bit-for-bit reproducible); B11 is not started.**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -136,7 +136,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B7 | Aether Connect service | P1 | B2 | 8 | [x] Done (host + WSL loopback tests; repacked-ISO check-iso and QEMU guest `--version`/`devices` probe passed; fresh full live-build and real device NOT TESTED) |
 | B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [x] Done (host tests; repacked-ISO QEMU QA: UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop passed; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED) |
 | B9 | Security hardening and security review | P0 | B0–B8 | 10 | [x] Done (18 December 2026; `SECURITY-REVIEW.md` written, no open critical/high; Connect discovery/pairing/transfer fixes; `snow`/`curve25519-dalek`/`quick-xml` advisories explained with owner and mitigation; Kiln/Klim test wired into the gate) |
-| B10 | Performance, regression and release qualification | P1 | B2–B9 | 11 | [ ] Not started |
+| B10 | Performance, regression and release qualification | P1 | B2–B9 | 11 | [x] Done (19 December 2026; fresh ISO, QEMU/KVM 4+8 GB perf and install regression; physical NOT TESTED; window cycles/GUI launch NOT MEASURED) |
 | B11 | Handoff and final report | P0 | all | 12 | [ ] Not started |
 
 **Critical path:** B0 → B1 → B2. Everything needing Linux evidence waits for B2.
@@ -971,6 +971,37 @@ VM setup. Do not advertise speedups from VM numbers alone.
 
 **Completion criteria:** a performance report exists with method and numbers;
 release docs match the image; all unverified items are labelled; gate green.
+
+**Status: DONE (19 December 2026; QEMU/KVM only; physical hardware NOT
+TESTED).** Fresh full live-build from the B9 tree with
+`scripts/build-iso.sh --no-cosmic --clean` produced ISO `c9ce2080…`
+(1,413,529,600 bytes, 1087 packages, kernel `6.12.117+deb13-amd64`), passed
+`scripts/check-iso.sh` (47 checks) and the WSL gate (30 passed, 0 failed,
+1 skipped: AI runtime not fetched). `scripts/qa-install.sh` passed all five
+stages on the fresh ISO in QEMU/KVM (UEFI install/boot/cold reboot, live
+persistence, LUKS2, best-effort BIOS, live OVMF desktop). `scripts/qa-perf.sh`
+measured both RAM profiles (4 vCPU, KVM, virtio-vga, direct kernel boot): boot
+to serial login 29.49 s / 30.16 s, boot to painted desktop 46.00 s / 46.51 s,
+`systemd-analyze` total 25.156 s / 25.513 s, 5-minute idle window 577 MB /
+603 MB used (PARTIAL: above the 550 MB target, under the 1024 MB hard gate),
+sum PSS 337/332 MB, average CPU 1.81 % / 1.93 % (PASS), 82 KiB read and 0 KiB
+written in the idle disk window, command launch 10–16 ms (shell) and 8–18 ms
+(connect). Installed-disk login-to-desktop under OVMF/agreety was measured
+with `scripts/qa-perf-driver login` (see
+`design/renders/perf/LINUX_BASELINE.md`). The first session attempt under
+QEMU `virtio-vga` (`virtual-gpu-llvmpipe`) segfaults in `libgallium` and
+`aether-session` falls back to `hardware-gles2` (`kms_swrast`), which paints
+the desktop; the crash is recorded as a limitation. `bench/window-cycles.sh`
+exits 2 in the guest (`cosmic-term not found`; no COSMIC in the image), so
+window cycles and GUI window launch are NOT MEASURED. Release artefacts are in
+`release/b10-2026-12-18/` (report, manifest/SHA-256, limitations, hardware
+NOT TESTED statement, install/recovery guide, reproducibility record) and the
+baseline is `design/renders/perf/LINUX_BASELINE.md`. The host gate after the
+commit is 30 passed, 0 failed, 0 skipped. **Not done:** physical hardware,
+Secure Boot/signing, bit-for-bit reproducibility (single build), window
+cycles, GUI launch latency, frame pacing/GPU. A root-host gate defect was
+fixed in this batch: `tests/test_store.py` now expects the direct privileged
+path when the gate runs as root (as `build-iso.sh` does).
 
 ---
 

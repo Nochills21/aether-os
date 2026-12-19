@@ -1,0 +1,2 @@
+exit 2
+window-cycles: cosmic-term not found

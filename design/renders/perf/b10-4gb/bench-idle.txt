@@ -1,0 +1,42 @@
+exit 0
+[   54.272481] sudo[1419]: [0;1;39m  aether : TTY=ttyS0 ; PWD=/home/aether ; USER=root ; COMMAND=/usr/bin/bash /mnt/bench/bench-idle.sh --settle 120 --window 300[0m
+[   54.285289] sudo[1419]: pam_unix(sudo:session): session opened for user root(uid=0) by aether(uid=1000)
+bench-idle: settling for 120s (leave the desktop alone)...
+[   62.940884] systemd-timesyncd[592]: Timed out waiting for reply from [2400:e920:0:5::14]:123 (2.debian.pool.ntp.org).
+[   73.189129] systemd-timesyncd[592]: Timed out waiting for reply from [240b:4000:1e:5900:7265:7447:1e27:bd97]:123 (2.debian.pool.ntp.org).
+[   83.441061] systemd-timesyncd[592]: Timed out waiting for reply from [240b:4007:38:ba00:2346:5d6f:f44f:3b85]:123 (2.debian.pool.ntp.org).
+[   93.690164] systemd-timesyncd[592]: Timed out waiting for reply from [2001:ac8:a:23:0:1:0:14]:123 (2.debian.pool.ntp.org).
+[   94.853998] systemd-journald[539]: Time jumped backwards, rotating.
+[   93.947255] systemd-timesyncd[592]: Contacted time server 212.138.170.134:123 (3.debian.pool.ntp.org).
+[   94.004485] systemd-timesyncd[592]: Initial clock synchronization to Sat 2026-12-19 01:44:05.824888 UTC.
+[   97.930173] systemd[1]: snapperd.service: Deactivated successfully.
+bench-idle: sampling 300s...
+
+metric                            value
+------                            -----
+used (MemTotal-Avail)             577 MB
+cached                            671 MB
+buffers                             1 MB
+zram occupied                       0 MB
+sum PSS (processes)               337 MB
+sum RSS (double counts)           635 MB
+avg CPU                          1.81 %
+AI daemon (idle, expect 0)          0 MB
+
+top 10 by PSS:
+     112.4 MB  rss    159.3 MB  pid 1100    aether-shell
+      82.4 MB  rss    129.6 MB  pid 1088    cage
+      51.2 MB  rss     88.4 MB  pid 1112    Xwayland
+      10.3 MB  rss     19.1 MB  pid 932     NetworkManager
+       7.8 MB  rss     15.7 MB  pid 1019    wireplumber
+       6.6 MB  rss     13.9 MB  pid 925     udisksd
+       6.0 MB  rss     14.2 MB  pid 1       systemd
+       5.5 MB  rss     10.8 MB  pid 1017    pipewire
+       4.3 MB  rss     12.4 MB  pid 995     systemd
+       4.1 MB  rss     10.4 MB  pid 539     systemd-journal
+PARTIAL: idle RAM 577 MB under the hard gate, above the 550 MB target
+PASS: avg CPU 1.81% within the 3% target
+
+valid only under QEMU/KVM with 4 vCPU and 4 GB or 8 GB (scripts/vm-run.sh,
+scripts/qa-perf.sh). TCG results are not comparable and must be labelled as such.
+[  476.258515] sudo[1419]: pam_unix(sudo:session): session closed for user root

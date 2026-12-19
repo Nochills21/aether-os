@@ -1,0 +1,43 @@
+6.12.117+deb13-amd64
+PRETTY_NAME="AetherOS 0.0.1"
+VERSION_ID="0.0.1"
+4
+               total        used        free      shared  buff/cache   available
+Mem:            3921         534        2957          41         691        3386
+Swap:           1960           0        1960
+---session-log---
+aether-session: start 2026-12-19T01:42:57Z user=aether tty=/dev/tty1
+aether-session: kernel: 6.12.117+deb13-amd64; user: aether (1000); groups: aether adm sudo audio video plugdev users netdev render input systemd-journal
+aether-session: drm nodes: by-path card0 renderD128 
+aether-session: gpu card0: driver virtio-pci vendor 0x1af4 device 0x1050
+aether-session: virtual GPU detected: software OpenGL first (it cannot import client buffers)
+aether-session: attempt: virtual-gpu-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+libEGL warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+Segmentation fault
+aether-session: cage exited with status 139 (virtual-gpu-llvmpipe)
+aether-session: attempt: hardware-gles2 (WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1)
+libEGL warning: egl: failed to create dri2 screen
+00:00:00.105 [ERROR] [EGL] command: eglInitialize, error: EGL_NOT_INITIALIZED (0x3001), message: "DRI2: failed to create screen"
+libEGL warning: egl: failed to create dri2 screen
+00:00:00.110 [ERROR] [EGL] command: eglInitialize, error: EGL_NOT_INITIALIZED (0x3001), message: "DRI2: failed to create screen"
+libEGL warning: NEEDS EXTENSION: falling back to kms_swrast
+aether-shell 0.1.0 tokens=/etc/aether/theme.toml version=1.1.0 mode=dark screen=desktop size=1280x800
+libEGL warning: egl: failed to create dri2 screen
+libEGL warning: egl: failed to create dri2 screen
+Refusing to try glamor on llvmpipe
+XWAYLAND: Disabling GLAMOR support
+EGL setup failed, disabling glamor
+Failed to initialize glamor, falling back to sw
+The XKEYBOARD keymap compiler (xkbcomp) reports:
+> Warning:          Unsupported maximum keycode 708, clipping.
+>                   X11 cannot support keycodes above 255.
+> Warning:          Could not resolve keysym XF86KbdInputAssistPrevgrou
+> Warning:          Could not resolve keysym XF86KbdInputAssistNextgrou
+Errors from xkbcomp are not fatal to the X server
+---procs---
+1088 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+1100 /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+---failed-units---
+[4mUNIT[0m[4m [0m[4mLOAD[0m[4m [0m[4mACTIVE[0m[4m [0m[4mSUB[0m[4m [0m[4mDESCRIPTION[0m
+
+0 loaded units listed.

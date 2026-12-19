@@ -110,7 +110,7 @@ early implementation, not as Release 1 scope.
 | M4 — Core applications | Files, Settings, Monitor, Store, Recovery, Hardware, Power, Network, Display & Audio, Assistant | M3 | **PASS/LIMITED** — engines and UI verified here; real Linux service calls untested |
 | M5 — Aether AI V1 | Control plane, on-device inference, Broker, tools, privacy dashboard, reminders | M4, S01–S06 | **PASS on Windows; Linux daemon BLOCKED** |
 | M6 — Management edition | Organization Mode console and Organization Builder, shared catalogs, policy trust, deployment model | M4, M5 | Console and builder **PASS/LIMITED**; policy signatures verify with a pinned Ed25519 key; transport, signing and ISO production **BLOCKED** |
-| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — live ISO exists and boots in QEMU (B2, 17 Dec 2026); B8 added the installer and QEMU install/persistence/LUKS2 evidence on a repacked ISO, and B9 completed the security review (`SECURITY-REVIEW.md`, no open critical/high), but a fresh full live-build, physical matrix and signed artifact remain open |
+| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — B10 (19 Dec 2026) built a fresh ISO `c9ce2080…`, passed all five `scripts/qa-install.sh` stages on it and measured 4 GB and 8 GB QEMU/KVM profiles plus installed-disk login (QEMU only); B9 completed the security review (`SECURITY-REVIEW.md`, no open critical/high). Physical matrix, Secure Boot/signed artifact, window cycles, GUI launch and frame pacing remain open |
 | M8 — Advanced AI | Voice, screen control, multi-step planning from a real model, user skills | M5 | **NOT STARTED** (planning partially implemented) |
 | M9 — Optional ecosystems | Zen-Lite, Gaming, Dev, Connect hardening | M3, M4 | Native implementations **PASS/LIMITED**; B7 adds the `aether-connect` service with loopback pair/transfer tests, a repacked-ISO check and a QEMU guest probe; a fresh full live-build and a real second device remain **NOT TESTED**/**BLOCKED** |
 | M10 — Managed fleet | Remote assistance, hosted/self-hosted transport, IdP sign-in, update delivery | M6, M7 | **NOT STARTED** (interfaces modelled) |
@@ -326,6 +326,10 @@ results refreshed 17 December 2026 after B1.
 | `python tests/test_linux_integration.py` | 7 tests pass (B4): self-tests, fixtures, integration map, Control Centre/Settings reasons and probe script |
 | `scripts/qa-linux-integration.sh` on WSL Debian 13.5 | 0 failed (B4): real `cpu_percent=4.4`, `memory_percent=6.9`, `loadavg=8.08,6.35,3.39`, `gpu=card0 driver=faux_driver`, `battery=BAT1 percent=67 status=Discharging`, `network=eth0 state=up`; `wpctl`/`nmcli` absent and reported; `boot_total_ms`/`smart` unavailable on WSL |
 | `ls design/renders/live` | **249** files: 248 compiled captures plus `CONTRAST.md`; 22 of them Image Builder |
+| `bash scripts/check-iso.sh` on the fresh B10 ISO | 47 PASS, 0 failed on ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages, kernel `6.12.117+deb13-amd64`); build log in `release/b10-2026-12-18/build/build.log` |
+| `bash tests/run-all.sh` in the WSL build gate of B10 | 30 passed, 0 failed, 1 skipped (AI real-runtime runtime not fetched); build log in `release/b10-2026-12-18/build/build.log` |
+| `bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso` on the fresh B10 ISO (QEMU/KVM) | All five stages pass (uefi, persistence, encrypted, bios best effort, live); results: `release/b10-2026-12-18/regression/qa-results.txt` |
+| `bash scripts/qa-perf.sh` 4 GB and 8 GB profiles (QEMU/KVM, 4 vCPU, virtio-vga) | Boot to desktop 46.00 s / 46.51 s; idle RAM 577 MB / 603 MB (PARTIAL: target 550 MB, gate 1024 MB); idle CPU 1.81 % / 1.93 % (PASS over 300 s); disk 82 KiB read, 0 written; command launch shell 10–16 ms, connect 8–18 ms; window-cycles exits 2 (`cosmic-term not found`); raw files under design/renders/perf/b10-4gb/ and design/renders/perf/b10-8gb/ and design/renders/perf/LINUX_BASELINE.md |
 | `scripts/check-roadmap.py` | every path and specification cited here exists |
 
 Run after the 15 December 2026 build: ISO build, ISO structure check and a
@@ -474,6 +478,39 @@ live-build carrying the B9 changes (the ISO evidence is the repacked B8
 image), a QEMU guest re-probe of the Connect hardening, AppArmor enforcement
 and the firewall printing toggle.
 
+Batch B10, recorded 19 December 2026 on the Windows host and the WSL Debian
+13.5 host with QEMU 10.0.13/KVM: a fresh full live-build from the B9 tree
+(`scripts/build-iso.sh --no-cosmic --clean`) produced ISO `c9ce2080…`
+(1,413,529,600 bytes, SHA-256
+`c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`, 1087
+packages, kernel `6.12.117+deb13-amd64`); `scripts/check-iso.sh` passed 47
+checks and the WSL gate reported 30 passed, 0 failed, 1 skipped (AI
+real-runtime not fetched). `scripts/qa-install.sh` passed all five stages on
+that ISO: UEFI install and installed-disk boot under OVMF with greetd/agreety
+login and desktop screendump, cold-reboot persistence, live persistence,
+LUKS2 passphrase unlock, best-effort BIOS install/boot and live OVMF desktop.
+The performance baseline (design/renders/perf/LINUX_BASELINE.md, raw files
+under design/renders/perf/b10-4gb/ and b10-8gb/) measured 4 vCPU, KVM,
+virtio-vga, direct kernel boot: boot to serial login 29.49 s / 30.16 s and to
+painted desktop 46.00 s / 46.51 s (4 GB / 8 GB); `systemd-analyze` total
+25.156 s / 25.513 s; 5-minute idle window used 577 MB / 603 MB (PARTIAL:
+under the 1024 MB hard gate, above the 550 MB target), sum PSS 337 / 332 MB,
+average CPU 1.81 % / 1.93 % (PASS), 82 KiB read and 0 KiB written on block
+devices; command launch 10–16 ms (`aether-shell --dump-theme`) and 8–18 ms
+(`aether-connect --version`). Under QEMU `virtio-vga` the first session
+attempt (`virtual-gpu-llvmpipe`) segfaults in `libgallium-25.0.7-2+deb13u1.so`
+and `aether-session` falls back to `hardware-gles2` (`kms_swrast`), which
+paints the desktop; the fallback is verified in both profiles. A root-host
+gate defect was fixed in tests/test_store.py (on root Linux `--test-store`
+takes the direct privileged path, not polkit). Release artefacts (report,
+manifest, SHA-256, known limitations, hardware NOT TESTED statement,
+install/recovery guide, reproducibility record) are in
+`release/b10-2026-12-18/`. Not measured, and therefore not claimed: window
+cycles (`bench/window-cycles.sh` exits 2 with `cosmic-term not found`, because
+the image has no COSMIC), GUI window launch latency, frame pacing/GPU
+acceleration, physical hardware/performance, Secure Boot/signing and
+bit-for-bit reproducibility (one build only, not compared).
+
 ## Dependency-ordered work queue
 
 Memory figures for a row are recorded outside this list, so a change has a
@@ -481,13 +518,14 @@ before and an after: `bash scripts/measure-memory.sh <row> before`, then the
 same command with `after`. The record, with the process tree, is
 `design/renders/perf/MEMORY.md`.
 
-Batch B2 closed the Linux build-host and QEMU checks on 17 December 2026, and
+Batch B2 closed the Linux build-host and QEMU checks on 17 December 2026,
 Batch B8 closed the QEMU installer, persistence, LUKS2 and rescue-entry checks
-on a repacked ISO; G1 still needs a fresh full live-build, Secure Boot and
-physical hardware tests. The remaining inventory names the missing environment
-or hardware for each item.
+on a repacked ISO, and Batch B10 closed the fresh full live-build and repeated
+the B8 QEMU checks on it (plus 4 GB/8 GB performance profiles); G1 still needs
+Secure Boot and physical hardware tests. The remaining inventory names the
+missing environment or hardware for each item.
 
-1. **G1** — add Secure Boot and physical boot/install tests using the runbook; run a fresh full live-build and repeat the B8 QEMU checks on it; no B2 or B8 QEMU check remains open.
+1. **G1** — add Secure Boot and physical boot/install tests using the runbook; the fresh full live-build and the repeated B8 QEMU checks on it were done in B10; no B2, B8 or B10 QEMU check remains open (Secure Boot and physical hardware are still open).
 2. **G2** — launch the native shell from a real COSMIC session on that host.
 3. **G3** — install and test the AI daemon, socket and AppArmor profile on Linux.
 4. **G10** — map every organization policy key to an OS mechanism and test it.
@@ -509,19 +547,24 @@ the final ISO passed UEFI/BIOS boot, wizard/lock-screen and `nomodeset` failure
 path checks in QEMU, and the G4 verifier boundary is implemented and tested.
 Updated 18 December 2026 after Batch B8: the repacked ISO `c6376d7f…` passed
 the QEMU install, installed-boot, live persistence, LUKS2 and live-desktop
-stages (see `MISSION_LOG.md` Batch B8). Still absent: physical hardware
-results, Secure Boot, a fresh full live-build, signing host or service,
+stages (see `MISSION_LOG.md` Batch B8). Updated 19 December 2026 after Batch
+B10: the fresh ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages) was built
+from the B9 tree, passed `check-iso.sh` (47 checks) and all five
+`scripts/qa-install.sh` stages in QEMU/KVM, and both QEMU performance
+profiles plus installed-disk login were measured (QEMU only). Still absent:
+physical hardware results and performance, Secure Boot, signed artifact,
+window cycles, GUI launch latency, frame pacing, signing host or service,
 management transport and device agent. Release 1 remains unqualified.
 
 | Item | Current state | What is missing | Concrete unblock |
 | --- | --- | --- | --- |
-| G1 | WSL Debian 13.5 trixie active; 17 Dec 2026 B2 ISO `8b9d117b…` verified in QEMU/KVM (UEFI/BIOS, wizard/lock, `nomodeset`); 18 Dec 2026 B8 repacked ISO `c6376d7f…` passed QEMU/KVM UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 passphrase boot, rescue entry and live desktop | Secure Boot, a fresh full live-build and physical boot/install tests | Follow `docs/RUNBOOK_BUILD_HOST.md`; run a fresh full live-build and physical hardware tests; no B2 or B8 QEMU item remains open |
+| G1 | WSL Debian 13.5 trixie active; 17 Dec 2026 B2 ISO `8b9d117b…` verified in QEMU/KVM (UEFI/BIOS, wizard/lock, `nomodeset`); 18 Dec 2026 B8 repacked ISO `c6376d7f…` passed QEMU/KVM installed boot, persistence, LUKS2 and desktop; 19 Dec 2026 B10 fresh ISO `c9ce2080…` built from the B9 tree and passed check-iso (47), all five `scripts/qa-install.sh` stages, and the QEMU performance profiles (4 GB/8 GB) on this host | Secure Boot and physical boot/install and performance tests | Follow `docs/RUNBOOK_BUILD_HOST.md`; run physical hardware tests and Secure Boot work; no B2, B8 or B10 QEMU item remains open |
 | G2 | Aether shell runs under cage in QEMU; COSMIC is not built and panel/dock are inside the shell window | A COSMIC session on Linux and a session autostart entry | Build COSMIC after G1; add the shell autostart unit; test on a real display |
 | G3 | AI packaging and AppArmor profile authored | Linux host, installed systemd units, AF_UNIX socket, AppArmor enforcement | Install `ai/packaging` on the G1 host and run the daemon/socket tests there |
 | G10 | policy keys enforced in the engine only | systemd/portal/AppArmor enforcement points and a managed device to observe | Map each policy key to an OS mechanism, implement the agent, test on a device |
 | G7 | Connect service tested between two loopback processes (B7), power/hardware against scripted data | Second machine, phone, battery, second display, GPU sensors | Run the hardware matrix on physical devices |
 | G4 residual | Ed25519 verification implemented; envelopes arrive in local console state | HTTPS management service with pinned TLS, key provisioning/rotation, IdP tenant, remote-assistance transport | Implement/point at a server and IdP; provision the pinned key; test sign-in and policy download |
-| G5 | builder produces a verified specification only; a bootable live ISO exists (18 Dec 2026 B8 repacked `c6376d7f…`) and now carries the text and Calamares installers, but is unsigned and not built fresh | Signing host/service, fresh full live-build, PXE/USB deployment service | Produce and sign an artifact on isolated hosts; expose it through a deployment service |
+| G5 | builder produces a verified specification only; 19 Dec 2026 B10 built fresh ISO `c9ce2080…` from the B9 tree with the text and Calamares installers; it is unsigned and not bit-for-bit reproducible | Signing host/service, reproducible build check, PXE/USB deployment service | Produce and sign an artifact on isolated hosts; repeat the build to measure reproducibility; expose it through a deployment service |
 | G8 | browser shell, planner, skills surface implemented | Sandboxed web engine, offline whisper/Piper models, COSMIC RemoteDesktop portal, model-driven planning | Choose and bundle an engine and voice models; gate screen control on the portal |
 | G6 residual | builder refreshes from the console and fails closed | Deployment service that re-checks catalog/policy agreement at install | Implement the check in the G5 deployment service and test against a stale image |
 | G9 | deb/Flatpak/update channel scripts authored; the live ISO exists with the B8 installer, but no package build or signing | Linux packaging toolchain (`flatpak`, `dpkg-deb`) and a signing key | Build installable packages on the G1 host and verify signatures |

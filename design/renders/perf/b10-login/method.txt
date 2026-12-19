@@ -1,0 +1,7 @@
+mode: login-to-desktop on installed disk
+disk: /srv/aether-b10/regression/disk-uefi.qcow2
+firmware: OVMF UEFI
+user: alice
+greeter: agreety on VT1, input via QMP sendkeys
+timer: password Enter sent -> first desktop-looking screendump (2 s poll)
+driver: scripts/qa_perf_driver.py login

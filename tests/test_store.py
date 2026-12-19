@@ -52,17 +52,24 @@ class StoreSelfTest(unittest.TestCase):
         checks = [line for line in run.stdout.splitlines() if line.startswith("PASS  store ::")]
         self.assertTrue(checks, "no store self-test checks printed")
         joined = "\n".join(checks)
-        for needle in (
+        needles = [
             "apt backend detected",
             "apt search result in catalog",
             "apt detail repository origin",
             "apt detail signature state",
-            "apt install asked polkit",
             "apt lock failure explained",
             "apt offline failure explained",
             "apt auth failure explained",
             "apt wrong id option refused",
-        ):
+        ]
+        # The self-test only exercises the pkexec path when it is not already
+        # root. build-iso.sh runs the gate as root on Linux, where the direct
+        # privileged path is the one taken and reported instead.
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            needles.append("apt install reaches runner on privileged host")
+        else:
+            needles.append("apt install asked polkit")
+        for needle in needles:
             self.assertIn(needle, joined)
 
     def test_sources_present(self):

@@ -1,5 +1,9 @@
 # AetherOS 0.0.1 — live release
 
+> **19 December 2026:** This folder describes the preserved 15 December image.
+> The current candidate is the fresh Batch B10 ISO, described in
+> `release/b10-2026-12-18/` and `design/renders/perf/LINUX_BASELINE.md`.
+
 This folder is the release. It holds one bootable live ISO and the documents
 that describe it.
 

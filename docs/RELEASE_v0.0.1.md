@@ -1,5 +1,19 @@
 # AetherOS 0.0.1 — release notes
 
+> **Batch B10 update — 19 December 2026:** The image described on this page
+> (`fcb04757…`, 15 December 2026) and the B2 candidate stay preserved. Batch
+> B10 built a fresh candidate from the B9 tree:
+> `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
+> (1,413,529,600 bytes; `--no-cosmic`; 1087 packages; kernel
+> `6.12.117+deb13-amd64`); `check-iso.sh` passed 47 checks and the WSL gate
+> reported 30 passed, 0 failed, 1 skipped. `scripts/qa-install.sh` passed all
+> five QEMU/KVM stages on that ISO and `scripts/qa-perf.sh` measured 4 GB and
+> 8 GB profiles (boot to desktop 46.00 s / 46.51 s, idle RAM 577 MB / 603 MB
+> PARTIAL, idle CPU 1.81 % / 1.93 % PASS; window cycles and GUI launch not
+> measured). **No physical hardware was tested; the image is unsigned and not
+> bit-for-bit reproducible.** See `release/b10-2026-12-18/B10_REPORT.md` and
+> `design/renders/perf/LINUX_BASELINE.md`.
+
 > **Batch B2 update — 17 December 2026:** The image described on this page
 > (`fcb04757…`, 15 December 2026) is preserved unchanged. Batch B2 built and
 > tested a newer candidate,

@@ -1,0 +1,17 @@
+date_utc=2026-12-19T00:54:56Z
+uname=Linux 6.18.58.1-microsoft-standard-WSL2 x86_64
+os=Debian GNU/Linux 13 (trixie)
+cpus=12
+model name	: AMD Ryzen AI 7 445 w/ Radeon 840M
+mem_total_mib=7764
+qemu=QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+rustc=rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo=cargo 1.85.1 (d73d2caf9 2024-12-31)
+lb=20250505+deb13u1
+ovmf_code_sha256=624e06de18b4fa535e90db7160d00d3d07d206422b89999bf1e27d920264e4e0
+ovmf_vars_sha256=5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e
+ovmf_pkg=2025.02-8+deb13u1
+live_build_pkg=1:20250505+deb13u1
+xorriso_pkg=1.5.6-1.2+b1
+squashfs_pkg=1:4.6.1-1
+debootstrap_pkg=1.0.141

@@ -1,0 +1,13 @@
+profile: 8gb
+iso: /mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/dist/aetheros-0.0.1-amd64.iso
+ram_mib: 8192
+vcpu: 4
+accelerator: kvm
+machine: q35
+gpu: virtio-vga
+disk: bench media ISO (read-only, virtio-blk)
+network: virtio-net user mode
+settle_s: 120
+window_s: 300
+append: boot=live components username=aether user-password=aether hostname=aether console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1 amdgpu.dcdebugmask=0x10 i915.enable_psr=0
+driver: scripts/qa_perf_driver.py profile

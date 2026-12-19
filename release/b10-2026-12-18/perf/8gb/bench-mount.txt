@@ -1,0 +1,10 @@
+[   52.914675] sudo[1385]: [0;1;39m  aether : TTY=ttyS0 ; PWD=/home/aether ; USER=root ; COMMAND=/usr/bin/mkdir -p /mnt/bench[0m
+[   52.922641] sudo[1385]: pam_unix(sudo:session): session opened for user root(uid=0) by aether(uid=1000)
+[   52.977188] sudo[1385]: pam_unix(sudo:session): session closed for user root
+[   53.004714] sudo[1390]: [0;1;39m  aether : TTY=ttyS0 ; PWD=/home/aether ; USER=root ; COMMAND=/usr/bin/mount -o ro -L AETHERBENCH /mnt/bench[0m
+[   53.013710] sudo[1390]: pam_unix(sudo:session): session opened for user root(uid=0) by aether(uid=1000)
+[   53.074720] sudo[1390]: pam_unix(sudo:session): session closed for user root
+total 13
+-rwxrwxrwx 1 root root 3605 Dec 18 23:38 [0m[01;32mREADME.md[0m
+-rwxrwxrwx 1 root root 5019 Dec 18 23:38 [01;32mbench-idle.sh[0m
+-rwxrwxrwx 1 root root 3389 Dec 11 12:58 [01;32mwindow-cycles.sh[0m

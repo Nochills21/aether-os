@@ -1,0 +1,35 @@
+exit 0
+[   54.522404] sudo[1418]: [0;1;39m  aether : TTY=ttyS0 ; PWD=/home/aether ; USER=root ; COMMAND=/usr/bin/bash /mnt/bench/bench-idle.sh --settle 120 --window 300[0m
+[   54.524508] sudo[1418]: pam_unix(sudo:session): session opened for user root(uid=0) by aether(uid=1000)
+bench-idle: settling for 120s (leave the desktop alone)...
+[   98.702143] systemd[1]: snapperd.service: Deactivated successfully.
+bench-idle: sampling 300s...
+
+metric                            value
+------                            -----
+used (MemTotal-Avail)             603 MB
+cached                            669 MB
+buffers                             1 MB
+zram occupied                       0 MB
+sum PSS (processes)               332 MB
+sum RSS (double counts)           632 MB
+avg CPU                          1.93 %
+AI daemon (idle, expect 0)          0 MB
+
+top 10 by PSS:
+     111.8 MB  rss    158.9 MB  pid 1100    aether-shell
+      81.2 MB  rss    129.6 MB  pid 1088    cage
+      48.9 MB  rss     85.7 MB  pid 1112    Xwayland
+      10.2 MB  rss     19.2 MB  pid 926     NetworkManager
+       7.9 MB  rss     15.9 MB  pid 1019    wireplumber
+       6.6 MB  rss     13.9 MB  pid 924     udisksd
+       5.9 MB  rss     14.2 MB  pid 1       systemd
+       5.4 MB  rss     10.8 MB  pid 1017    pipewire
+       4.4 MB  rss     12.5 MB  pid 993     systemd
+       4.1 MB  rss     10.4 MB  pid 534     systemd-journal
+PARTIAL: idle RAM 603 MB under the hard gate, above the 550 MB target
+PASS: avg CPU 1.93% within the 3% target
+
+valid only under QEMU/KVM with 4 vCPU and 4 GB or 8 GB (scripts/vm-run.sh,
+scripts/qa-perf.sh). TCG results are not comparable and must be labelled as such.
+[  476.704200] sudo[1418]: pam_unix(sudo:session): session closed for user root

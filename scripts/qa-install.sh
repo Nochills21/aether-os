@@ -24,9 +24,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DRIVER="$ROOT/scripts/qa_install_driver.py"
-ISO="${1:-/srv/aether-b8/aetheros-b8.iso}"
+ISO="${1:-$ROOT/dist/aetheros-0.0.1-amd64.iso}"
 if [ "$#" -gt 0 ]; then shift; fi
-WORK="${1:-/srv/aether-b8/qa}"
+WORK="${1:-/srv/aether-qa/install}"
 if [ "$#" -gt 0 ] && [ "${1#--}" = "$1" ]; then shift; fi
 
 [ -f "$ISO" ] || { echo "qa-install: ISO not found: $ISO" >&2; exit 2; }

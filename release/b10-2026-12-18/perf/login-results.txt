@@ -1,0 +1,5 @@
+systemd_total_s=35.587
+greeter_frame=1280x800 colours=2 dark=1.00
+login_submit_to_desktop_s=12.50
+login_user_to_desktop_s=18.67
+desktop_detail=1280x800 colours=103 dark=0.76

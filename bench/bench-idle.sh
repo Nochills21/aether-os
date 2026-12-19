@@ -133,6 +133,6 @@ else
 fi
 
 echo
-echo "valid only under QEMU/KVM with 4 vCPU and 4 GB (scripts/vm-run.sh)."
-echo "TCG results are not comparable and must be labelled as such."
+echo "valid only under QEMU/KVM with 4 vCPU and 4 GB or 8 GB (scripts/vm-run.sh,"
+echo "scripts/qa-perf.sh). TCG results are not comparable and must be labelled as such."
 exit "$fail"

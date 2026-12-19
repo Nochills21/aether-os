@@ -61,7 +61,21 @@ discovery/pairing/transfer hardening, runtime-assembled redaction fixtures, a
 `gitleaks` clean scan with documented allowlists, `osv-scanner` advisories
 classified with owners (no open critical or high finding), an extended threat
 model, and the `tests/test_no_kiln_klim.py` exclusion check in the gate. The B9
-source changes are not in the repacked B8 ISO.
+source changes are not in the repacked B8 ISO. Batch B10 (19 December 2026) is
+performance, regression and release qualification: a fresh full live-build of
+the B9 tree produced ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages,
+kernel `6.12.117+deb13-amd64`, `check-iso.sh` 47 checks passed, WSL gate 30
+passed / 0 failed / 1 skipped), which passed all five `scripts/qa-install.sh`
+QEMU/KVM stages (UEFI install, installed login and reboot persistence,
+LUKS2, BIOS best effort, live OVMF desktop). `scripts/qa-perf.sh` measured
+4 GB and 8 GB profiles in QEMU/KVM: boot to serial login 29.49 s / 30.16 s,
+boot to painted desktop 46.00 s / 46.51 s, 5-minute idle RAM 577 MB / 603 MB
+(PARTIAL: above the 550 MB target, under the 1024 MB gate) and idle CPU
+1.81 % / 1.93 % (PASS). Window cycles and GUI window launch were not measured
+(`window-cycles.sh` needs COSMIC; the image runs cage). Release artefacts are
+in `release/b10-2026-12-18/` and the baseline is
+`design/renders/perf/LINUX_BASELINE.md`. **No physical hardware was tested;
+the image is unsigned and not bit-for-bit reproducible.**
 
 ## Liquid Desktop
 

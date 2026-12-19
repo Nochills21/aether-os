@@ -1,0 +1,35 @@
+PASS  uefi: live serial login as aether
+PASS  uefi: aether-installer --auto --erase-disk (--efi)
+PASS  uefi: installed disk boots under OVMF UEFI without ISO
+PASS  uefi: login as alice on installed disk
+PASS  uefi: passwordless sudo is refused -- exit 1
+PASS  uefi: sudo accepts the user password -- exit 0
+PASS  uefi: root account is locked -- exit 0
+PASS  uefi: live user aether is removed -- exit 1
+PASS  uefi: hostname is aether -- HOSTVAL_aether
+PASS  uefi: UEFI fallback loader BOOTX64.EFI exists
+PASS  uefi: installed GRUB has AetherOS Rescue (no desktop)
+PASS  uefi: no NOPASSWD sudoers rule remains
+PASS  uefi: fstab has / and /boot/efi -- exit 0
+PASS  uefi: greetd is active -- exit 0
+PASS  uefi: cage + aether-shell desktop session runs after greeter login -- exit 0
+PASS  uefi: desktop screendump shows a rendered desktop -- /srv/aether-b10/regression/uefi-desktop.png (1280x800 colours=94 dark=0.78)
+PASS  uefi: apt-get update succeeds -- exit 0
+PASS  uefi: apt-get -s upgrade succeeds -- exit 0
+PASS  uefi: user file survives a cold reboot -- exit 0
+PASS  uefi: rescue entry still present after reboot -- exit 0
+PASS  persistence: live session has an overlay root -- overlay / overlay rw,noatime,lowerdir=/run/live/rootfs/filesystem.squashfs/,upperdir=/run/live/persistence/vda/rw,workdir=/run/live/persistence/vda/work,redirect_dir=on,uuid=on 0 0
+PASS  persistence: first boot saved file, NM profile and shell setting -- NM keyfile fallback exit 0
+PASS  persistence: saved file survives reboot -- exit 0
+PASS  persistence: ~/.config/aether/shell.toml setting survives reboot -- exit 0
+PASS  persistence: Wi-Fi profile survives reboot -- exit 0
+PASS  luks: live serial login as aether
+PASS  luks: aether-installer --auto --erase-disk (--efi, --encrypt)
+PASS  luks: installed disk boots, unlocks root with passphrase, accepts login
+PASS  luks: passwordless sudo is refused -- exit 1
+PASS  luks: root is /dev/mapper/aether-root -- /dev/mapper/aether-root
+PASS  luks: /etc/crypttab maps aether-root -- exit 0
+PASS  bios: live serial login as aether
+PASS  bios: aether-installer --auto --erase-disk (--bios)
+PASS  bios: installed disk boots under SeaBIOS and accepts login (best effort)
+PASS  live: UEFI ISO boot reaches a live desktop (screendump) -- /srv/aether-b10/regression/live-desktop.png (1280x800 colours=94 dark=0.78)

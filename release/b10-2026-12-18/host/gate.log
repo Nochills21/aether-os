@@ -1,0 +1,32 @@
+PASS  unit: contrast maths (Ran 7 tests)
+PASS  unit: Aether Flow materials (Ran 6 tests)
+PASS  unit: state survives restart (Ran 4 tests)
+PASS  unit: bootstrap package resolution (Ran 2 tests)
+PASS  git: boot assets survive a clean clone (Ran 6 tests)
+PASS  docs: master blueprint truth (Ran 6 tests)
+PASS  linux: integration map and health readers (Ran 7 tests)
+PASS  unit: theme generator (Ran 10 tests)
+PASS  design: layout proofs current (Ran 5 tests)
+PASS  shell: token tests (ok)
+PASS  shell: no colour literals, captures sized (Ran 7 tests)
+PASS  shell: synthetic desktop interactions (ok)
+PASS  store: self-test (Ran 5 tests)
+PASS  recovery: self-test (Ran 4 tests)
+PASS  rescue: offline environment (Ran 13 tests)
+PASS  release: the artifact set carries no test-only stub
+PASS  hardware: self-test (Ran 5 tests)
+PASS  power: self-test (Ran 4 tests)
+PASS  connect: self-test (Ran 10 tests)
+PASS  install: installer, persistence, Calamares config (Ran 11 tests)
+PASS  design: lint-design: PASS (195 checks, 0 warnings)
+PASS  ai: Ran 143 tests
+PASS  ai: control-plane RSS: 26.8 MB
+PASS  ai: Ran 7 tests (cli smoke: chat history + act)
+PASS  counts: counts: PASS (46 claims over 16 files)
+PASS  syntax: 28 scripts parse
+PASS  shellcheck: no warnings at severity warning
+PASS  structure: 52 required files present
+PASS  scope: no excluded project name outside documentation
+PASS  secrets: no key material in shipped trees
+
+run-all: 30 passed, 0 failed, 0 skipped

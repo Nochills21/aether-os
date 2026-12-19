@@ -4,7 +4,7 @@ Status vocabulary: **PASS** (verified here), **FAIL** (verified broken), **PARTI
 it verified), **BLOCKED** (cannot proceed without something outside this machine), **NOT TESTED**
 (written, not run).
 
-Last updated: 18 December 2026.
+Last updated: 19 December 2026.
 
 ## Compacted state (this session — Aether OS original design identity directive; Mission 24 started)
 
@@ -46,7 +46,7 @@ Verified on this host (files + live runs):
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 131 paths.
-- `tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after Batch B9 (B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
+- `tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after Batch B10 (B9 recorded 30 passed, 0 failed, 0 skipped; B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -2100,3 +2100,100 @@ persistent (8A–8D) without regressing the live boot.
   enforcement, the firewall printing toggle and the Connect hardening were not
   re-probed in a fresh QEMU guest; the repacked B8 ISO predates the B9 source
   changes. B10–B11 are not started.
+
+### 19 December 2026 — Batch B10 (performance, regression and release qualification)
+
+- **Build (observed).** Fresh full live-build from the B9 tree
+  (`WORK_DIR=/srv/aether-b10/work LIVE_WORK=/srv/aether-b10/live bash
+  scripts/build-iso.sh --no-cosmic --clean`) completed exit 0. ISO
+  `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes, SHA-256
+  `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`;
+  sidecar `sha256sum -c` OK; kernel `6.12.117+deb13-amd64`; 1087 installed
+  packages; `aether-shell` SHA-256 `b6ae2b7583b9a72eabf3ace365c2649e855d15ffa568ef08cd52ea3b0277972e`;
+  `aether-connect` SHA-256
+  `16b8f8edfe4982161f9a02a98ffa12f7280379b8653550541ded6c4304269109`.
+  Build-time checks: `check-iso.sh` 47 PASS; `check-boot-assets.sh` 197
+  passed, 0 failed; `lint-design.sh` 195 checks, 0 warnings; WSL gate
+  `run-all: 30 passed, 0 failed, 1 skipped` (AI real-runtime runtime not
+  fetched). Log: `release/b10-2026-12-18/build/build.log`.
+- **Changes.** `scripts/qa_perf_driver.py` and `scripts/qa-perf.sh` (new;
+  profile mode with serial draining, bench media, idle/disk/launch/window
+  measurements; installed-disk login mode via QMP `sendkey`);
+  `scripts/qa_install_driver.py` always re-copies kernel/initrd (a stale
+  truncated initrd caused an initramfs unpack panic); `scripts/qa-install.sh`
+  defaults to `$ROOT/dist/aetheros-0.0.1-amd64.iso` and
+  `/srv/aether-qa/install`; `tests/test_store.py` accepts the direct
+  privileged path when the gate runs as root (the root WSL build host exposed
+  the polkit-only expectation); `bench/README.md` and `bench/bench-idle.sh`
+  B10 method wording. No image input changed since `4432d61`.
+- **Performance, 4 GB profile (QEMU/KVM, 4 vCPU, 4096 MiB, virtio-vga,
+  direct kernel boot, observed).** Boot to serial login 29.49 s; boot to
+  painted desktop 46.00 s (1280x800, 94 colours, dark 0.78);
+  `systemd-analyze` total 25.156 s (kernel 6.610 + userspace 18.546),
+  `graphical.target` 17.760 s; `bench-idle.sh --settle 120 --window 300`:
+  used RAM 577 MB (cached 671, buffers 1, zram 0; sum PSS 337 MB, sum RSS
+  635 MB), average CPU 1.81 % → RAM verdict PARTIAL (target 550 MB, gate
+  1024 MB), CPU verdict PASS (target 3 %, gate 10 %); idle disk window
+  422.3 s → 82 KiB read, 0 KiB written (`sr0` 76, `vda` 6); command launch
+  `aether-shell --dump-theme` 16/11/10 ms, `aether-connect --version` 18/8/8
+  ms; `bench/window-cycles.sh` exit 2 `cosmic-term not found` → window cycles
+  NOT MEASURED; idle AI daemon 0 MB. Top PSS: `aether-shell` 112.4, `cage`
+  82.4, `Xwayland` 51.2, `NetworkManager` 10.3 MB.
+- **Performance, 8 GB profile (same VM, 8192 MiB, observed).** Boot to serial
+  login 30.16 s; boot to painted desktop 46.51 s (1280x800, 94 colours, dark
+  0.78); `systemd-analyze` total 25.513 s (kernel 6.760 + userspace 18.752),
+  `graphical.target` 18.028 s; idle used RAM 603 MB (cached 669, sum PSS 332
+  MB, RSS 632 MB), average CPU 1.93 % → RAM PARTIAL, CPU PASS; disk window
+  422.6 s → 82 KiB read, 0 KiB written; launch `aether-shell` 15/11/10 ms,
+  `aether-connect` 8/8/9 ms; window cycles exit 2 same message.
+- **Renderer fallback (observed, both profiles).** Under QEMU `virtio-vga` the
+  first session attempt (`virtual-gpu-llvmpipe`) segfaults (`cage exited with
+  status 139`; kernel log names `libgallium-25.0.7-2+deb13u1.so`);
+  `aether-session` then starts `hardware-gles2`, Mesa falls back to
+  `kms_swrast`, and `cage` + `aether-shell` paint the desktop. Raw outputs:
+  `design/renders/perf/b10-4gb/`, `b10-8gb/`; baseline:
+  `design/renders/perf/LINUX_BASELINE.md`.
+- **Installed-disk login timing (observed).** OVMF UEFI boot of the regression
+  disk `/srv/aether-b10/regression/disk-uefi.qcow2` (user `alice`), QMP
+  `sendkey`: installed boot `systemd-analyze` 35.587 s (kernel 15.671 +
+  userspace 19.915; `graphical.target` 19.195 s); password Enter → first
+  desktop-looking screendump (2 s poll) 12.50 s; username Enter → desktop
+  18.67 s; desktop 1280x800, 103 colours, dark 0.76; `cage` and
+  `aether-shell` processes present after login. Raw outputs:
+  `design/renders/perf/b10-login/`.
+- **Regression on the fresh ISO (observed).** `bash scripts/qa-install.sh
+  dist/aetheros-0.0.1-amd64.iso /srv/aether-b10/regression` exit 0 with 35
+  PASS, 0 FAIL across all five stages: `uefi` (live login, install --efi,
+  installed OVMF boot, locked root, live user removed, no NOPASSWD, rescue
+  entry, greetd, agreety login as alice, cage+aether-shell desktop screendump
+  1280x800/94 colours, apt update/simulate upgrade, cold-reboot persistence),
+  `persistence` (overlay on vda, file/NM keyfile/shell.toml survive reboot,
+  Wi-Fi profile survives), `encrypted` (LUKS2 install, passphrase unlock,
+  login, `/dev/mapper/aether-root`, `/etc/crypttab`), `bios` (install --bios,
+  SeaBIOS boot + login best effort), `live` (UEFI live desktop screendump).
+  Results: `release/b10-2026-12-18/regression/qa-results.txt`.
+- **Release artefacts.** `release/b10-2026-12-18/`: `B10_REPORT.md`,
+  `README.md`, `BUILD_MANIFEST.md`, `REPRODUCIBILITY.md`,
+  `HARDWARE_SUPPORT.md` (physical rows NOT TESTED), `KNOWN_LIMITATIONS.md`,
+  `INSTALL_AND_RECOVERY_GUIDE.md`, `SHA256SUMS`,
+  `aetheros-0.0.1-amd64.iso.sha256`, plus `build/`, `perf/`, `regression/`,
+  `host/` evidence.
+- **Verification (observed).** `python scripts/check-roadmap.py`: PASS (23
+  specifications, 131 paths); `python tests/check_counts.py`: PASS (46 claims
+  over 16 files); `python tests/test_blueprint.py`: Ran 6 tests OK;
+  `python tests/test_no_kiln_klim.py`: ok (410 tracked files);
+  `python tests/test_tracked_assets.py`: OK; Windows host gate
+  `bash tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after the B10
+  changes and with the Windows Cargo caches restored (log
+  `release/b10-2026-12-18/host/gate.log`). Temporary WSL Cargo target
+  symlinks were removed and `shell/target`, `services/aether-connect/target`
+  restored.
+- **Open items.** Physical hardware and performance NOT TESTED; Secure Boot
+  and signed artifact missing; ISO unsigned and not bit-for-bit reproducible
+  (one build only); window cycles and GUI window launch NOT MEASURED; frame
+  pacing/GPU not measured in QEMU (software `kms_swrast` after llvmpipe
+  segfault); idle RAM PARTIAL (577/603 MB vs 550 MB target); Calamares
+  GUI/LUKS flow, Rescue repair branches, Store APT in the QEMU guest,
+  Connect click-through/second-device pairing, AppArmor enforcement and
+  printing toggle TARGET-UNVERIFIED; `snow` and dependency advisories await a
+  newer Rust toolchain. B11 is not started.

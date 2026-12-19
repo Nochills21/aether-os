@@ -1,0 +1,11 @@
+     112.4 MB  rss    159.3 MB  pid 1100    aether-shell
+      82.4 MB  rss    129.6 MB  pid 1088    cage
+      51.2 MB  rss     88.4 MB  pid 1112    Xwayland
+      10.3 MB  rss     19.1 MB  pid 932     NetworkManager
+       7.8 MB  rss     15.7 MB  pid 1019    wireplumber
+       6.6 MB  rss     13.9 MB  pid 925     udisksd
+       6.0 MB  rss     14.2 MB  pid 1       systemd
+       5.5 MB  rss     10.8 MB  pid 1017    pipewire
+       4.3 MB  rss     12.4 MB  pid 995     systemd
+       4.1 MB  rss     10.4 MB  pid 539     systemd-journal
+PARTIAL: idle RAM 577 MB under the hard gate, above the 550 MB target

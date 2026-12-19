@@ -1,0 +1,44 @@
+Startup finished in 6.760s (kernel) + 18.752s (userspace) = 25.513s 
+graphical.target reached after 18.028s in userspace.
+---blame---
+[   49.949752] systemd[1]: [0;1;38:5:185mConfiguration file /etc/systemd/system/greetd.service.d/60-aether-rescue.conf is marked executable. Please remove executable permission bits. Proceeding anyway.[0m
+[   50.526013] systemd[1]: [0;1;38:5:185mConfiguration file /etc/systemd/system/aether-rescue.service is marked executable. Please remove executable permission bits. Proceeding anyway.[0m
+10.204s ldconfig.service
+ 3.839s live-config.service
+ 2.399s dev-sr0.device
+ 1.711s dev-loop0.device
+ 1.184s nftables.service
+  901ms NetworkManager.service
+  678ms accounts-daemon.service
+  599ms user@1000.service
+  558ms udisks2.service
+  524ms systemd-udev-trigger.service
+  501ms snapperd.service
+  471ms systemd-modules-load.service
+  468ms networking.service
+  354ms modprobe@fuse.service
+  354ms dev-hugepages.mount
+---critical-chain---
+The time when unit became active or started is printed after the "@" character.
+The time the unit took to start is printed after the "+" character.
+
+graphical.target @18.028s
+└─power-profiles-daemon.service @17.831s +169ms
+  └─multi-user.target @17.807s
+    └─cups.service @17.589s +213ms
+      └─network.target @17.442s
+        └─NetworkManager.service @16.496s +901ms
+          └─dbus.service @16.335s +144ms
+            └─basic.target @16.255s
+              └─sockets.target @16.246s
+                └─systemd-hostnamed.socket @16.236s
+                  └─sysinit.target @16.061s
+                    └─systemd-update-done.service @15.994s +56ms
+                      └─ldconfig.service @5.782s +10.204s
+                        └─systemd-tmpfiles-setup.service @5.573s +190ms
+                          └─local-fs.target @5.466s
+                            └─run-user-1000.mount @18.055s
+                              └─swap.target @5.348s
+                                └─dev-zram0.swap @5.107s +208ms
+                                  └─systemd-zram-setup@zram0.service @4.957s +130ms
+                                    └─dev-zram0.device @4.911s

@@ -1,0 +1,18 @@
+profile=4gb
+ram_mib=4096
+boot_login_prompt_s=29.49
+boot_desktop_s=46.00
+desktop_detail=1280x800 colours=94 dark=0.78
+systemd_total_s=25.156
+window_cycles_exit=2
+bench_idle_exit=0
+idle_used_mb=577
+idle_pss_mb=337
+idle_rss_mb=635
+idle_zram_mb=0
+idle_cpu_pct=1.81
+idle_ai_mb=0
+bench_verdict=PASS: avg CPU 1.81% within the 3% target
+idle_disk_window_s=422.3
+idle_disk_read_kib=82
+idle_disk_write_kib=0

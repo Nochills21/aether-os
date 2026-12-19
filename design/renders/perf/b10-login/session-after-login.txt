@@ -1,0 +1,9 @@
+989 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+1001 /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+---
+aether-session: start 2026-12-19T02:26:20Z user=alice tty=/dev/tty1
+> Warning:          Unsupported maximum keycode 708, clipping.
+>                   X11 cannot support keycodes above 255.
+> Warning:          Could not resolve keysym XF86KbdInputAssistPrevgrou
+> Warning:          Could not resolve keysym XF86KbdInputAssistNextgrou
+Errors from xkbcomp are not fatal to the X server

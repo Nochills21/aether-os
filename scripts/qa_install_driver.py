@@ -265,8 +265,9 @@ def ppm_to_png(src, dst):
 def extract_kernel(iso, work):
     vmlinuz = os.path.join(work, "vmlinuz")
     initrd = os.path.join(work, "initrd.img")
-    if os.path.exists(vmlinuz) and os.path.exists(initrd):
-        return vmlinuz, initrd
+    # Always copy fresh: a run killed mid-copy leaves a truncated initrd that
+    # still exists, and the kernel then panics with "Initramfs unpacking
+    # failed: ZSTD-compressed data is truncated".
     mnt = os.path.join(work, "iso-mnt")
     os.makedirs(mnt, exist_ok=True)
     subprocess.run(["mount", "-o", "loop,ro", iso, mnt], check=True)

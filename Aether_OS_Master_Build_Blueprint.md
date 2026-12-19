@@ -1,6 +1,6 @@
 # AetherOS Master Build Blueprint
 
-Status: current as of Batch B9 (18 December 2026), branch
+Status: current as of Batch B10 (19 December 2026), branch
 `mission/aether-os-2026-12`. This is the single evidence-based source of truth
 for what AetherOS is, what is built, what is verified, and what is planned.
 Where this document and an older page disagree, this document and the newest
@@ -400,16 +400,37 @@ any unfinished step are recorded in `MISSION_LOG.md` Batch B8 and
 
 ## Performance budgets
 
-Host measurements and Linux targets are kept separate; no Linux benchmark has
-been run and the B2 QEMU runs are functional checks, not benchmarks.
+Batch B10 measured the fresh ISO in QEMU/KVM with 4 vCPU and two RAM profiles
+(4096 MiB and 8192 MiB, `virtio-vga`, direct kernel boot). Method, raw output,
+the cage/llvmpipe fallback and caveats are in
+`design/renders/perf/LINUX_BASELINE.md`; raw files are under
+`design/renders/perf/b10-4gb/` and `design/renders/perf/b10-8gb/`. QEMU
+measurements are kept separate from host-only measurements and from physical
+hardware targets. **Physical hardware was not tested.**
 
-| Item | Host measurement | Linux target | State |
-|---|---|---|---|
-| AI control plane memory | 26.7 MB working set (gate: `ai/scripts/measure-control-plane.py`) | Under 50 MB control plane; model memory reported separately | HOST-VERIFIED; Linux number NOT MEASURED |
-| Shell idle memory | Development ladder and tools in `design/renders/perf/MEMORY.md` | Idle desktop target about 455 MB estimated, gate under 1 GB on 4 GB RAM, 4 vCPU | Linux target from `ARCHITECTURE.md` estimates; NOT MEASURED in QEMU or hardware |
-| Frame pacing and GPU | Tools and tables in `design/renders/perf/FRAME_PACING.md` and `design/renders/perf/GPU.md` | Responsive compositor at 60 Hz on reference hardware | Host measurements only; frame time and input latency unmeasured on target |
-| Boot and login time | — | Not yet budgeted with a measured target | NOT MEASURED |
-| QEMU functional run | 4 vCPU, 4096 MiB RAM, `-vga std`, KVM | Boots to desktop with 0 failed units | VERIFIED in QEMU (functional, not timed) |
+| Item | QEMU/KVM measurement (B10) | Host measurement | Physical target | State |
+|---|---|---|---|---|
+| ISO size and hash | 1,413,529,600 bytes, SHA-256 `c9ce2080…` | — | — | VERIFIED (fresh full build) |
+| Boot to painted desktop (wall clock, direct kernel boot) | 46.00 s (4 GB) / 46.51 s (8 GB) | — | Not yet budgeted with a measured target | MEASURED IN QEMU ONLY |
+| Boot (`systemd-analyze` total) | 25.156 s (4 GB) / 25.513 s (8 GB) | — | Not yet budgeted | MEASURED IN QEMU ONLY |
+| Login to desktop (installed disk, OVMF + agreety, QMP sendkeys) | 12.50 s password Enter → first desktop frame (2 s poll); 18.67 s from username Enter; installed boot `systemd-analyze` 35.587 s (OVMF + GRUB + kernel + userspace) | — | Not yet budgeted | MEASURED IN QEMU ONLY, one boot (physical login NOT TESTED) |
+| Idle RAM after 5-minute window (`MemTotal - MemAvailable`) | 577 MB (4 GB) / 603 MB (8 GB); sum PSS 337 / 332 MB | shell development ladder in `design/renders/perf/MEMORY.md` | Target ≤ 550 MB; hard gate < 1024 MB on 4 GB/4 vCPU | **PARTIAL in QEMU**: above target, under hard gate; physical NOT TESTED |
+| Idle CPU (300 s, `/proc/stat`) | 1.81 % (4 GB) / 1.93 % (8 GB) | — | Target ≤ 3 %; hard gate < 10 % | **PASS in QEMU** (physical NOT TESTED) |
+| Disk activity during idle window | 82 KiB read, 0 KiB written (`sr0` 76, `vda` 6) | — | No physical target | MEASURED IN QEMU ONLY |
+| First-party command launch | `aether-shell --dump-theme` 10–16 ms; `aether-connect --version` 8–18 ms | — | No physical target | MEASURED IN QEMU ONLY; GUI window launch NOT MEASURED |
+| Window cycles | NOT MEASURED: `bench/window-cycles.sh` exits 2 (`cosmic-term not found`; image has no COSMIC) | — | Stable latency, ≤ 5 % PSS growth over 100 cycles | NOT MEASURED (needs COSMIC or a shell-view input harness) |
+| AI control plane memory | idle AI daemon 0 MB (no daemon installed) | 26.7 MB working set (gate: `ai/scripts/measure-control-plane.py`) | Under 50 MB control plane; model memory reported separately | HOST-VERIFIED; Linux daemon NOT TESTED |
+| Frame pacing and GPU | NOT MEASURED; QEMU used software `kms_swrast` after the first llvmpipe attempt segfaulted | tools and tables in `design/renders/perf/FRAME_PACING.md` and `design/renders/perf/GPU.md` | Responsive compositor at 60 Hz on reference hardware | Host measurements only; physical NOT TESTED |
+| QEMU functional run | 4 vCPU, 4096/8192 MiB RAM, KVM, `virtio-vga`; 0 failed units | — | Boots to desktop with 0 failed units | VERIFIED in QEMU (fresh B10 ISO) |
+
+Budget changes in B10: the 550 MB idle-RAM target and 3 % idle-CPU target
+stay as stated in `bench/README.md`; the measured 577/603 MB is recorded as
+PARTIAL rather than moving the target. No earlier Linux baseline exists, so no
+regression delta can be computed; the gap to the ~455 MB `ARCHITECTURE.md`
+estimate is the software-rendered compositor stack (`aether-shell` 112 MB PSS,
+`cage` 82 MB, `Xwayland` 51 MB) plus the Debian service set in
+`design/renders/perf/b10-4gb/bench-idle.txt`. Physical targets are unchanged
+and NOT TESTED.
 
 ## Build
 
@@ -432,6 +453,10 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
    Torito, hybrid MBR, kernel and initrd; it passed on both B2 ISOs.
 6. COSMIC source build remains optional and excluded by `--no-cosmic`; it has
    not been run on the B2 host.
+7. Batch B10 repeated a full fresh build from the B9 tree
+   (`scripts/build-iso.sh --no-cosmic --clean`) and produced ISO `c9ce2080…`
+   (1,413,529,600 bytes, 1087 packages, kernel `6.12.117+deb13-amd64`); the
+   log and record are in `release/b10-2026-12-18/`.
 
 ## Quality assurance
 
@@ -439,9 +464,10 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
   assets, design layout proofs, shell token tests, interaction suite, store,
   recovery, release artifacts, hardware, power, connect, design lint, AI suite
   and CLI smoke, documented counts, syntax, ShellCheck, structure, secrets and
-  the B3 blueprint test. Current result on this host after B9: 30 passed,
-  0 failed, 0 skipped. Historical records: B8 29, B7 28, B1/B2 25 before B3,
-  B3 26, B4–B6 27–28.
+  the B3 blueprint test. Current result on this host after B10: 30 passed,
+  0 failed, 0 skipped. Historical records: B9 30, B8 29, B7 28, B1/B2 25
+  before B3, B3 26, B4–B6 27–28. The WSL build gate of B10: 30 passed,
+  0 failed, 1 skipped (5 AI real-runtime tests, runtime not fetched).
 - **Documented counts.** `tests/check_counts.py` recomputes every quoted number
   and fails on drift. `scripts/check-roadmap.py` checks all 23 specifications
   and cited paths. `tests/test_blueprint.py` checks this document's headings,
@@ -450,7 +476,10 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 - **QEMU regression.** `scripts/qa-b2.py` drives QEMU/KVM with QMP input for the
   UEFI, BIOS, session/wizard/lock-screen and `nomodeset` failure modes, asserts
   the captured guest state and saves screenshots and logs. Evidence lives in
-  `release/b2-2026-12-17/qa/`.
+  `release/b2-2026-12-17/qa/`. Batch B10 added `scripts/qa-perf.sh` (4 GB and
+  8 GB profiles, bench-idle, diskstats, launch times, window-cycles result)
+  and reran `scripts/qa-install.sh` on the fresh ISO; evidence is in
+  `release/b10-2026-12-18/` and `design/renders/perf/LINUX_BASELINE.md`.
 - **Host self-tests.** `aether-shell --test-connect`, `--test-hardware`,
   `--test-power`, `--test-store`, `--test-recovery`, `--test-organization`,
   `--test-builder`, `--test-gaming`, `--test-dev`, `--test-security` and the 393 synthetic-input
@@ -459,17 +488,18 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
   COSMIC, Linux AI daemon, AppArmor enforcement, the firewall printing toggle,
   shutdown/reboot, Wi-Fi, Bluetooth, audio, suspend, external displays,
   multidisk and restore are NOT TESTED. Installer, persistence and LUKS2 boot
-  were exercised in QEMU on a repacked B8 ISO (Calamares GUI/LUKS flow not
-  clicked); Store APT install/remove ran on WSL, not in a QEMU guest from B8;
-  the B9 source changes are not in the repacked ISO.
+  were exercised in QEMU on the fresh B10 ISO (text installer; Calamares
+  GUI/LUKS flow not clicked); Store APT install/remove ran on WSL, not in the
+  QEMU guest; GUI window launch, window cycles, physical frame pacing and any
+  physical performance NOT TESTED or NOT MEASURED.
 
 ## Status matrix
 
 | Area | Status | Evidence | Open item |
 |---|---|---|---|
-| Clean-clone Linux build and ISO structure | **VERIFIED (QEMU host)** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/build/clean-build.log`; `release/b2-2026-12-17/build/fixed-build.log`; `scripts/check-iso.sh` | Cold rebuild not repeated after the fix; installer absent |
-| Boot to desktop under UEFI and BIOS | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/uefi/uefi-desktop.png`; `release/b2-2026-12-17/qa/bios/bios-desktop.png` | Physical boot NOT TESTED |
-| Session chain greetd -> cage -> aether-shell | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/session/session-guest-checks.txt` | COSMIC session PLANNED/BLOCKED |
+| Clean-clone Linux build and ISO structure | **VERIFIED (QEMU host)** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b10-2026-12-18/BUILD_MANIFEST.md`; `release/b10-2026-12-18/build/build.log`; `scripts/check-iso.sh` | B10 fresh full build passed (ISO `c9ce2080…`, 47 checks); bit-for-bit reproducibility not measured; signed artifact missing |
+| Boot to desktop under UEFI and BIOS | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/uefi/uefi-desktop.png`; `release/b2-2026-12-17/qa/bios/bios-desktop.png`; `release/b10-2026-12-18/regression/qa-results.txt` | Physical boot NOT TESTED; B10 fresh ISO ran UEFI live desktop, UEFI install/boot and best-effort BIOS in the regression |
+| Session chain greetd -> cage -> aether-shell | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/session/session-guest-checks.txt`; `design/renders/perf/LINUX_BASELINE.md` | COSMIC session PLANNED/BLOCKED; under QEMU `virtio-vga` the first llvmpipe attempt segfaults and the `hardware-gles2` attempt paints the desktop via `kms_swrast` |
 | Welcome wizard and lock-screen PAM | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/session/lock-wrong-password.png` | Physical PAM NOT TESTED |
 | `nomodeset` failure path and VT2 | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b2-2026-12-17/qa/failure/failure-vt2.png`; `release/b2-2026-12-17/qa/failure/failure-result.txt` | Physical failure path NOT TESTED |
 | Native shell and interaction suite | **HOST-VERIFIED** | `shell/tests/`; `tests/test_interactions.py`; `README.md` | Linux interaction pass limited to B2 wizard/lock; real service actions TARGET-UNVERIFIED |
@@ -479,13 +509,14 @@ been run and the B2 QEMU runs are functional checks, not benchmarks.
 | Linux integration map, health readers and focus schedule (B4) | **HOST-VERIFIED; Linux probe on WSL; QEMU guest TARGET-UNVERIFIED** | `docs/LINUX_INTEGRATION.md`; `tests/test_linux_integration.py`; `tests/fixtures/linux/`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 | QEMU guest probe of a rebuilt ISO not run; Wi-Fi, Bluetooth, battery, audio and temperature hardware NOT TESTED |
 | Store APT backend: search, trust metadata, real install/remove (B5) | **HOST-VERIFIED; WSL probe passed; QEMU guest TARGET-UNVERIFIED** | `shell/src/store.rs`; `shell/tests/test_store.rs`; `tests/fixtures/apt/`; `tests/test_store.py`; `docs/AETHER_STORE.md`; `MISSION_LOG.md` Batch B5 | QEMU guest probe of a rebuilt ISO not run; offline and lock failures tested with scripted output, not by cutting a guest's network; physical hardware NOT TESTED |
 | Organization Mode and Image Builder | **HOST-VERIFIED** | `shell/tests/test_organization.rs`; `shell/tests/test_builder.rs` | Transport, IdP, deployment PLANNED/BLOCKED |
-| ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md` | Installer, persistence and LUKS2 boot verified in QEMU on a repacked B8 ISO; fresh live-build, Secure Boot and shutdown/reboot missing |
-| `aether-connect` service (B7/B9) | **HOST-VERIFIED; WSL loopback and QEMU guest probe of a repacked image passed; real device NOT TESTED** | `services/aether-connect/src/main.rs`; `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `docs/AETHER_CONNECT.md`; `SECURITY-REVIEW.md`; `MISSION_LOG.md` Batch B7/B9 | Fresh full live-build and window click-through not run; no phone or second computer was paired; B9 hardening tests pass on host and WSL but are not in the repacked B8 ISO; open `snow` medium advisory awaits a newer build toolchain |
+| ISO, live user, session, wizard, lock and failure path | **VERIFIED in QEMU only; PARTIAL overall** | `release/b2-2026-12-17/B2_REPORT.md`; `release/b10-2026-12-18/regression/qa-results.txt` | Fresh B10 ISO boots live and installed in QEMU; Secure Boot, shutdown/reboot and physical hardware NOT TESTED |
+| `aether-connect` service (B7/B9) | **HOST-VERIFIED; WSL loopback and QEMU guest probe of a repacked image passed; real device NOT TESTED** | `services/aether-connect/src/main.rs`; `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `docs/AETHER_CONNECT.md`; `SECURITY-REVIEW.md`; `MISSION_LOG.md` Batch B7/B9 | Fresh B10 ISO contains the B9 source (`16b8f8ed…`); window click-through not run; no phone or second computer was paired; Connect hardening not re-probed in the guest; open `snow` medium advisory awaits a newer build toolchain |
 | Aether Rescue environment (B6) | **PARTIAL: QEMU rescue boot passed; repair branches TARGET-UNVERIFIED** | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 | Run repair branches on a disposable installed QEMU disk; physical hardware NOT TESTED |
-| Installer, persistence, LUKS2, users | **VERIFIED in QEMU only on a repacked ISO (B8); PARTIAL overall** | `MISSION_LOG.md` Batch B8; `docs/INSTALL.md`; `scripts/qa-install.sh` | Fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED |
-| Security review (B9) | **HOST-VERIFIED + WSL scans; no open critical/high finding** | `SECURITY-REVIEW.md`; `.gitleaks.toml`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 | `snow` medium and dependency advisories await a rustc ≥ 1.87 build toolchain; AppArmor enforcement and printing toggle TARGET-UNVERIFIED; B9 source fixes not in the repacked B8 ISO |
+| Installer, persistence, LUKS2, users | **VERIFIED in QEMU only on the fresh B10 ISO; PARTIAL overall** | `release/b10-2026-12-18/regression/qa-results.txt`; `docs/INSTALL.md`; `scripts/qa-install.sh` | Text installer and all five regression stages ran on the fresh ISO; Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED |
+| Security review (B9) | **HOST-VERIFIED + WSL scans; no open critical/high finding** | `SECURITY-REVIEW.md`; `.gitleaks.toml`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 | `snow` medium and dependency advisories await a rustc ≥ 1.87 build toolchain; AppArmor enforcement and printing toggle TARGET-UNVERIFIED; the fresh B10 ISO now carries the B9 source fixes |
+| Performance, regression and release qualification (B10) | **QEMU/KVM measured; fresh ISO regression passed; physical NOT TESTED; unsigned** | `design/renders/perf/LINUX_BASELINE.md`; `release/b10-2026-12-18/B10_REPORT.md`; `release/b10-2026-12-18/BUILD_MANIFEST.md`; `MISSION_LOG.md` Batch B10 | Physical hardware and performance NOT TESTED; window cycles and GUI launch NOT MEASURED; idle RAM PARTIAL (577/603 MB vs 550 MB target); signed artifact missing |
 | Physical hardware | **NOT TESTED** | `docs/HARDWARE_TEST_MATRIX.md` | 0 verified rows; out of scope on this host |
-| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md` | Signing (B10/B11) and physical matrix missing; security review done in B9 (`SECURITY-REVIEW.md`) |
+| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md`; `release/b10-2026-12-18/B10_REPORT.md` | Signing and physical matrix missing; B10 provides the fresh ISO, QEMU measurements and regression evidence; Secure Boot/unsigned artifact still open |
 
 ## Hardware test status
 
@@ -504,17 +535,22 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
 | Battery and charging | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
 | Webcam, printer, storage SMART | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
 | QEMU/KVM UEFI and BIOS desktop boot | **VERIFIED in QEMU only** | `release/b2-2026-12-17/B2_REPORT.md` |
-| QEMU/KVM install and installed-disk boot (B8) | **VERIFIED in QEMU only** | `MISSION_LOG.md` Batch B8; `scripts/qa-install.sh` |
+| QEMU/KVM install and installed-disk boot (B8; rerun on the fresh B10 ISO) | **VERIFIED in QEMU only** | `release/b10-2026-12-18/regression/qa-results.txt`; `scripts/qa-install.sh` |
+| QEMU/KVM 4 GB and 8 GB performance profiles (B10) | **VERIFIED in QEMU only** | `design/renders/perf/LINUX_BASELINE.md` |
 | QEMU/KVM suspend | NOT TESTED | No suspend test exists |
 
 ## Known limitations
 
 1. No physical hardware has been tested; 0 hardware matrix rows are verified.
 2. Installer, persistence, partitioning, LUKS2 and installed-system boot were
-   verified in QEMU only, on a repacked B8 ISO; no fresh full live-build, no
-   Calamares GUI/LUKS flow and no physical install.
+   verified in QEMU only: B8 on a repacked ISO, and B10 reran all five
+   `scripts/qa-install.sh` stages on the fresh ISO. No Calamares GUI/LUKS
+   click-through and no physical install was run.
 3. No Secure Boot signing; the image is unsigned.
 4. COSMIC is not built; the desktop runs in cage with the shell as one window.
+   `bench/window-cycles.sh` exits with `cosmic-term not found` in the guest,
+   so window cycles are NOT MEASURED; GUI window open latency is not
+   measured either.
 5. The live image is live-only (`--debian-installer none`) and has passwordless
    sudo for the live user; the B8 installer removes that rule, the live user
    and all `NOPASSWD` files and locks root on the installed system (verified in
@@ -532,13 +568,21 @@ Every hardware row stays **NOT TESTED**; no physical machine was used.
    full live-build was not run. B8 adds the installer, persistence, LUKS2 and
    installed GRUB rescue entry, verified in QEMU only on a repacked ISO. B9
    adds the security review (`SECURITY-REVIEW.md`), Connect hardening and the
-   Kiln/Klim exclusion test; the B9 source changes are not in the repacked
-   ISO.
+   Kiln/Klim exclusion test. B10 made one fresh full live-build from the B9
+   tree (ISO `c9ce2080…`) and ran the five-stage install regression and both
+   QEMU performance profiles on it; under QEMU `virtio-vga` the first session
+   attempt segfaults in `libgallium` and the second attempt paints the desktop
+   through `kms_swrast`. The Connect hardening was not re-probed in the guest.
 8. Browser has no web engine; voice and screen control are not implemented.
 9. Arabic localisation (shaping, bidi, RTL, font) is missing.
-10. Linux memory, frame pacing, boot time and idle numbers are not measured.
-11. The B2 final ISO was an incremental rebuild over the clean-clone build, not
-    a second cold build.
+10. Linux boot, installed login, idle RAM/CPU, disk activity and command
+    launch are measured in QEMU/KVM only (B10, 4 GB and 8 GB profiles);
+    physical performance, frame pacing, GUI window launch and window cycles
+    are NOT MEASURED. Idle RAM 577/603 MB is PARTIAL against the 550 MB
+    target (under the 1024 MB hard gate).
+11. B10 made one fresh full live-build; no second build was compared, so
+    bit-for-bit reproducibility is not claimed. The B2 final ISO had been an
+    incremental rebuild over the clean-clone build.
 12. Session and failure guest checks used direct kernel boot of the same ISO;
     firmware-boot serial checks were not taken.
 13. The offscreen renderer reports "not implemented" on the Windows host; live
@@ -602,26 +646,26 @@ evidence.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Clean-clone Linux build produces an ISO whose structure check passes | Done in B2 (QEMU host) | `release/b2-2026-12-17/B2_REPORT.md` |
-| ISO boots to desktop under UEFI and BIOS in QEMU | Done in B2 (QEMU only) | `release/b2-2026-12-17/B2_REPORT.md` |
+| Clean-clone Linux build produces an ISO whose structure check passes | Done in B2 (QEMU host) and repeated as a fresh full build in B10 (47 `check-iso.sh` checks); bit-for-bit reproducibility not measured | `release/b10-2026-12-18/BUILD_MANIFEST.md`; `release/b2-2026-12-17/B2_REPORT.md` |
+| ISO boots to desktop under UEFI and BIOS in QEMU | Done in B2; B10 fresh ISO ran the UEFI live desktop, UEFI install/boot and best-effort BIOS in QEMU | `release/b10-2026-12-18/regression/qa-results.txt`; `release/b2-2026-12-17/B2_REPORT.md` |
 | Wizard, lock screen and `nomodeset` failure path in QEMU | Done in B2 (QEMU only) | `release/b2-2026-12-17/B2_REPORT.md` |
-| Host gate green with documented counts, roadmap and blueprint checks | Done on host; gate has 1 justified AI skip | `tests/run-all.sh`; `MISSION_LOG.md` |
+| Host gate green with documented counts, roadmap and blueprint checks | Done on host: 30 passed, 0 failed, 0 skipped after B10 (WSL build gate 30 passed, 0 failed, 1 justified AI skip) | `tests/run-all.sh`; `MISSION_LOG.md` |
 | Blueprint exists with evidence-based status and passes its test | Done in B3 | `tests/test_blueprint.py`; this file |
-| Installer installs to a blank QEMU disk and boots without the ISO | Done in B8 on a repacked ISO (QEMU UEFI + best-effort BIOS, greetd login, cold reboot); fresh live-build and Calamares GUI/LUKS flow not run | `MISSION_LOG.md` Batch B8; `scripts/qa-install.sh` |
-| Persistence survives reboot; real user login; no passwordless sudo | Done in B8 on a repacked ISO (live persistence, installed login, passwordless sudo refused, root locked, live user removed) | `MISSION_LOG.md` Batch B8 |
-| Optional LUKS2 install boots with passphrase | Done in B8 on a repacked ISO (LUKS2 argon2id unlock, `/dev/mapper/aether-root`); Calamares LUKS flow not clicked | `MISSION_LOG.md` Batch B8 |
+| Installer installs to a blank QEMU disk and boots without the ISO | Done in B8 on a repacked ISO and rerun in B10 on the fresh ISO (QEMU UEFI + best-effort BIOS, greetd login, cold reboot); Calamares GUI/LUKS flow not run | `release/b10-2026-12-18/regression/qa-results.txt`; `scripts/qa-install.sh` |
+| Persistence survives reboot; real user login; no passwordless sudo | Done in B8 and rerun in B10 on the fresh ISO (live persistence, installed login, passwordless sudo refused, root locked, live user removed) | `release/b10-2026-12-18/regression/qa-results.txt` |
+| Optional LUKS2 install boots with passphrase | Done in B8 and rerun in B10 on the fresh ISO (LUKS2 argon2id unlock, `/dev/mapper/aether-root`); Calamares LUKS flow not clicked | `release/b10-2026-12-18/regression/qa-results.txt` |
 | AetherOS Rescue entry boots and exports diagnostics | Done in QEMU on a repacked B2 ISO (B6): `aether-rescue.service` active on tty1, `greetd` inactive, no desktop session, `--summary` and `--collect` exported 12 files; repair branches not run | `build/live/config/includes.chroot/usr/bin/aether-rescue`; `tests/test_rescue.py`; `MISSION_LOG.md` Batch B6 |
 | Real package install/remove/update through the Store | Done on WSL Debian 13.5 with `aether-shell --store-probe` (real `hello` install and removal, search, detail, origin and signature state, wrong-id refusal); QEMU guest probe not run | `shell/src/store.rs`; `tests/fixtures/apt/`; `MISSION_LOG.md` Batch B5 |
 | Linux integration probe for control, health, focus, network, power, audio, display | Done on host and WSL Linux; QEMU guest probe not run | `docs/LINUX_INTEGRATION.md`; `scripts/qa-linux-integration.sh`; `MISSION_LOG.md` Batch B4 |
 | Connect service loopback pair/transfer tests in the image | Done on host and WSL Debian 13.5 (24 unit + 2 loopback tests, B9 adds three; pair, connect, send/fetch digest, cancel/resume, revoke, beacon source filter, pending expiry, symlink refusal); repacked ISO check-iso passed 35 checks and QEMU guest ran `--version`/`devices`; fresh full live-build and real device NOT TESTED | `services/aether-connect/tests/loopback.rs`; `tests/test_connect.py`; `SECURITY-REVIEW.md`; `MISSION_LOG.md` Batch B7/B9 |
 | Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Done in B9: `SECURITY-REVIEW.md` (no open critical/high; scanner findings fixed or explained); firewall default-deny config installed and drop log seen in the B7 guest; AppArmor enforcement and printing toggle not probed in a guest | `SECURITY-REVIEW.md`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 |
-| Performance numbers (boot, login, idle memory, launch) on the target | Not started; no Linux benchmarks | B10 |
+| Performance numbers (boot, login, idle memory, launch) on the target | Done in QEMU/KVM in B10 (4 GB and 8 GB profiles, installed-disk login, bench-idle, diskstats, command launch); idle RAM PARTIAL (577/603 MB vs 550 MB target); physical hardware, window cycles, GUI launch and frame pacing NOT MEASURED / NOT TESTED | `design/renders/perf/LINUX_BASELINE.md`; `release/b10-2026-12-18/B10_REPORT.md` |
 | Physical hardware matrix, physical boot and hardware functions | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
 | Signed artifact and Secure Boot story | Not started: no release key or signed image exists; B9 recorded the honest Secure Boot status in `SECURITY-REVIEW.md` | B10/B11 |
 
 ## Roadmap
 
-Status after Batch B9 on branch `mission/aether-os-2026-12`:
+Status after Batch B10 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -635,7 +679,7 @@ Status after Batch B9 on branch `mission/aether-os-2026-12`:
 | B7 | Aether Connect service | Done on host, WSL Linux and QEMU guest probe of a repacked image (crate tests + loopback pair/transfer + `--version`/`devices`); fresh full live-build and real device NOT TESTED; B9 security review recorded in `SECURITY-REVIEW.md` |
 | B8 | Installer, persistence, encryption, users | Done in QEMU on a repacked ISO: UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 boot, users/root policy, rescue entry and live desktop; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED |
 | B9 | Security hardening and security review | Done: `SECURITY-REVIEW.md`, Connect hardening, gitleaks allowlists, osv-scanner advisories explained with owners, Kiln/Klim exclusion test, host gate green; no open critical/high finding |
-| B10 | Performance, regression and release qualification | Not started |
+| B10 | Performance, regression and release qualification | Done in QEMU/KVM: fresh full build ISO `c9ce2080…`, 4 GB and 8 GB perf profiles and installed-disk login measured, five-stage install regression passed on the fresh ISO, release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, unsigned artifact, window cycles/GUI launch NOT MEASURED |
 | B11 | Handoff and final report | Not started |
 
 B11 and every later batch must update this blueprint, re-run
@@ -646,6 +690,10 @@ physical run is recorded.
 
 - `release/b2-2026-12-17/B2_REPORT.md` — B2 host, build, QEMU results, evidence
   index and open items.
+- `release/b10-2026-12-18/B10_REPORT.md` — B10 fresh build, QEMU performance
+  profiles, install regression, release artefacts and reproducibility record.
+- `design/renders/perf/LINUX_BASELINE.md` — B10 QEMU/KVM baseline with method,
+  raw outputs and NOT TESTED physical hardware statement.
 - `docs/ENGINEERING_PLAN.md` — mission constraints, batch definitions and B0–B2
   records.
 - `docs/IMPLEMENTATION_ROADMAP.md` — 23 specifications, milestones, gap
@@ -653,14 +701,14 @@ physical run is recorded.
 - `docs/V0_1_IMPLEMENTATION_MATRIX.md` — reconciled implementation matrix.
 - `docs/HARDWARE_TEST_MATRIX.md` — hardware slots, all NOT TESTED.
 - `docs/RUNBOOK_BUILD_HOST.md` — build host setup and first-run guidance.
-- `docs/RELEASE_v0.0.1.md` — release notes for the 15 December image.
+- `docs/RELEASE_v0.0.1.md` — release notes with B2 and B10 update banners; the
+  15 December image stays preserved.
 - `BOOT_READINESS.md`, `BOOT_REPORT.md` — boot readiness history and 15
   December report.
 - `ARCHITECTURE.md` — architecture, service table and memory estimates.
 - `docs/ADR.md` — architecture decision records.
 - `docs/THREAT_MODEL.md` — assets, adversaries, mitigations and residual risk.
-- `MISSION_LOG.md` — chronological record including B0, B1, B2, B3, B4, B5,
-  B6 and B7.
+- `MISSION_LOG.md` — chronological record including B0 through B10.
 - `docs/AETHER_CONNECT.md` — Connect design, the native `aether-connect`
   service, its commands, key store and loopback tests.
 - `docs/AETHER_RECOVERY.md` — recovery design and the AetherOS Rescue menu.
