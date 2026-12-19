@@ -1,0 +1,48 @@
+#!/bin/sh
+# Runs in the live-build binary stage, after the rescue and persistence hooks.
+# Removes the last stock Debian boot labels and the media label:
+#   - syslinux menu labels in isolinux/live.cfg
+#   - syslinux menu title in isolinux/menu.cfg
+#   - GRUB menu entries in boot/grub/grub.cfg
+#   - .disk/info, which carries the stock distribution image name
+# The splash backgrounds come from config/bootloaders/splash.svg, which
+# live-build copies and renders for both bootloaders.
+set -eu
+
+if [ -f isolinux/live.cfg ] && [ -f boot/grub/grub.cfg ]; then
+    BIN="$PWD"
+elif [ -f binary/isolinux/live.cfg ] && [ -f binary/boot/grub/grub.cfg ]; then
+    BIN="$PWD/binary"
+else
+    echo "E: aether-boot-branding hook: bootloader configs not found in $PWD" >&2
+    exit 1
+fi
+
+# --- syslinux (BIOS) -------------------------------------------------------
+sed -i \
+    -e 's/^menu label \^Live system (amd64)$/menu label ^AetherOS Live (amd64)/' \
+    -e 's/^menu label Live system (amd64 fail-safe mode)$/menu label AetherOS Live (amd64 fail-safe mode)/' \
+    -e 's/Live system (amd64/AetherOS Live (amd64/g' \
+    "$BIN/isolinux/live.cfg"
+if [ -f "$BIN/isolinux/menu.cfg" ]; then
+    sed -i 's/^menu title Boot menu.*/menu title AetherOS Boot Menu/' "$BIN/isolinux/menu.cfg"
+fi
+
+# --- GRUB (UEFI) -----------------------------------------------------------
+sed -i \
+    -e 's/menuentry "Live system (amd64)"/menuentry "AetherOS Live (amd64)"/g' \
+    -e 's/menuentry "Live system (amd64 fail-safe mode)"/menuentry "AetherOS Live (amd64 fail-safe mode)"/g' \
+    -e 's/Live system (amd64/AetherOS Live (amd64/g' \
+    "$BIN/boot/grub/grub.cfg"
+
+# Keep the theme title empty so the AetherOS splash is the only title.
+if [ -f "$BIN/boot/grub/live-theme/theme.txt" ]; then
+    sed -i 's/^title-text:.*/title-text: ""/' "$BIN/boot/grub/live-theme/theme.txt"
+fi
+
+# --- media identity --------------------------------------------------------
+if [ -f "$BIN/.disk/info" ]; then
+    printf 'AetherOS 0.0.1 amd64 - Live image\n' > "$BIN/.disk/info"
+fi
+
+echo "I: aether-boot-branding: boot menus and media label use AetherOS"

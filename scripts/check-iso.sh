@@ -234,6 +234,38 @@ if grep -rIl 'Debian GNU/Linux' "$ISO_MNT/boot/grub" "$ISO_MNT/isolinux" >/dev/n
 else
     ok 'branding: bootloader configurations show no Debian GNU/Linux text'
 fi
+if [ -f "$ISO_MNT/boot/grub/grub.cfg" ] && grep -Fq 'AetherOS Live (amd64)' "$ISO_MNT/boot/grub/grub.cfg" && ! grep -Fq 'Live system (amd64' "$ISO_MNT/boot/grub/grub.cfg"; then
+    ok 'branding: GRUB live entries use AetherOS labels'
+else
+    bad 'branding: GRUB live entries still use the stock Live system labels'
+fi
+if [ -f "$ISO_MNT/boot/grub/grub.cfg" ] && grep -Fq 'AetherOS Live (amd64 fail-safe mode)' "$ISO_MNT/boot/grub/grub.cfg"; then
+    ok 'branding: GRUB failsafe entry uses an AetherOS label'
+else
+    bad 'branding: GRUB failsafe entry does not use an AetherOS label'
+fi
+syslinux_brand=0
+for f in "$ISO_MNT"/isolinux/live.cfg "$ISO_MNT"/boot/isolinux/live.cfg; do
+    [ -f "$f" ] || continue
+    if grep -Fq 'AetherOS Live (amd64)' "$f" && ! grep -Fq 'Live system (amd64' "$f"; then
+        syslinux_brand=$((syslinux_brand + 1))
+    fi
+done
+if [ "$syslinux_brand" -gt 0 ]; then
+    ok 'branding: syslinux live entries use AetherOS labels'
+else
+    bad 'branding: syslinux live entries still use the stock Live system labels'
+fi
+if grep -rI 'Debian GNU/Linux' "$ISO_MNT/boot/grub/splash.png" "$ISO_MNT/isolinux/splash.png" >/dev/null 2>&1; then
+    bad 'branding: a splash image contains Debian text'
+else
+    ok 'branding: splash images contain no Debian text'
+fi
+if [ -f "$ISO_MNT/.disk/info" ] && grep -Fq 'AetherOS' "$ISO_MNT/.disk/info" && ! grep -Fq 'Debian' "$ISO_MNT/.disk/info"; then
+    ok 'branding: media label names AetherOS'
+else
+    bad 'branding: media label is missing or names Debian'
+fi
 
 # QA serial console drop-in, gated on aether.qa=1.
 QA_SERIAL_REL='etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf'

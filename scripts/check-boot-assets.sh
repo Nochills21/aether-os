@@ -22,6 +22,8 @@ APPDIR="$ROOT/build/live/config/includes.chroot/usr/share/applications/aether-sh
 BUILD="$ROOT/scripts/build-iso.sh"
 RESCUE_HOOK="$ROOT/build/live/config/hooks/live/0300-aether-rescue.hook.binary"
 PERSIST_HOOK="$ROOT/build/live/config/hooks/live/0400-aether-persistence.hook.binary"
+BOOT_BRAND_HOOK="$ROOT/build/live/config/hooks/live/0500-aether-boot-branding.hook.binary"
+SPLASH_SVG="$ROOT/build/live/config/bootloaders/splash.svg"
 
 passes=0
 fails=0
@@ -166,6 +168,26 @@ if grep -Fq 'Debian GNU/Linux' "$BRAND"; then
     bad 'branding: the boot branding hook must not write a Debian banner'
 else
     ok 'branding: the boot branding hook writes no Debian banner'
+fi
+if [ -f "$SPLASH_SVG" ] && grep -Fq 'AetherOS' "$SPLASH_SVG" && ! grep -Fq 'Debian' "$SPLASH_SVG"; then
+    ok 'branding: the boot splash names AetherOS and has no Debian text'
+else
+    bad 'branding: the boot splash is missing or names Debian'
+fi
+has "$BOOT_BRAND_HOOK" 'AetherOS Live (amd64)' 'branding: boot hook replaces the stock Live system labels'
+has "$BOOT_BRAND_HOOK" 'menu title AetherOS Boot Menu' 'branding: boot hook replaces the syslinux Boot menu title'
+has "$BOOT_BRAND_HOOK" '.disk/info' 'branding: boot hook replaces the media label'
+if grep -Fq 'Debian GNU/Linux' "$BOOT_BRAND_HOOK"; then
+    bad 'branding: the boot menu hook must not use Debian text'
+else
+    ok 'branding: the boot menu hook uses no Debian text'
+fi
+QA_SERIAL="$ROOT/build/live/config/includes.chroot/etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf"
+has "$QA_SERIAL" 'ExecStart=-/sbin/agetty --autologin aether --noreset --noclear --keep-baud' 'qa: serial autologin uses the working VT2 agetty shape'
+if grep -Fq -- "-o '--" "$QA_SERIAL"; then
+    bad 'qa: serial autologin keeps the broken login option override'
+else
+    ok 'qa: serial autologin has no login option override'
 fi
 QA_SERIAL="$ROOT/build/live/config/includes.chroot/etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf"
 if [ -f "$QA_SERIAL" ]; then
