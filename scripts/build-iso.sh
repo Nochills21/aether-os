@@ -193,6 +193,7 @@ for rel in \
     usr/bin/aether-installer \
     usr/bin/aether-installer-launcher \
     usr/lib/aether/calamares-post.sh \
+    usr/lib/aether/display-check.sh \
     etc/calamares/settings.conf \
     usr/share/applications/aether-installer.desktop \
     usr/share/applications/aether-shell.desktop; do
@@ -317,6 +318,21 @@ check_shell_same "$SQ_MNT/usr/bin/aether-shell" "shell inside $ISO_NAME"
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor" | cut -d' ' -f1)" ] ||
     die "the doctor inside $ISO_NAME is not the one that was built"
 [ -x "$SQ_MNT/usr/bin/aether-doctor" ] || die "the doctor is missing or not executable inside $ISO_NAME"
+[ -r "$SQ_MNT/usr/lib/aether/display-check.sh" ] || die "the display check is missing inside $ISO_NAME"
+# The kernel must know AMD GC 11.5.3 (Radeon 840M, Ryzen AI 7 445): the trixie
+# 6.12 kernel does not, and the desktop then has no display device at all.
+amdgpu_ko=$(find "$SQ_MNT/usr/lib/modules" -name 'amdgpu.ko*' | head -n 1)
+[ -n "$amdgpu_ko" ] || die "amdgpu is missing inside $ISO_NAME"
+case "$amdgpu_ko" in
+    *.xz) xz -dc "$amdgpu_ko" ;;
+    *.zst) zstd -dcq "$amdgpu_ko" ;;
+    *) cat "$amdgpu_ko" ;;
+esac | grep -a 'amdgpu/gc_11_5_3_' >/dev/null ||
+    die "the kernel inside $ISO_NAME has no AMD GC 11.5.3 support ($amdgpu_ko)"
+ls "$SQ_MNT"/usr/lib/firmware/amdgpu/gc_11_5_3_me.bin* >/dev/null 2>&1 ||
+    die "AMD GC 11.5.3 firmware is missing inside $ISO_NAME"
+ls "$SQ_MNT"/usr/lib/firmware/amdgpu/dcn_3_6_dmcub.bin* >/dev/null 2>&1 ||
+    die "AMD DCN 3.6 display firmware is missing inside $ISO_NAME"
 [ -x "$SQ_MNT/usr/bin/aether-rescue" ] || die "aether-rescue is missing or not executable inside $ISO_NAME"
 [ "$(sha256sum "$SQ_MNT/usr/bin/aether-rescue" | cut -d' ' -f1)" = \
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" | cut -d' ' -f1)" ] ||

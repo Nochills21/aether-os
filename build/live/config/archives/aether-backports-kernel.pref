@@ -1,0 +1,24 @@
+# AetherOS takes the kernel and the device firmware from trixie-backports.
+#
+# Why: the trixie kernel (6.12) and firmware-amd-graphics 20250410 do not
+# support AMD GC 11.5.3 / DCN 3.6.0, the GPU in Krackan Point 2 and Gorgon
+# Point parts with Radeon 820M/840M (Ryzen AI 5 330, Ryzen AI 5 435/440,
+# Ryzen AI 7 445). amdgpu cannot initialise those GPUs, so no DRM device
+# exists and cage fails with "Found 0 GPUs". The 6.12 amdgpu.ko lists firmware
+# up to gc_11_5_2 only; the backports kernel and firmware carry gc_11_5_3,
+# dcn_3_6 and psp_14_0_5. Debian builds no firmware-framebuffer DRM driver
+# (simpledrm/efidrm) in either kernel, so the GPU's own driver is the only
+# way to a display: it has to know the GPU.
+#
+# Only the kernel and firmware are pinned. Mesa, wlroots, cage and everything
+# else stay on trixie (Mesa 25.0 already knows gfx1153).
+# This file is installed into the image too, so an installed system keeps
+# receiving kernel and firmware updates from the same suite.
+
+Package: linux-image-amd64 linux-image-* linux-binary-* linux-modules-* linux-base linux-base-* linux-headers-* linux-kbuild-* linux-signed-amd64
+Pin: release n=trixie-backports
+Pin-Priority: 990
+
+Package: firmware-*
+Pin: release n=trixie-backports
+Pin-Priority: 990

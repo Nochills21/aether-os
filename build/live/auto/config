@@ -12,6 +12,11 @@
 # HTTPS is used for every mirror because plain-HTTP transfers from
 # deb.debian.org stalled mid-package on the build host.
 #
+# --backports true: the kernel and firmware come from trixie-backports, pinned
+# in config/archives/aether-backports-kernel.pref. The trixie 6.12 kernel has no
+# driver for AMD GC 11.5.3 (Radeon 840M in the Ryzen AI 7 445), so the desktop
+# had no display device on that hardware. Nothing else is taken from backports.
+#
 # --cache-packages false: the package cache makes live-build run debootstrap
 # twice (download-only, then extract). When the archive index moves between the
 # two passes, the second pass extracts a .deb that no longer matches its index
@@ -48,6 +53,7 @@ lb config noauto \
     --firmware-chroot true \
     --initsystem systemd \
     --system live \
+    --backports true \
     --security false \
     --updates false \
     --verbose

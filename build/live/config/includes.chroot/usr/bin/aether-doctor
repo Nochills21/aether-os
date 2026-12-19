@@ -75,6 +75,21 @@ cap sh -c 'for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; pri
 cap sh -c 'for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done'
 
 say ""
+say "== display device check (does a KMS device exist, and if not, why)"
+HAVE_KMS=0
+if [ -r /usr/lib/aether/display-check.sh ]; then
+    # shellcheck source=/dev/null
+    . /usr/lib/aether/display-check.sh
+    aether_display_report >>"$OUT" 2>&1
+    aether_seat_report >>"$OUT" 2>&1
+    [ -n "$(aether_kms_cards)" ] && HAVE_KMS=1
+    say "display verdict: ${AETHER_DISPLAY_REASON:-a KMS display device exists}"
+else
+    say "display check missing at /usr/lib/aether/display-check.sh"
+    ls /dev/dri/card* >/dev/null 2>&1 && HAVE_KMS=1
+fi
+
+say ""
 say "== graphics stack in this image"
 cap sh -c 'ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"'
 cap sh -c 'ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"'
@@ -112,6 +127,15 @@ matrix() {
     env $CLEAR "$@" timeout 12 cage -s -- /bin/true >>"$OUT" 2>&1
     say "   status=$?"
 }
+
+# Without a KMS device every cage run below fails with "Found 0 GPUs" after
+# wlroots' 10 s wait, whatever the renderer: skip them and keep the report short.
+if [ "$HAVE_KMS" -eq 0 ]; then
+    say ""
+    say "== renderer matrix and cage tests skipped: there is no KMS display device"
+    say "== end. Send $OUT for analysis."
+    exit 0
+fi
 
 say ""
 say "== renderer matrix (cage with /bin/true; status=0 means this renderer works)"

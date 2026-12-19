@@ -207,7 +207,7 @@ cat > /usr/share/doc/aetheros/COMPONENTS.md <<'EOF'
 | Component | Licence |
 |---|---|
 | Debian 13 base | mixed, see /usr/share/doc/*/copyright |
-| Linux kernel 6.12 | GPL-2.0-only |
+| Linux kernel 7.3 (Debian trixie-backports) | GPL-2.0-only |
 | COSMIC (cosmic-epoch 1.12.0) | GPL-3.0-or-later |
 | iced / libcosmic | MIT |
 | PipeWire | MIT |

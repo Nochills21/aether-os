@@ -50,6 +50,11 @@ else
     ok 'install: auto/config no longer restricts the image to live-only'
 fi
 has "$CONFIG" '--firmware-chroot true' 'boot: firmware installed in the chroot'
+has "$CONFIG" '--backports true' 'boot: trixie-backports is enabled for the kernel and firmware'
+KPREF="$ROOT/build/live/config/archives/aether-backports-kernel.pref"
+has "$KPREF" 'Package: linux-image-amd64' 'boot: the kernel is pinned to trixie-backports (AMD GC 11.5.3 support)'
+has "$KPREF" 'Package: firmware-*' 'boot: device firmware is pinned to trixie-backports (gc_11_5_3, dcn_3_6)'
+has "$KPREF" 'Pin: release n=trixie-backports' 'boot: the pin names the backports suite'
 has "$CONFIG" '--initsystem systemd' 'boot: systemd init'
 has "$CONFIG" 'non-free-firmware' 'boot: non-free firmware archive enabled'
 has "$CONFIG" '--architectures amd64' 'boot: amd64 only'
@@ -201,6 +206,14 @@ has "$SESSION" 'sleep 3600' 'session: a failed session does not exit, so greetd 
 has "$SESSION" 'aether-doctor' 'session: the doctor runs before the session gives up'
 has "$SESSION" 'RUST_BACKTRACE=1' 'session: a shell panic keeps its backtrace'
 has "$SESSION" 'driver $(basename' 'session: the graphics driver is recorded in the log'
+DISPLAY_CHECK="$ROOT/build/live/config/includes.chroot/usr/lib/aether/display-check.sh"
+has "$DISPLAY_CHECK" 'aether_kms_cards' 'display: KMS devices are found by their connectors'
+has "$DISPLAY_CHECK" 'udevadm settle' 'display: the check waits for udev before deciding'
+has "$DISPLAY_CHECK" 'nomodeset' 'display: nomodeset is named as the cause'
+has "$DISPLAY_CHECK" '_aether_modprobe -R' 'display: the driver each GPU needs is resolved from its modalias'
+has "$DISPLAY_CHECK" 'loginctl show-session' 'display: the seat state is recorded'
+has "$SESSION" 'aether_wait_for_kms' 'session: cage is not started without a KMS device'
+has "$SESSION" 'Found 0 GPUs' 'session: a backend failure stops the renderer attempts'
 DOCTOR="$ROOT/build/live/config/includes.chroot/usr/bin/aether-doctor"
 if [ -f "$DOCTOR" ]; then
     ok 'doctor: aether-doctor is installed'
@@ -216,6 +229,8 @@ has "$DOCTOR" '/lib/firmware/amdgpu' 'doctor: AMD GPU firmware presence is recor
 has "$DOCTOR" 'libvulkan_' 'doctor: Vulkan drivers are listed'
 has "$DOCTOR" 'journalctl -k' 'doctor: kernel graphics and firmware messages are collected'
 has "$DOCTOR" '/sys/class/drm/card*/device' 'doctor: the DRM driver of each card is recorded'
+has "$DOCTOR" 'aether_display_report' 'doctor: the display report is collected'
+has "$DOCTOR" 'no KMS display device' 'doctor: cage tests are skipped when no KMS device exists'
 has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-doctor"' 'build: the doctor stays executable in the image'
 
 # AetherOS Rescue: offline menu, systemd unit gated on aether.rescue=1, and

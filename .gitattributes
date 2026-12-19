@@ -4,6 +4,7 @@
 *.hook.chroot text eol=lf
 *.hook.binary text eol=lf
 *.list.chroot text eol=lf
+*.pref text eol=lf
 *.desktop text eol=lf
 *.toml text eol=lf
 design/tokens-spec.md text eol=lf
