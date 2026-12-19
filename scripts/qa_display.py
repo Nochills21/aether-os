@@ -104,8 +104,13 @@ def run_case(iso: Path, root: Path, name: str) -> dict:
         run = lambda cmd, tag, t=60: ser.run(cmd, f"QAD_{tag}", timeout=t)  # noqa: E731
 
         if case["expect"] == "desktop":
-            ppm, w, h = qa6.wait_desktop(qmp, out, f"{name}-desktop", timeout=300)
-            result["desktop"] = f"{w}x{h}"
+            try:
+                ppm, w, h = qa6.wait_desktop(qmp, out, f"{name}-desktop", timeout=300)
+                result["desktop"] = f"{w}x{h}"
+            except RuntimeError as exc:
+                # Keep going: the guest logs below say why the desktop is missing.
+                result["desktop"] = ""
+                result["error"] = str(exc)
             time.sleep(5)
         else:
             deadline = time.time() + 240
@@ -125,7 +130,8 @@ def run_case(iso: Path, root: Path, name: str) -> dict:
             "attempts": "grep -c '^aether-session: attempt:' /run/aether-session.log",
             "starts": "grep -c '^aether-session: start' /run/aether-session.log",
             "vt": "cat /sys/class/tty/tty0/active",
-            "procs": "ps -eo pid,ppid,etimes,cmd | grep -E 'greetd|aether-session|cage|aether-shell' | grep -v grep",
+            "load": "uptime; nproc",
+            "procs": "ps -eo pid,ppid,etimes,pcpu,cmd | grep -E 'greetd|aether-session|cage|aether-shell' | grep -v grep",
             "failed": "systemctl --failed --no-pager --no-legend | wc -l; systemctl is-active greetd getty@tty2",
             "timing": "grep -E '^aether-session: (start|waiting|display devices|no display|the compositor)' /run/aether-session.log | head; "
                       "grep -m1 -n 'console is on VT2' /run/aether-session.log",
@@ -155,6 +161,7 @@ def run_case(iso: Path, root: Path, name: str) -> dict:
         result["reason"] = reason[0] if reason else ""
         ok = True
         if case["expect"] == "desktop":
+            ok &= bool(result.get("desktop"))
             ok &= result["attempts"] != ["0"] and "display devices: card" in got["session_log"]
             ok &= "problem:" not in got["session_log"]
         else:

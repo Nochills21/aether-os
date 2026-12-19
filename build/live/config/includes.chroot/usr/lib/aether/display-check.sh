@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # AetherOS display device check. Sourced by /usr/bin/aether-session and
 # /usr/bin/aether-doctor; POSIX sh, no bashisms.
 #
@@ -104,8 +105,12 @@ aether_display_report() {
         _mods=$(_aether_modprobe -R "$(cat "$_dev/modalias" 2>/dev/null)" 2>/dev/null | sort -u | tr '\n' ' ')
         _mods=${_mods% }
         _mods_all="$_mods_all $_mods"
-        _cards=$(ls "$_dev/drm" 2>/dev/null | grep -E '^card[0-9]+$' | tr '\n' ' ')
-        _cards=${_cards% }
+        _cards=""
+        for _c in "$_dev"/drm/card[0-9]*; do
+            [ -e "$_c" ] || continue
+            case "${_c##*/}" in *-*) continue ;; esac
+            _cards="${_cards:+$_cards }${_c##*/}"
+        done
         _boot_vga=$(cat "$_dev/boot_vga" 2>/dev/null || echo "?")
         echo "display: pci $_slot class $_class id $_id boot_vga=$_boot_vga driver=$_drv kernel-modules=[${_mods:-none}] drm=[${_cards:-none}]"
 
@@ -158,7 +163,7 @@ aether_display_report() {
     # Case-sensitive on purpose: driver messages start with the lower-case
     # module name ("amdgpu 0000:c4:00.0: ..."), firmware vendor strings do not.
     _pat='\[drm|drm:|Direct firmware load|firmware: failed|fb0: |efifb|vesafb|simplefb|nomodeset'
-    for _m in $_mods_all; do _pat="$_pat| $_m[ :]|^$_m[ :]"; done
+    for _m in $_mods_all; do _pat="$_pat| ${_m}[ :]|^${_m}[ :]"; done
     if command -v journalctl >/dev/null 2>&1; then
         journalctl -k -b -o short-monotonic --no-pager 2>/dev/null \
             | grep -E "$_pat" | tail -n 25 | sed 's/^/display: kernel: /'
