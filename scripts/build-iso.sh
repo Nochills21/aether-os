@@ -340,6 +340,15 @@ case "$mesa_ver" in
     2[6-9].*|[3-9][0-9].*) ;;
     *) die "Mesa '$mesa_ver' inside $ISO_NAME is older than 26: radeonsi cannot drive the Radeon 840M (gfx1153)" ;;
 esac
+# The radeonsi in the image must know gfx1153 and compile with ACO by default
+# (its AMD_DEBUG option list has "usellvm" only when ACO is the default), and
+# RADV must know gfx1153 too.
+gallium=$(ls "$SQ_MNT"/usr/lib/x86_64-linux-gnu/libgallium-*.so 2>/dev/null | head -n 1)
+[ -n "$gallium" ] || die "libgallium is missing inside $ISO_NAME"
+grep -ac 'gfx1153' "$gallium" >/dev/null || die "radeonsi inside $ISO_NAME does not know gfx1153"
+grep -ac 'usellvm' "$gallium" >/dev/null || die "radeonsi inside $ISO_NAME does not use ACO by default"
+grep -ac 'gfx1153' "$SQ_MNT/usr/lib/x86_64-linux-gnu/libvulkan_radeon.so" >/dev/null ||
+    die "RADV inside $ISO_NAME does not know gfx1153"
 # NetworkManager has no Wi-Fi without wpa_supplicant.
 [ -x "$SQ_MNT/usr/sbin/wpa_supplicant" ] || die "wpa_supplicant is missing inside $ISO_NAME"
 [ -x "$SQ_MNT/usr/bin/aether-rescue" ] || die "aether-rescue is missing or not executable inside $ISO_NAME"
