@@ -476,7 +476,9 @@ def run_live(work: Path, iso: Path) -> int:
         time.sleep(2.0)
         after_pw = ser.run("passwd -S aether; echo SHADOW; sudo -n grep '^aether:' /etc/shadow | cut -d: -f1,2", "LIVE_PW_AFTER", 30)
         (out / "live-password-after.txt").write_text(after_pw, encoding="utf-8")
-        res.add("live: wizard unlocked the account and changed its /etc/shadow hash", " P " in after_pw and "aether:$6$" in after_pw, after_pw.strip()[:220])
+        # Debian trixie uses yescrypt ($y$); older images used SHA-512 ($6$).
+        has_hash = "aether:$" in after_pw and ("$y$" in after_pw or "$6$" in after_pw or "$5$" in after_pw)
+        res.add("live: wizard unlocked the account and changed its /etc/shadow hash", " P " in after_pw and has_hash, after_pw.strip()[:220])
         check_state(ser, res, "aether", "live")
         ser.run("sync", "LIVE_SYNC", 30)
 
