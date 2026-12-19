@@ -379,14 +379,21 @@ pub fn draw(
     let underline_y = sidebar.top() + 50.0;
     painter.line_segment([Pos2::new(sidebar.left() + 16.0, underline_y), Pos2::new(sidebar.left() + 56.0, underline_y)], Stroke::new(1.0, theme.colors.accent()));
 
-    let places: [(&str, PathBuf); 5] = [
-        ("Renders", theme.path.parent().map(|p| p.join("renders")).unwrap_or_default()),
-        ("Design", theme.path.parent().map(|p| p.to_path_buf()).unwrap_or_default()),
-        ("Docs", theme.path.parent().and_then(|p| p.parent()).map(|p| p.join("docs")).unwrap_or_default()),
-        ("Scripts", theme.path.parent().and_then(|p| p.parent()).map(|p| p.join("scripts")).unwrap_or_default()),
-        ("Archive", theme.path.parent().and_then(|p| p.parent()).map(|p| p.join("archive")).unwrap_or_default()),
-    ];
-    for (index, (name, path)) in places.iter().enumerate() {
+    // The person's places, not the source tree.
+    let home = crate::terminal::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+    let places: Vec<(&str, PathBuf, Icon)> = vec![
+        ("Home", home.clone(), Icon::Home),
+        ("Documents", home.join("Documents"), Icon::Doc),
+        ("Downloads", home.join("Downloads"), Icon::Download),
+        ("Pictures", home.join("Pictures"), Icon::Image),
+        ("Music", home.join("Music"), Icon::Music),
+        ("Videos", home.join("Videos"), Icon::Window),
+        ("Computer", PathBuf::from("/"), Icon::Drive),
+    ]
+    .into_iter()
+    .filter(|(_, path, _)| path.is_dir())
+    .collect();
+    for (index, (name, path, place_icon)) in places.iter().enumerate() {
         let rect = Rect::from_min_size(Pos2::new(sidebar.left() + 8.0, sidebar.top() + 40.0 + index as f32 * 34.0), Vec2::new(sidebar_w - 16.0, 30.0));
         let response = ui.interact(rect, egui::Id::new(("files-side", index)), Sense::click());
         let focused = focus.register(response.id, rect);
@@ -409,7 +416,7 @@ pub fn draw(
         widgets::icon(
             &painter,
             Rect::from_center_size(Pos2::new(rect.left() + 14.0, rect.center().y), Vec2::splat(13.0)),
-            if *name == "Renders" { Icon::Sun } else { Icon::Folder },
+            *place_icon,
             if active { theme.colors.accent() } else { theme.colors.text_tertiary() },
         );
         painter.text(Pos2::new(rect.left() + 28.0, rect.center().y), Align2::LEFT_CENTER, *name, ty.regular(ty.body), color);

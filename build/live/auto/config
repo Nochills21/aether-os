@@ -37,7 +37,7 @@ lb config noauto \
     --linux-flavours amd64 \
     --binary-images iso-hybrid \
     --archive-areas "main contrib non-free non-free-firmware" \
-    --bootappend-live "boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0" \
+    --bootappend-live "boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3 vt.global_cursor_default=0" \
     --bootappend-live-failsafe "boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal" \
     --bootloader "syslinux grub-efi" \
     --memtest none \

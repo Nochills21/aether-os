@@ -4,6 +4,10 @@
 
 mod activity;
 mod a11y;
+mod apps;
+mod compositor;
+mod desktop_settings;
+mod shell_ipc;
 mod auth;
 mod a11y_tree;
 mod app;
@@ -553,6 +557,32 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `aether-shell --request <word>` talks to the running shell and exits.
+    {
+        let raw: Vec<String> = std::env::args().collect();
+        if raw.get(1).map(String::as_str) == Some("--labwc-config") {
+            // The system default for /etc/xdg/labwc/rc.xml: default pointer
+            // settings, a 48 px panel and the floating dock at the bottom.
+            let p = crate::prefs::Pointer::default();
+            let input = crate::compositor::Input {
+                speed: p.speed,
+                flat: p.accel == crate::prefs::Accel::Flat,
+                natural_scroll: p.natural_scroll,
+                tap_to_click: p.tap_to_click,
+                disable_while_typing: p.disable_while_typing,
+                scroll_factor: p.scroll_factor,
+                left_handed: p.left_handed,
+                cursor_size: p.cursor_size,
+                margin: [48, 0, 68, 0],
+            };
+            print!("{}", crate::compositor::input_config(&input));
+            return Ok(());
+        }
+        if raw.get(1).map(String::as_str) == Some("--request") {
+            let word = raw.get(2).map(String::as_str).unwrap_or("");
+            return crate::shell_ipc::send(word).map_err(|e| e.into());
+        }
+    }
     let mut args = parse_args()?;
     // The SDK toolchain touches the disk and returns; it opens no window and
     // loads no theme, tokens or state.
@@ -853,7 +883,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_inner_size([w, h])
         .with_min_inner_size([640.0, 400.0])
         .with_title("AetherOS Shell")
+        .with_app_id("aether-shell")
         .with_decorations(!args.borderless)
+        // In an AetherOS session the shell is the desktop: it covers the
+        // whole output, under every other window.
+        .with_fullscreen(std::env::var_os("AETHER_SESSION").is_some())
         .with_resizable(true);
     let options = eframe::NativeOptions {
         viewport,

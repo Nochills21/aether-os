@@ -110,7 +110,7 @@ impl Widgets {
     pub fn new() -> Self {
         let mut widgets = Self { items: Vec::new(), next_id: 1, editing: false, selected: None, notice: None, refresh_seconds: 30 };
         widgets.add(WidgetKind::Clock);
-        widgets.add(WidgetKind::Info);
+        widgets.add(WidgetKind::Monitor);
         widgets
     }
 

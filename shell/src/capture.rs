@@ -157,6 +157,31 @@ fn job(screen: Screen, w: f32, h: f32, mode: Mode, file: &str) -> Job {
 pub fn jobs() -> Vec<Job> {
 
     let mut jobs = Vec::new();
+    // Every first-run step, small and large.
+    const WELCOME_STEPS: [&str; 5] = ["welcome_step_0", "welcome_step_1", "welcome_step_2", "welcome_step_3", "welcome_step_4"];
+    for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1200.0), 1.5)] {
+        for (index, setup) in WELCOME_STEPS.iter().enumerate() {
+            jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("welcomev2-s{index}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
+        }
+    }
+    // Every Settings page at the sizes and scales the desktop must support.
+    const SETTINGS_PAGES: [&str; 12] = [
+        "settings_sec_0", "settings_sec_1", "settings_sec_2", "settings_sec_3", "settings_sec_4", "settings_sec_5",
+        "settings_sec_6", "settings_sec_7", "settings_sec_8", "settings_sec_9", "settings_sec_10", "settings_sec_11",
+    ];
+    for (size, ppp) in [((1280.0, 720.0), 1.0), ((1366.0, 768.0), 1.0), ((1920.0, 1080.0), 1.0), ((2560.0, 1440.0), 2.0), ((1280.0, 800.0), 1.5)] {
+        for (index, setup) in SETTINGS_PAGES.iter().enumerate() {
+            jobs.push(Job {
+                screen: Screen::Settings,
+                size,
+                ppp,
+                setup,
+                file: format!("settingsv2-p{index:02}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32),
+                ..Job::default()
+            });
+        }
+    }
+
 
     let screens = [
 
@@ -1871,6 +1896,11 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
         }
 
         "settings_search" => core.settings.search = "motion".into(),
+        key if key.starts_with("welcome_step_") => {
+            core.welcome_open = true;
+            core.welcome_state.step = key["welcome_step_".len()..].parse().unwrap_or(0);
+        }
+        key if key.starts_with("settings_sec_") => core.settings.section = key["settings_sec_".len()..].parse().unwrap_or(0),
 
         "recovery_snapshots" => core.recovery.section = crate::recovery::Section::Snapshots,
 
@@ -2836,16 +2866,98 @@ pub fn files_tab_harness_count() -> usize {
 
 // --- end of Mission 35 first slice additions ---
 
-// Stub functions to allow compilation (these are not implemented)
+/// Render the shell into an offscreen framebuffer and save it as a PNG.
+///
+/// A fresh egui context runs `opts.frames` real frames of `ShellCore::draw`
+/// at `size` points and `ppp` pixels per point, with the optional hover,
+/// press and Tab presses, and the same egui_glow painter as the live shell
+/// draws every frame into a texture that is read back.
 pub fn render_offscreen(
-    _gl: &glow::Context,
-    _core: &mut crate::app::ShellCore,
-    _size: (f32, f32),
-    _ppp: f32,
-    _path: &std::path::Path,
-    _opts: &crate::capture::RenderOpts,
+    gl: &Arc<glow::Context>,
+    core: &mut crate::app::ShellCore,
+    size: (f32, f32),
+    ppp: f32,
+    path: &std::path::Path,
+    opts: &crate::capture::RenderOpts,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    Err(Box::new(std::io::Error::new(std::io::ErrorKind::Other, "render_offscreen not implemented")))
+    let ctx = egui::Context::default();
+    crate::fonts::install(&ctx, &core.theme.doc.fonts);
+    core.pixels_per_point = ppp;
+    core.output_scaled = false;
+    let width = (size.0 * ppp).round() as i32;
+    let height = (size.1 * ppp).round() as i32;
+    let mut painter = egui_glow::Painter::new(gl.clone(), "", None, false).map_err(|e| format!("painter: {e}"))?;
+    let (fbo, texture) = unsafe {
+        let texture = gl.create_texture()?;
+        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+        gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, width, height, 0, glow::RGBA, glow::UNSIGNED_BYTE, None);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+        let fbo = gl.create_framebuffer()?;
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
+        if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            return Err("offscreen framebuffer is incomplete".into());
+        }
+        (fbo, texture)
+    };
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0, size.1));
+    let frames = opts.frames.max(2);
+    let mut result = Ok(());
+    for frame in 0..frames {
+        let mut input = egui::RawInput { screen_rect: Some(screen), time: Some(frame as f64 * opts.dt as f64), predicted_dt: opts.dt, focused: true, ..Default::default() };
+        if let Some(info) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+            info.native_pixels_per_point = Some(ppp);
+            info.inner_rect = Some(screen);
+        }
+        if let Some(pos) = opts.hover {
+            input.events.push(egui::Event::PointerMoved(pos));
+            if opts.press && frame == frames - 2 {
+                input.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+            }
+        }
+        if frame == 1 {
+            for _ in 0..opts.tabs {
+                input.events.push(egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
+            }
+        }
+        let output = ctx.run(input, |ctx| core.draw(ctx));
+        let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.viewport(0, 0, width, height);
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+        }
+        painter.paint_and_update_textures([width as u32, height as u32], output.pixels_per_point, &primitives, &output.textures_delta);
+        if (output.pixels_per_point - ppp).abs() > 0.01 && frame == frames - 1 {
+            result = Err(format!("the shell drew at {} pixels per point, not {ppp}", output.pixels_per_point));
+        }
+    }
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    unsafe {
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        gl.read_pixels(0, 0, width, height, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(&mut pixels));
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.delete_framebuffer(fbo);
+        gl.delete_texture(texture);
+    }
+    painter.destroy();
+    result?;
+    // GL rows run bottom to top.
+    let row = (width * 4) as usize;
+    let mut flipped = Vec::with_capacity(pixels.len());
+    for chunk in pixels.chunks_exact(row).rev() {
+        flipped.extend_from_slice(chunk);
+    }
+    for px in flipped.chunks_exact_mut(4) {
+        px[3] = 255;
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    image::save_buffer(path, &flipped, width as u32, height as u32, image::ColorType::Rgba8)?;
+    Ok(())
 }
 
 pub fn bench_glass(

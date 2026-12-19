@@ -236,6 +236,9 @@ pub struct Theme {
     pub colors: Colors,
     pub path: PathBuf,
     pub source: String,
+    /// An accent the person chose in Settings. It replaces the token file's
+    /// accent family in both appearances; `None` keeps the tokens.
+    pub accent: Option<[u8; 3]>,
 }
 
 impl Theme {
@@ -249,7 +252,7 @@ impl Theme {
 
     pub fn from_document(doc: Document, source: String, path: PathBuf, mode: Mode) -> Result<Self, String> {
         let colors = Self::resolve(&doc, mode)?;
-        Ok(Self { doc, mode, colors, path, source })
+        Ok(Self { doc, mode, colors, path, source, accent: None })
     }
 
     fn resolve(doc: &Document, mode: Mode) -> Result<Colors, String> {
@@ -278,13 +281,47 @@ impl Theme {
     }
 
     pub fn with_mode(&self, mode: Mode) -> Self {
-        let colors = Self::resolve(&self.doc, mode).expect("palette resolves");
+        let mut colors = Self::resolve(&self.doc, mode).expect("palette resolves");
+        if let Some(rgb) = self.accent {
+            Self::apply_accent(&mut colors, mode, rgb);
+        }
         Self { mode, colors, ..self.clone() }
+    }
+
+    /// The same theme with another accent (or the token accent for `None`).
+    pub fn with_accent(&self, accent: Option<[u8; 3]>) -> Self {
+        Self { accent, ..self.clone() }.with_mode(self.mode)
+    }
+
+    /// Derive the accent family from one colour: hover is a step lighter in
+    /// dark mode and darker in light mode, muted is a low-alpha tint over the
+    /// ground, and text on the accent is black or white, whichever reads.
+    fn apply_accent(colors: &mut Colors, mode: Mode, [r, g, b]: [u8; 3]) {
+        let mix = |c: u8, toward: u8, t: f32| (c as f32 + (toward as f32 - c as f32) * t).round() as u8;
+        let base = Color32::from_rgb(r, g, b);
+        let (hover, muted) = match mode {
+            Mode::Dark => (
+                Color32::from_rgb(mix(r, 255, 0.18), mix(g, 255, 0.18), mix(b, 255, 0.18)),
+                Color32::from_rgb(mix(r, 20, 0.78), mix(g, 20, 0.78), mix(b, 20, 0.78)),
+            ),
+            Mode::Light => (
+                Color32::from_rgb(mix(r, 0, 0.18), mix(g, 0, 0.18), mix(b, 0, 0.18)),
+                Color32::from_rgb(mix(r, 250, 0.80), mix(g, 250, 0.80), mix(b, 250, 0.80)),
+            ),
+        };
+        let luminance = 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
+        let on = if luminance > 140.0 { Color32::from_rgb(20, 16, 12) } else { Color32::WHITE };
+        colors.map.insert("accent".into(), base);
+        colors.map.insert("accent-hover".into(), hover);
+        colors.map.insert("accent-muted".into(), muted);
+        colors.map.insert("on-accent".into(), on);
+        colors.map.insert("focus-ring".into(), base);
+        colors.map.insert("selection".into(), Color32::from_rgba_unmultiplied(r, g, b, 90));
     }
 
     pub fn reload(&self) -> Result<Self, String> {
         let fresh = Theme::load(&self.path)?;
-        Ok(fresh.with_mode(self.mode))
+        Ok(Theme { accent: self.accent, ..fresh }.with_mode(self.mode))
     }
 
     pub fn typ(&self) -> &TypeScale {

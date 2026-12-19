@@ -1,0 +1,5 @@
+# Started by labwc for every AetherOS session.
+# Standard folders (Documents, Downloads, Pictures...) in the home folder.
+xdg-user-dirs-update >/dev/null 2>&1 &
+# Let portals and D-Bus activated services see the Wayland display.
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 &

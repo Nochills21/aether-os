@@ -152,9 +152,42 @@ impl MonitorState {
         procs.truncate(if initial { 24 } else { 24 });
         self.procs = procs;
         self.selected_proc = self.selected_proc.min(self.procs.len().saturating_sub(1));
-        self.net_names = self.nets.iter().map(|(name, _)| name.to_string()).collect();
-        self.net_up = !self.net_names.is_empty();
+        self.update_links();
         self.last = Instant::now();
+    }
+
+    /// The cheap part of a sample, for the desktop widget and the panel:
+    /// processor, memory, disks and links, without walking every process.
+    pub fn refresh_light(&mut self) {
+        self.sys.refresh_cpu_usage();
+        self.sys.refresh_memory();
+        self.disks.refresh();
+        self.nets.refresh();
+        self.cpu = self.sys.global_cpu_usage();
+        self.mem_used = self.sys.used_memory();
+        self.mem_total = self.sys.total_memory().max(1);
+        self.disk_used = self.disks.iter().map(|d| d.total_space() - d.available_space()).sum();
+        self.disk_total = self.disks.iter().map(|d| d.total_space()).sum::<u64>().max(1);
+        self.update_links();
+        self.loading = false;
+        self.last = Instant::now();
+    }
+
+    /// Network links that are really up. The loopback device is always there
+    /// and says nothing about the network, so it is left out; on Linux the
+    /// kernel's operstate decides.
+    fn update_links(&mut self) {
+        self.net_names = self
+            .nets
+            .iter()
+            .map(|(name, _)| name.to_string())
+            .filter(|name| name != "lo" && !name.starts_with("Loopback"))
+            .filter(|name| match std::fs::read_to_string(format!("/sys/class/net/{name}/operstate")) {
+                Ok(state) => state.trim() == "up",
+                Err(_) => true,
+            })
+            .collect();
+        self.net_up = !self.net_names.is_empty();
     }
 
     /// Put the window back into its first-sample state (capture hook).
@@ -166,6 +199,10 @@ impl MonitorState {
         self.rx_history.clear();
         self.tx_history.clear();
         self.procs.clear();
+    }
+
+    pub fn last_sample(&self) -> Instant {
+        self.last
     }
 
     pub fn tick(&mut self) {

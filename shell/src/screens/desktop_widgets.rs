@@ -9,7 +9,7 @@ use eframe::egui::{self, Align2, Pos2, Rect, Sense, Ui, Vec2};
 
 use crate::app::Cmd;
 use crate::fonts::Type;
-use crate::health::Health;
+use crate::screens::monitor::MonitorState;
 use crate::library::Library;
 use crate::tokens::Theme;
 use crate::widgets_system::{WidgetKind, Widgets, GRID_COLS, GRID_ROWS};
@@ -17,7 +17,7 @@ use crate::widgets_system::{WidgetKind, Widgets, GRID_COLS, GRID_ROWS};
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     widgets: &mut Widgets,
-    health: &Health,
+    monitor: &MonitorState,
     library: &Library,
     theme: &Theme,
     ty: &Type,
@@ -76,23 +76,28 @@ pub fn draw(
                 painter.text(Pos2::new(rect.left() + pad, rect.bottom() - 26.0), Align2::LEFT_BOTTOM, now.format("%a %d %b").to_string(), ty.regular(ty.caption), theme.colors.text_secondary());
             }
             WidgetKind::Calendar => {
-                let today = chrono::Datelike::day(&now) as u32;
-                painter.text(Pos2::new(rect.left() + pad, y), Align2::LEFT_TOP, now.format("%B").to_string(), ty.regular(ty.caption), theme.colors.text_secondary());
-                let mut col = 0;
-                let mut row = 0;
+                use chrono::Datelike;
+                let today = now.day();
+                painter.text(Pos2::new(rect.right() - pad, rect.top() + pad), Align2::RIGHT_TOP, now.format("%B %Y").to_string(), ty.regular(ty.meta), theme.colors.text_secondary());
+                let first = now.date_naive().with_day(1).unwrap_or(now.date_naive());
+                let offset = first.weekday().num_days_from_monday() as usize;
+                let next = if first.month() == 12 { chrono::NaiveDate::from_ymd_opt(first.year() + 1, 1, 1) } else { chrono::NaiveDate::from_ymd_opt(first.year(), first.month() + 1, 1) };
+                let days = next.map(|n| (n - first).num_days() as u32).unwrap_or(30);
                 let cell = (rect.width() - pad * 2.0) / 7.0;
-                let start = rect.top() + 46.0;
-                for day in 1..=28u32 {
-                    let name = day.to_string();
-                    let x = rect.left() + pad + col as f32 * cell;
-                    let yy = start + row as f32 * 18.0;
-                    let color = if day == today { theme.colors.accent() } else { theme.colors.text_tertiary() };
-                    painter.text(Pos2::new(x, yy), Align2::LEFT_TOP, name, ty.regular(ty.meta), color);
-                    col += 1;
-                    if col == 7 {
-                        col = 0;
-                        row += 1;
+                let rows = ((offset as u32 + days + 6) / 7) as f32;
+                let row_h = ((rect.bottom() - pad - y - 16.0) / rows).clamp(12.0, 22.0);
+                for (i, name) in ["M", "T", "W", "T", "F", "S", "S"].iter().enumerate() {
+                    painter.text(Pos2::new(rect.left() + pad + (i as f32 + 0.5) * cell, y), Align2::CENTER_TOP, *name, ty.regular(ty.meta), theme.colors.text_tertiary());
+                }
+                let start = y + 18.0;
+                for day in 1..=days {
+                    let slot = offset + day as usize - 1;
+                    let center = Pos2::new(rect.left() + pad + ((slot % 7) as f32 + 0.5) * cell, start + (slot / 7) as f32 * row_h + row_h / 2.0);
+                    if day == today {
+                        painter.circle_filled(center, (row_h / 2.0).min(cell / 2.0) - 1.0, theme.colors.accent());
                     }
+                    let color = if day == today { theme.colors.on_accent() } else { theme.colors.text_secondary() };
+                    painter.text(center, Align2::CENTER_CENTER, day.to_string(), ty.regular(ty.meta), color);
                 }
             }
             WidgetKind::Notes => {
@@ -103,16 +108,20 @@ pub fn draw(
                 }
             }
             WidgetKind::Monitor => {
-                let sample = health.latest();
-                let cpu = sample.and_then(|sample| sample.cpu).map(|value| format!("CPU {value:.0}%")).unwrap_or_else(|| "CPU —".into());
-                let memory = sample.and_then(|sample| sample.memory.as_ref()).map(|memory| format!("Memory {:.0}%", memory.percent())).unwrap_or_else(|| "Memory —".into());
-                painter.text(Pos2::new(rect.left() + pad, y), Align2::LEFT_TOP, cpu, ty.regular(ty.caption), theme.colors.text_secondary());
-                painter.text(Pos2::new(rect.left() + pad, y + 18.0), Align2::LEFT_TOP, memory, ty.regular(ty.caption), theme.colors.text_secondary());
-                if let Some(disk) = sample.and_then(|sample| sample.disks.first()) {
-                    painter.text(Pos2::new(rect.left() + pad, y + 36.0), Align2::LEFT_TOP, format!("{} {:.0}% full", disk.name, disk.used_percent()), ty.regular(ty.meta), theme.colors.text_tertiary());
-                }
-                if sample.is_some() && sample.and_then(|sample| sample.error.as_ref()).is_some() {
-                    painter.text(Pos2::new(rect.left() + pad, y + 52.0), Align2::LEFT_TOP, "Last sample failed", ty.regular(ty.meta), theme.colors.warning());
+                let rows = [
+                    ("Processor", monitor.cpu / 100.0, format!("{:.0}%", monitor.cpu)),
+                    ("Memory", monitor.mem_used as f32 / monitor.mem_total.max(1) as f32, format!("{:.1} of {:.0} GB", monitor.mem_used as f64 / 1e9, monitor.mem_total as f64 / 1e9)),
+                    ("Storage", monitor.disk_used as f32 / monitor.disk_total.max(1) as f32, format!("{:.0} GB free", (monitor.disk_total.saturating_sub(monitor.disk_used)) as f64 / 1e9)),
+                ];
+                let row_h = ((rect.bottom() - pad - y) / 3.0).clamp(20.0, 34.0);
+                for (label, fraction, value) in rows {
+                    painter.text(Pos2::new(rect.left() + pad, y), Align2::LEFT_TOP, label, ty.regular(ty.caption), theme.colors.text_secondary());
+                    painter.text(Pos2::new(rect.right() - pad, y), Align2::RIGHT_TOP, value, ty.regular(ty.caption), theme.colors.text_primary());
+                    let bar = Rect::from_min_size(Pos2::new(rect.left() + pad, y + row_h - 9.0), Vec2::new(rect.width() - pad * 2.0, 4.0));
+                    painter.rect_filled(bar, 2.0, theme.colors.surface(3));
+                    let fill = Rect::from_min_size(bar.min, Vec2::new(bar.width() * fraction.clamp(0.0, 1.0), bar.height()));
+                    painter.rect_filled(fill, 2.0, if fraction > 0.9 { theme.colors.warning() } else { theme.colors.accent() });
+                    y += row_h;
                 }
             }
             WidgetKind::Shortcuts => {
@@ -137,13 +146,7 @@ pub fn draw(
                 }
             }
             WidgetKind::Info => {
-                let sample = health.latest();
-                let health_text = match sample {
-                    Some(sample) if sample.error.is_some() => "health unknown".to_string(),
-                    Some(_) => "health sampled".to_string(),
-                    None => "no sample".to_string(),
-                };
-                let line = format!("Desktop {} · {} · {health_text}", workspace + 1, theme_name);
+                let line = format!("Desktop {} · {}", workspace + 1, theme_name);
                 painter.text(Pos2::new(rect.left() + pad, y), Align2::LEFT_TOP, crate::widgets::ellipsis(&painter, &line, ty.regular(ty.caption), rect.width() - pad * 2.0), ty.regular(ty.caption), theme.colors.text_secondary());
             }
         }

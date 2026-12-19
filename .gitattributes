@@ -24,3 +24,7 @@ build/live/config/includes.chroot/etc/calamares/modules/partition.conf text eol=
 
 # SVG boot art must also stay LF in Windows archives.
 *.svg text eol=lf
+build/live/config/includes.chroot/usr/bin/* text eol=lf
+build/live/config/includes.chroot/usr/lib/aether/* text eol=lf
+build/live/config/includes.chroot/etc/xdg/labwc/* text eol=lf
+build/live/config/includes.chroot/usr/share/themes/*/labwc/* text eol=lf

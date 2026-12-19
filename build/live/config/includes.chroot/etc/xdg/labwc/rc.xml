@@ -1,0 +1,63 @@
+<?xml version="1.0"?>
+<!-- Written by the Aether shell when mouse or touchpad settings change. -->
+<labwc_config>
+<core>
+    <decoration>server</decoration>
+    <gap>0</gap>
+  </core>
+<theme>
+    <name>Aether</name>
+    <cornerRadius>10</cornerRadius>
+<font place="ActiveWindow"><name>IBM Plex Sans</name><size>11</size><weight>bold</weight></font>
+<font place="InactiveWindow"><name>IBM Plex Sans</name><size>11</size><weight>normal</weight></font>
+<font place="MenuItem"><name>IBM Plex Sans</name><size>11</size></font>
+<font place="OnScreenDisplay"><name>IBM Plex Sans</name><size>11</size></font>
+</theme>
+<windowSwitcher show="yes" preview="yes" outlines="yes" />
+<keyboard>
+<keybind key="A-Tab"><action name="NextWindow" /></keybind>
+<keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
+<keybind key="A-F4"><action name="Close" /></keybind>
+<keybind key="W-Up"><action name="ToggleMaximize" /></keybind>
+<keybind key="W-Left"><action name="SnapToEdge" direction="left" /></keybind>
+<keybind key="W-Right"><action name="SnapToEdge" direction="right" /></keybind>
+<keybind key="W-Down"><action name="Iconify" /></keybind>
+<keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
+<keybind key="F11"><action name="ToggleFullscreen" /></keybind>
+<keybind key="Super_L" onRelease="yes"><action name="ForEach"><query identifier="aether-shell" /><then><action name="Focus" /></then></action><action name="Execute" command="aether-shell --request launcher" /></keybind>
+<keybind key="W-a"><action name="ForEach"><query identifier="aether-shell" /><then><action name="Focus" /></then></action><action name="Execute" command="aether-shell --request launcher" /></keybind>
+<keybind key="W-l"><action name="ForEach"><query identifier="aether-shell" /><then><action name="Focus" /></then></action><action name="Execute" command="aether-shell --request lock" /></keybind>
+<keybind key="W-s"><action name="ForEach"><query identifier="aether-shell" /><then><action name="Focus" /></then></action><action name="Execute" command="aether-shell --request control" /></keybind>
+</keyboard>
+<mouse>
+    <default />
+  </mouse>
+<windowRules>
+<windowRule identifier="aether-shell" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" fixedPosition="yes">
+<action name="ToggleAlwaysOnBottom" />
+</windowRule>
+</windowRules>
+<margin top="48" right="0" bottom="68" left="0" />
+<libinput>
+    <device category="touchpad">
+      <pointerSpeed>0.30</pointerSpeed>
+      <accelProfile>adaptive</accelProfile>
+      <naturalScroll>no</naturalScroll>
+      <leftHanded>no</leftHanded>
+      <scrollFactor>1.00</scrollFactor>
+      <tap>yes</tap>
+      <tapButtonMap>lrm</tapButtonMap>
+      <tapAndDrag>yes</tapAndDrag>
+      <disableWhileTyping>yes</disableWhileTyping>
+      <clickMethod>clickfinger</clickMethod>
+      <scrollMethod>twofinger</scrollMethod>
+    </device>
+    <device category="non-touch">
+      <pointerSpeed>0.30</pointerSpeed>
+      <accelProfile>adaptive</accelProfile>
+      <naturalScroll>no</naturalScroll>
+      <leftHanded>no</leftHanded>
+      <scrollFactor>1.00</scrollFactor>
+    </device>
+  </libinput>
+</labwc_config>

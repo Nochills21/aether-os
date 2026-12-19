@@ -166,6 +166,7 @@ pub enum Cmd {
     OpenControl(bool),
     TextScale(f32),
     PixelsPerPoint(f32),
+    Desktop(crate::desktop_settings::DesktopCmd),
     ResetAppearance,
     ShowMenu(Pos2, MenuKind),
     SetGlassMode(crate::materials::GlassMode),
@@ -548,6 +549,27 @@ pub struct ShellCore {
     pub osd: Option<(OsdKind, Instant)>,
     pub enter_pressed: bool,
     pub shift_pressed: bool,
+    /// Every persisted setting, including the ones that have no dedicated
+    /// field above (scale, accent, pointer, widgets, custom wallpaper).
+    pub prefs: crate::prefs::Prefs,
+    /// The compositor this session runs under.
+    pub compositor: crate::compositor::Kind,
+    /// Displays as the compositor last reported them, or why it could not.
+    pub outputs: Result<Vec<crate::compositor::Output>, String>,
+    /// The scale chosen from pixel density, used while `prefs.scale` is auto.
+    pub auto_scale: f32,
+    /// True when the compositor scales the whole output, so the shell paints
+    /// at the window system's native density instead of zooming itself.
+    pub output_scaled: bool,
+    /// Installed applications from .desktop entries.
+    pub apps: Vec<crate::apps::DesktopApp>,
+    pub app_usage: crate::apps::Usage,
+    /// The person's own wallpaper picture, decoded once.
+    pub custom_backdrop: Option<(PathBuf, egui::TextureHandle)>,
+    /// What the last pointer or display change did, shown in Settings.
+    pub settings_note: Option<(String, bool)>,
+    /// Requests from the compositor's key bindings (see shell_ipc).
+    pub ipc: Option<std::sync::mpsc::Receiver<String>>,
 }
 
 impl ShellCore {
@@ -747,6 +769,16 @@ impl ShellCore {
             osd: None,
             enter_pressed: false,
             shift_pressed: false,
+            prefs: saved.clone(),
+            compositor: crate::compositor::detect(),
+            outputs: Err(String::new()),
+            auto_scale: 1.0,
+            output_scaled: false,
+            apps: Vec::new(),
+            app_usage: crate::apps::Usage::default(),
+            custom_backdrop: None,
+            settings_note: None,
+            ipc: None,
         };
         // Window positions depend on the viewport size; set them once it is known.
         let size = core.args.size;
@@ -768,8 +800,12 @@ impl ShellCore {
         windows[5].rect = centered(940.0, 620.0);
         windows[6].rect = centered(960.0, 640.0);
         core.windows = windows;
-        core.files = crate::screens::files::FilesState::at(core.design_dir());
-        core.files.sidebar = 1;
+        // Files opens in the person's home. Captures keep the design folder,
+        // so renders do not depend on the machine they run on.
+        let capturing = core.args.capture.is_some() || core.args.capture_all.is_some();
+        let files_root = if capturing { core.design_dir() } else { crate::terminal::home_dir().unwrap_or_else(|| core.design_dir()) };
+        core.files = crate::screens::files::FilesState::at(files_root);
+        core.files.sidebar = if capturing { 1 } else { 0 };
         core.config_dir = core.args.state_path.as_ref().and_then(|path| path.parent().map(|parent| parent.to_path_buf())).unwrap_or_else(|| crate::prefs::default_path().parent().map(|parent| parent.to_path_buf()).unwrap_or_else(|| PathBuf::from(".")));
         core.shortcuts = crate::shortcuts::Shortcuts::load(&core.config_path("shortcuts.conf"));
         core.palette = crate::palette::Palette::load(&core.config_path("palette.state"));
@@ -871,6 +907,7 @@ impl ShellCore {
             }
         }
         core.pixels_per_point = core.args.pixels_per_point;
+        core.apply_desktop_prefs();
         core.monitor.refresh(true);
         core
     }
@@ -886,6 +923,34 @@ impl ShellCore {
         match self.dock_position {
             DockPosition::Left | DockPosition::Right => self.dock_thickness() + 16.0,
             _ => 0.0,
+        }
+    }
+
+    /// The part of the screen a window may use: below the panel and clear of
+    /// the dock wherever it sits.
+    pub fn work_area(&self) -> Rect {
+        let screen = self.screen;
+        let dock = self.dock_thickness() + 18.0;
+        let left = screen.left() + if self.dock_position == DockPosition::Left { dock } else { 0.0 };
+        let right = screen.right() - if self.dock_position == DockPosition::Right { dock } else { 0.0 };
+        let bottom = screen.bottom() - if self.dock_position == DockPosition::Bottom { dock } else { 0.0 };
+        Rect::from_min_max(Pos2::new(left, screen.top() + self.top_inset()), Pos2::new(right, bottom))
+    }
+
+    /// Move and, if needed, shrink a window so it lies inside the work area.
+    pub fn fit_window(&mut self, id: WindowId) {
+        let area = self.work_area().shrink(8.0);
+        if area.width() < 200.0 || area.height() < 160.0 {
+            return;
+        }
+        if let Some(w) = self.windows.iter_mut().find(|w| w.id == id) {
+            if w.maximized {
+                return;
+            }
+            let size = Vec2::new(w.rect.width().min(area.width()), w.rect.height().min(area.height()));
+            let x = w.rect.left().clamp(area.left(), area.right() - size.x);
+            let y = w.rect.top().clamp(area.top(), area.bottom() - size.y);
+            w.rect = Rect::from_min_size(Pos2::new(x, y), size);
         }
     }
 
@@ -929,6 +994,8 @@ impl ShellCore {
             wallpaper: self.wallpaper,
             show_shortcuts: self.show_shortcuts,
             clock_widget: self.clock_widget,
+            mode: Some(self.theme.mode),
+            ..self.prefs.clone()
         };
         if let Err(error) = crate::prefs::save(path, &prefs) {
             eprintln!("state: {error}");
@@ -973,6 +1040,7 @@ impl ShellCore {
         }
         self.active = Some(id);
         self.bring_to_front(id);
+        self.fit_window(id);
         self.window_mgr.open(id.key());
         if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
             window.minimized = false;
@@ -2172,7 +2240,7 @@ impl ShellCore {
             entries.push(crate::palette::Entry::new(&format!("term:{}", native.name), native.usage, native.help, crate::palette::Kind::Terminal));
         }
         if self.file_index.is_empty() {
-            let mut roots = vec![self.design_dir()];
+            let mut roots = if self.args.capture.is_some() || self.args.capture_all.is_some() { vec![self.design_dir()] } else { Vec::new() };
             if let Some(home) = crate::terminal::home_dir() {
                 for name in ["Desktop", "Documents", "Downloads"] {
                     let path = home.join(name);
@@ -2597,7 +2665,7 @@ impl ShellCore {
                 self.active = Some(id);
                 self.bring_to_front(id);
             }
-            Cmd::SetMode(mode) => self.set_mode(mode),
+            Cmd::SetMode(mode) => self.set_mode_saved(mode),
             Cmd::SetGlassMode(mode) => {
                 self.glass_mode = mode;
                 self.save_state();
@@ -2608,11 +2676,16 @@ impl ShellCore {
             }
             Cmd::ToggleContrast => {
                 self.high_contrast = !self.high_contrast;
+                // Both files hold the choice; keep them in step so an older
+                // a11y.txt cannot turn it back on at the next login.
+                self.a11y.settings.high_contrast = self.high_contrast;
                 self.save_state();
+                self.save_extras();
             }
             Cmd::SetDockPosition(position) => {
                 self.dock_position = position;
                 self.save_state();
+                self.sync_compositor();
             }
             Cmd::SetDockStyle(style) => {
                 self.dock_style = style;
@@ -2621,6 +2694,7 @@ impl ShellCore {
             Cmd::SetDockSize(size) => {
                 self.dock_size = size;
                 self.save_state();
+                self.sync_compositor();
             }
             Cmd::SetWallpaper(wallpaper) => {
                 self.wallpaper = wallpaper;
@@ -2631,8 +2705,8 @@ impl ShellCore {
                 self.save_state();
             }
             Cmd::ToggleWidget => {
-                self.clock_widget = !self.clock_widget;
-                self.save_state();
+                let on = !self.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Clock);
+                self.desktop_cmd(crate::desktop_settings::DesktopCmd::ClockWidget(on));
             }
             Cmd::LockScreen => {
                 self.locked = true;
@@ -2719,12 +2793,26 @@ impl ShellCore {
                 self.save_notices();
             }
             Cmd::NudgeVolume(delta) => {
-                self.volume = (self.volume + delta).clamp(0.0, 1.0);
+                let level = (self.volume + delta).clamp(0.0, 1.0);
+                // Changing the level unmutes, as on other desktops.
+                self.set_system_volume(level, false);
                 self.osd = Some((OsdKind::Volume, Instant::now()));
             }
             Cmd::NudgeBrightness(delta) => {
-                self.brightness = (self.brightness + delta).clamp(0.15, 1.0);
-                self.osd = Some((OsdKind::Brightness, Instant::now()));
+                // Only a real backlight is changed. Without one (a desktop
+                // monitor, a VM) the key does nothing rather than moving a
+                // number that controls nothing.
+                if let Some(current) = self.power.display.brightness_percent() {
+                    let level = (current / 100.0 + delta).clamp(0.05, 1.0);
+                    let percent = (level * 100.0).round() as u8;
+                    if self.power.set_brightness(percent) {
+                        if let Some(max) = self.power.display.max_brightness {
+                            self.power.display.brightness = Some((max as f32 * level).round() as u32);
+                        }
+                        self.brightness = level;
+                        self.osd = Some((OsdKind::Brightness, Instant::now()));
+                    }
+                }
             }
             Cmd::Switcher(advance) => {
                 let open: Vec<WindowId> = self.windows.iter().filter(|w| w.open && w.workspace == self.workspace).map(|w| w.id).collect();
@@ -2751,7 +2839,11 @@ impl ShellCore {
                 self.selected_day = None;
             }
             Cmd::SelectDay(day) => self.selected_day = Some(day),
-            Cmd::ToggleMotion => self.reduced_motion = !self.reduced_motion,
+            Cmd::ToggleMotion => {
+                self.reduced_motion = !self.reduced_motion;
+                self.a11y.settings.reduced_motion = self.reduced_motion;
+                self.save_extras();
+            }
             Cmd::ToggleNightLight => {
                 self.night_light = !self.night_light;
                 let msg = if self.night_light {"Night light enabled"} else {"Night light disabled"};
@@ -2781,8 +2873,9 @@ impl ShellCore {
                 self.control_open = open;
                 self.launcher_open = false;
             }
-            Cmd::TextScale(value) => self.text_scale = value.clamp(0.9, 1.3),
-            Cmd::PixelsPerPoint(value) => self.pixels_per_point = value,
+            Cmd::TextScale(value) => self.desktop_cmd(crate::desktop_settings::DesktopCmd::TextScale(value)),
+            Cmd::PixelsPerPoint(value) => self.desktop_cmd(crate::desktop_settings::DesktopCmd::Scale(Some(value))),
+            Cmd::Desktop(cmd) => self.desktop_cmd(cmd),
             Cmd::DisplaysScan => {
                 let count = self.displays.scan();
                 match self.displays.error.clone() {
@@ -2845,10 +2938,18 @@ impl ShellCore {
             }
             Cmd::ResetAppearance => {
                 let mode = self.theme.mode;
+                self.prefs.accent = None;
+                self.prefs.scale = None;
+                self.prefs.custom_wallpaper = None;
+                self.custom_backdrop = None;
+                self.theme = self.theme.with_accent(None);
+                self.a11y.set_text_scale(1.0);
+                self.save_extras();
+                self.save_state();
+                self.apply_scale();
                 self.text_scale = 1.0;
                 self.reduced_motion = false;
                 self.night_light = false;
-                self.pixels_per_point = 1.0;
                 if let Ok(fresh) = self.theme.reload() {
                     self.theme = fresh.with_mode(mode);
                 }
@@ -3522,9 +3623,20 @@ impl ShellCore {
             }
             Cmd::SettingsSection(index) => self.settings.section = index,
             Cmd::LauncherLaunch(index) => {
-                if let Some(app) = self.launcher.filtered().get(index).copied() {
-                    self.launcher_open = false;
-                    self.handle(Cmd::Open(app));
+                let flat: Vec<crate::screens::launcher::Entry> = self.launcher.sections(&self.apps, &self.app_usage).into_iter().flat_map(|(_, e)| e).collect();
+                match flat.get(index) {
+                    Some(crate::screens::launcher::Entry::Shell(id)) => self.desktop_cmd(crate::desktop_settings::DesktopCmd::OpenShellApp(*id)),
+                    Some(crate::screens::launcher::Entry::App(i)) => {
+                        if let Some(id) = self.apps.get(*i).map(|a| a.id.clone()) {
+                            self.desktop_cmd(crate::desktop_settings::DesktopCmd::LaunchApp(id));
+                        }
+                    }
+                    Some(crate::screens::launcher::Entry::Setting(i)) => {
+                        let i = *i;
+                        self.desktop_cmd(crate::desktop_settings::DesktopCmd::OpenShellApp(WindowId::Settings));
+                        self.settings.section = i;
+                    }
+                    None => {}
                 }
             }
             Cmd::StoreInstall(id) => {
@@ -4120,6 +4232,24 @@ impl ShellCore {
 
     pub fn draw(&mut self, ctx: &egui::Context) {
         self.frames += 1;
+        if self.frames == 1 && self.args.capture.is_none() && self.args.capture_all.is_none() && std::env::var_os("AETHER_SESSION").is_some() {
+            self.ipc = crate::shell_ipc::listen(ctx.clone());
+        }
+        let requests: Vec<String> = self.ipc.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        for request in requests {
+            match request.as_str() {
+                "launcher" => {
+                    let open = !self.launcher_open;
+                    self.handle(Cmd::OpenLauncher(open));
+                }
+                "control" => {
+                    let open = !self.control_open;
+                    self.handle(Cmd::OpenControl(open));
+                }
+                "lock" => self.handle(Cmd::LockScreen),
+                _ => {}
+            }
+        }
         // Health samples only while its surface is on screen; the Hub System
         // section turns this back on in the same frame.
         self.health.set_active(false);
@@ -4320,8 +4450,11 @@ impl ShellCore {
             self.pointer = pos;
         }
         apply_style(ctx, &self.theme, &ty, self.reduced_motion);
-        if (ctx.pixels_per_point() - self.pixels_per_point).abs() > 0.01 {
-            ctx.set_pixels_per_point(self.pixels_per_point);
+        // When the compositor scales the output, the window system already
+        // reports that density; otherwise the shell zooms itself.
+        let ppp = if self.output_scaled { ctx.native_pixels_per_point().unwrap_or(1.0) } else { self.pixels_per_point };
+        if (ctx.pixels_per_point() - ppp).abs() > 0.01 {
+            ctx.set_pixels_per_point(ppp);
         }
 
         self.focus.handle_navigation(ctx);
@@ -4502,7 +4635,7 @@ impl ShellCore {
                 self.switcher_overlay(ui, screen, &ty, &mut cmds);
                 let glass_opts = self.glass_options();
                 if self.launcher_open {
-                    crate::screens::launcher::draw(&mut self.launcher, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
+                    crate::screens::launcher::draw(&mut self.launcher, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts, &self.apps, &self.app_usage);
                 }
                 if self.control_open {
                     let mode = self.theme.mode;
@@ -4532,14 +4665,8 @@ impl ShellCore {
                     );
                 }
                 if self.welcome_open {
-                    crate::screens::welcome::draw(
-                        &mut self.welcome_state,
-                        &self.theme,
-                        &ty,
-                        ui,
-                        &mut self.focus,
-                        &mut cmds,
-                    );
+                    let info = crate::screens::welcome::Context { scale: self.prefs.scale, online: self.monitor.network_up() };
+                    crate::screens::welcome::draw(&mut self.welcome_state, &self.theme, &ty, ui, &mut self.focus, &mut cmds, &info);
                 }
                 if let Some(menu) = &mut self.menu {
                     crate::screens::menus::draw_menu(menu, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
@@ -4594,9 +4721,20 @@ impl ShellCore {
         if toast_live || self.night_light_fade != target_fade(self.night_light) || self.launcher_open {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
-        if self.monitor.wants_refresh(Instant::now()) {
-            self.monitor.tick();
-            ctx.request_repaint_after(Duration::from_millis(400));
+        // Only the open System Monitor needs the full process list every
+        // 0.7 s. Otherwise the panel and the desktop widget take a light
+        // sample every 3 s, so an idle desktop does not keep a core busy.
+        let monitor_open = self.windows.iter().any(|w| w.id == WindowId::Monitor && w.open && !w.minimized);
+        if monitor_open {
+            if self.monitor.wants_refresh(Instant::now()) {
+                self.monitor.tick();
+                ctx.request_repaint_after(Duration::from_millis(700));
+            }
+        } else if self.monitor.last_sample().elapsed() > Duration::from_secs(3) {
+            self.monitor.refresh_light();
+            ctx.request_repaint_after(Duration::from_secs(3));
+        } else {
+            ctx.request_repaint_after(Duration::from_secs(3));
         }
         // A slow session checkpoint keeps the snapshot close to the live desktop
         // without writing on every frame.
@@ -4835,12 +4973,7 @@ impl ShellCore {
 
     fn desktop(&mut self, ui: &mut Ui, screen: Rect, backdrop: &egui::TextureHandle, ty: &Type, cmds: &mut Vec<Cmd>) {
         let painter = ui.painter().clone();
-        painter.image(
-            backdrop.id(),
-            screen,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        painter.image(backdrop.id(), screen, crate::desktop_settings::cover_uv(backdrop.size(), screen), Color32::WHITE);
         let glass = crate::materials::GlassContext {
             theme: &self.theme,
             materials: &self.materials,
@@ -4849,51 +4982,20 @@ impl ShellCore {
             high_contrast: self.high_contrast,
             appear: 1.0,
         };
-        painter.text(
-            Pos2::new(screen.left() + 64.0, screen.bottom() - 120.0),
-            Align2::LEFT_BOTTOM,
-            "AETHEROS",
-            ty.semibold(ty.section),
-            self.theme.colors.text_tertiary(),
-        );
-        painter.text(
-            Pos2::new(screen.left() + 66.0, screen.bottom() - 92.0),
-            Align2::LEFT_BOTTOM,
-            "Quiet precision",
-            ty.regular(ty.meta),
-            self.theme.colors.text_tertiary(),
-        );
-
-        // Optional clock widget: one small glass card, no animation, no polling
-        // beyond the minute the clock already changes on.
-        if self.clock_widget {
-            let widget = Rect::from_min_size(Pos2::new(screen.left() + 24.0 + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 }, screen.top() + self.top_inset() + 18.0), Vec2::new(212.0, 88.0));
-            crate::materials::panel(&painter, &glass, widget, self.theme.radii().component("card"), "glass-clear", false);
-            let now = chrono::Local::now();
-            painter.text(Pos2::new(widget.left() + 18.0, widget.top() + 16.0), Align2::LEFT_TOP, now.format("%H:%M").to_string(), ty.regular(32.0), self.theme.colors.text_primary());
-            painter.text(
-                Pos2::new(widget.left() + 18.0, widget.bottom() - 16.0),
-                Align2::LEFT_BOTTOM,
-                now.format("%A, %-d %B").to_string(),
-                ty.regular(ty.caption),
-                self.theme.colors.text_tertiary(),
-            );
-        }
-
         let theme_name = self.theme_studio.active().name.clone();
         let widget_top = self.top_inset();
-        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.health, &self.library, &self.theme, ty, ui, screen, widget_top, self.workspace, &theme_name, cmds);
+        let widget_screen = Rect::from_min_max(
+            Pos2::new(screen.left() + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 }, screen.top()),
+            Pos2::new(screen.right() - if self.show_shortcuts { 260.0 } else { 0.0 } - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, screen.bottom()),
+        );
+        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.monitor, &self.library, &self.theme, ty, ui, widget_screen, widget_top, self.workspace, &theme_name, cmds);
 
         if self.show_shortcuts {
-            let shortcuts = [
-                ("design", self.design_dir(), "Tokens and renders"),
-                ("docs", self.docs_dir(), "Decisions"),
-                ("renders", self.design_dir().join("renders"), "Proofs"),
-            ];
+            let shortcuts = desktop_folders();
             for (index, (name, path, subtitle)) in shortcuts.iter().enumerate() {
                 let x = screen.right() - 248.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
-                let y = screen.top() + self.top_inset() + 28.0 + index as f32 * 84.0;
-                let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(228.0, 68.0));
+                let y = screen.top() + self.top_inset() + 24.0 + index as f32 * 56.0;
+                let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(228.0, 48.0));
                 let response = ui.interact(rect, egui::Id::new(("shortcut", name)), Sense::click());
                 let focused = self.focus.register(response.id, rect);
                 if response.hovered() {
@@ -4902,16 +5004,8 @@ impl ShellCore {
                 if focused {
                     widgets::focus_ring(&painter, &self.theme, rect);
                 }
-                widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 26.0, rect.top() + 26.0), Vec2::splat(20.0)), Icon::Folder, self.theme.colors.text_secondary());
-                painter.text(Pos2::new(rect.left() + 48.0, rect.top() + 12.0), Align2::LEFT_TOP, *name, ty.medium(ty.body), self.theme.colors.text_primary());
-                let items = std::fs::read_dir(path).map(|d| d.count()).unwrap_or(0);
-                painter.text(
-                    Pos2::new(rect.left() + 48.0, rect.top() + 32.0),
-                    Align2::LEFT_TOP,
-                    format!("{items} items  ·  {subtitle}"),
-                    ty.regular(ty.caption),
-                    self.theme.colors.text_tertiary(),
-                );
+                widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 26.0, rect.center().y), Vec2::splat(20.0)), *subtitle, self.theme.colors.text_secondary());
+                painter.text(Pos2::new(rect.left() + 48.0, rect.center().y), Align2::LEFT_CENTER, *name, ty.medium(ty.body), self.theme.colors.text_primary());
                 if response.clicked() {
                     cmds.push(Cmd::OpenPath(path.clone()));
                 }
@@ -4921,9 +5015,10 @@ impl ShellCore {
                     }
                 }
             }
+            if crate::desktop_settings::is_live_session() || self.args.capture_all.is_some() {
             let install_x = screen.right() - 248.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
-            let install_y = screen.top() + self.top_inset() + 28.0 + shortcuts.len() as f32 * 84.0;
-            let install_rect = Rect::from_min_size(Pos2::new(install_x, install_y), Vec2::new(228.0, 68.0));
+            let install_y = screen.top() + self.top_inset() + 24.0 + shortcuts.len() as f32 * 56.0 + 12.0;
+            let install_rect = Rect::from_min_size(Pos2::new(install_x, install_y), Vec2::new(228.0, 56.0));
             let install_resp = ui.interact(install_rect, egui::Id::new(("shortcut", "install")), Sense::click());
             let install_focused = self.focus.register(install_resp.id, install_rect);
             if install_resp.hovered() {
@@ -4932,9 +5027,9 @@ impl ShellCore {
             if install_focused {
                 widgets::focus_ring(&painter, &self.theme, install_rect);
             }
-            widgets::icon(&painter, Rect::from_center_size(Pos2::new(install_rect.left() + 26.0, install_rect.top() + 26.0), Vec2::splat(20.0)), Icon::Drive, self.theme.colors.text_secondary());
-            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.top() + 12.0), Align2::LEFT_TOP, "Install AetherOS", ty.medium(ty.body), self.theme.colors.text_primary());
-            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.top() + 32.0), Align2::LEFT_TOP, "Erase a disk and install", ty.regular(ty.caption), self.theme.colors.text_tertiary());
+            widgets::icon(&painter, Rect::from_center_size(Pos2::new(install_rect.left() + 26.0, install_rect.center().y), Vec2::splat(20.0)), Icon::Drive, self.theme.colors.text_secondary());
+            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.top() + 9.0), Align2::LEFT_TOP, "Install AetherOS", ty.medium(ty.body), self.theme.colors.text_primary());
+            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.bottom() - 9.0), Align2::LEFT_BOTTOM, "Put AetherOS on this computer", ty.regular(ty.caption), self.theme.colors.text_tertiary());
             if install_resp.clicked() {
                 cmds.push(Cmd::InstallAetherOS);
             }
@@ -4942,6 +5037,7 @@ impl ShellCore {
                 if let Some(pos) = install_resp.interact_pointer_pos() {
                     cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
                 }
+            }
             }
         }
 
@@ -5111,13 +5207,11 @@ impl ShellCore {
         // Quick settings at the foot of the panel: real values, fixed steps.
         let footer = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - 96.0), Vec2::new(rect.width() - 20.0, 86.0));
         painter.line_segment([footer.left_top(), footer.right_top()], Stroke::new(1.0, self.theme.colors.border_subtle()));
-        for (row_index, (label, value, kind)) in [
-            ("Volume", self.volume, OsdKind::Volume),
-            ("Brightness", self.brightness, OsdKind::Brightness),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let mut rows = vec![("Volume", self.volume, OsdKind::Volume)];
+        if let Some(percent) = self.power.display.brightness_percent() {
+            rows.push(("Brightness", percent / 100.0, OsdKind::Brightness));
+        }
+        for (row_index, (label, value, kind)) in rows.into_iter().enumerate() {
             let y = footer.top() + 16.0 + row_index as f32 * 34.0;
             painter.text(Pos2::new(footer.left() + 8.0, y), Align2::LEFT_CENTER, label, ty.regular(ty.caption), self.theme.colors.text_secondary());
             let track = Rect::from_min_size(Pos2::new(footer.left() + 92.0, y - 2.0), Vec2::new(footer.width() - 176.0, 4.0));
@@ -5364,7 +5458,7 @@ impl ShellCore {
             .show(ctx, |ui| {
                 ui.set_clip_rect(screen);
                 let painter = ui.painter().clone();
-                painter.image(backdrop.id(), screen, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                painter.image(backdrop.id(), screen, crate::desktop_settings::cover_uv(backdrop.size(), screen), Color32::WHITE);
                 painter.rect_filled(screen, 0.0, Color32::from_black_alpha(64));
                 let now = chrono::Local::now();
                 painter.text(
@@ -5498,8 +5592,11 @@ impl ShellCore {
         };
         painter.text(Pos2::new(rect.center().x, rect.center().y), Align2::CENTER_CENTER, title, ty.medium(ty.meta), self.theme.colors.text_primary());
 
-        let mut right = rect.right() - 16.0;
-        let clock = chrono::Local::now().format("%a %-d %b  %H:%M").to_string();
+        // Right side, laid out from the edge inwards so nothing can overlap:
+        // lock, clock, notifications, battery, volume, network.
+        let lock = Rect::from_center_size(Pos2::new(rect.right() - 22.0, rect.center().y), Vec2::splat(26.0));
+        let mut right = lock.left() - 10.0;
+        let clock = chrono::Local::now().format(if self.prefs.panel_seconds { "%a %-d %b  %H:%M:%S" } else { "%a %-d %b  %H:%M" }).to_string();
         let clock_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_secondary());
         let clock_hit = Rect::from_center_size(clock_rect.center(), clock_rect.size() + Vec2::new(12.0, 12.0));
         let clock_resp = ui.interact(clock_hit.expand(self.hit_pad()), egui::Id::new("panel-clock"), Sense::click());
@@ -5512,8 +5609,8 @@ impl ShellCore {
             cmds.push(Cmd::ToggleCalendar(!self.calendar_open));
         }
         widgets::tooltip(ui, &clock_resp, "Calendar", &self.theme, &ty, &self.materials, self.glass_options());
-        right = clock_rect.left() - 34.0;
-        let bell = Rect::from_center_size(Pos2::new(right, rect.center().y), Vec2::splat(24.0));
+        right = clock_hit.left() - 20.0;
+        let bell = Rect::from_center_size(Pos2::new(right, rect.center().y), Vec2::splat(26.0));
         let bresp = ui.interact(bell.expand(self.hit_pad()), egui::Id::new("panel-notifications"), Sense::click());
         let bfocused = self.focus.register(bresp.id, bell);
         let unread = self.notices.unread();
@@ -5550,18 +5647,47 @@ impl ShellCore {
             cmds.push(Cmd::ToggleNotifications(!self.notif_open));
         }
         widgets::tooltip(ui, &bresp, "Notifications", &self.theme, &ty, &self.materials, self.glass_options());
-        right = bell.left() - 12.0;
-        let network = self.monitor.network_label();
-        if !network.is_empty() {
-            let net_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, network, ty.regular(ty.caption), self.theme.colors.text_tertiary());
-            right = net_rect.left() - 12.0;
+        right = bell.left() - 6.0;
+
+        // Status icons: one button each, opening the Control Center, with
+        // the detail in the tooltip instead of long text in the bar.
+        let mut status: Vec<(&'static str, Icon, String, bool)> = Vec::new();
+        if self.power.battery.present {
+            let percent = self.power.battery.percent.unwrap_or(0.0);
+            let charging = matches!(self.power.battery.state, Some(crate::power::ChargeState::Charging) | Some(crate::power::ChargeState::Full));
+            status.push(("panel-battery", Icon::Battery, format!("Battery {percent:.0}%{}", if charging { ", charging" } else { "" }), percent > 15.0 || charging));
         }
-        widgets::icon(
-            &painter,
-            Rect::from_center_size(Pos2::new(right - 8.0, rect.center().y), Vec2::splat(16.0)),
-            Icon::Wifi,
-            if self.monitor.network_up() { self.theme.colors.text_secondary() } else { self.theme.colors.text_tertiary() },
-        );
+        let volume = if self.audio.muted { "Sound muted".to_string() } else { format!("Volume {:.0}%", self.volume * 100.0) };
+        status.push(("panel-volume", Icon::Volume, volume, !self.audio.muted));
+        let network = self.monitor.network_label();
+        let net_text = if self.monitor.network_up() { if network.is_empty() { "Connected".to_string() } else { format!("Connected: {network}") } } else { "Not connected".to_string() };
+        status.push(("panel-network", Icon::Wifi, net_text, self.monitor.network_up()));
+        for (id, icon, tip, on) in status {
+            let mut width = 28.0;
+            let percent = if id == "panel-battery" && self.prefs.panel_battery_percent { Some(format!("{:.0}%", self.power.battery.percent.unwrap_or(0.0))) } else { None };
+            if let Some(text) = &percent {
+                width += painter.layout_no_wrap(text.clone(), ty.regular(ty.caption), Color32::WHITE).size().x + 4.0;
+            }
+            let hit = Rect::from_min_max(Pos2::new(right - width, rect.center().y - 13.0), Pos2::new(right, rect.center().y + 13.0));
+            let resp = ui.interact(hit, egui::Id::new(id), Sense::click());
+            let focused = self.focus.register(resp.id, hit);
+            if resp.hovered() {
+                painter.rect_filled(hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
+            }
+            let color = if on { self.theme.colors.text_secondary() } else { self.theme.colors.text_tertiary() };
+            widgets::icon(&painter, Rect::from_center_size(Pos2::new(hit.left() + 14.0, hit.center().y), Vec2::splat(15.0)), icon, color);
+            if let Some(text) = percent {
+                painter.text(Pos2::new(hit.left() + 26.0, hit.center().y), Align2::LEFT_CENTER, text, ty.regular(ty.caption), color);
+            }
+            if focused {
+                widgets::focus_ring(&painter, &self.theme, hit);
+            }
+            if widgets::activated(ui.ctx(), &resp, focused) {
+                cmds.push(Cmd::OpenControl(!self.control_open));
+            }
+            widgets::tooltip(ui, &resp, &tip, &self.theme, &ty, &self.materials, self.glass_options());
+            right = hit.left() - 2.0;
+        }
 
         let launch = Rect::from_min_size(Pos2::new(rect.left() + 12.0, rect.top() + 4.0), Vec2::splat(24.0));
         let lresp = ui.interact(launch.expand(self.hit_pad()), egui::Id::new("panel-launcher"), Sense::click());
@@ -5587,7 +5713,7 @@ impl ShellCore {
         }
         widgets::tooltip(ui, &cresp, "Control Center", &self.theme, &ty, &self.materials, self.glass_options());
 
-        let power = Rect::from_min_size(Pos2::new(rect.right() - 34.0, rect.top() + 4.0), Vec2::splat(24.0));
+        let power = lock;
         let presp = ui.interact(power.expand(self.hit_pad()), egui::Id::new("panel-power"), Sense::click());
         let pfocused = self.focus.register(presp.id, power);
         widgets::icon(&painter, Rect::from_center_size(power.center(), Vec2::splat(13.0)), Icon::Lock, self.theme.colors.text_secondary());
@@ -5736,6 +5862,7 @@ impl ShellCore {
 
             let body = Rect::from_min_max(Pos2::new(rect.left(), rect.top() + title_h), rect.max);
             let tokens_path = self.relative_tokens_path();
+            let wallpaper_thumbs = if id == WindowId::Settings && self.settings.section == 0 { self.wallpaper_thumbs(ui.ctx()) } else { [None; 3] };
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |body_ui| {
                 body_ui.set_clip_rect(body);
                 body_ui.set_opacity(alpha);
@@ -5743,23 +5870,43 @@ impl ShellCore {
                 match id {
                     WindowId::Files => crate::screens::files::draw(&mut self.files, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::FilesTab => crate::screens::files::draw(&mut self.files, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
-                    WindowId::Settings => crate::screens::settings::draw(
-                        &mut self.settings,
-                        &self.theme,
-                        ty,
-                        body_ui,
-                        body,
-                        &mut self.focus,
-                        cmds,
-                        self.theme.mode,
-                        self.text_scale,
-                        self.reduced_motion,
-                        self.pixels_per_point,
-                        &tokens_path,
-                        &self.materials,
-                        glass_opts,
-                        &self.integration,
-                    ),
+                    WindowId::Settings => {
+                        let _ = &tokens_path;
+                        let view = crate::screens::settings::View {
+                            theme: &self.theme,
+                            ty,
+                            prefs: &self.prefs,
+                            text_scale: self.a11y.settings.text_scale,
+                            effective_scale: if self.output_scaled { self.effective_scale() } else { self.pixels_per_point },
+                            auto_scale: self.auto_scale,
+                            output_scaled: self.output_scaled,
+                            outputs: &self.outputs,
+                            compositor: self.compositor,
+                            glass: self.glass_mode,
+                            reduce_transparency: self.reduce_transparency,
+                            high_contrast: self.high_contrast,
+                            reduced_motion: self.reduced_motion,
+                            night_light: self.night_light,
+                            dock_position: self.dock_position,
+                            dock_style: self.dock_style,
+                            dock_size: self.dock_size,
+                            wallpaper: self.wallpaper,
+                            wallpaper_thumbs,
+                            show_shortcuts: self.show_shortcuts,
+                            clock_widget: self.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Clock),
+                            system_widget: self.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Monitor),
+                            calendar_widget: self.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Calendar),
+                            a11y: &self.a11y.settings,
+                            integration: &self.integration,
+                            power_profile: self.power.profile,
+                            battery: if self.power.battery.present { self.power.battery.percent } else { None },
+                            volume: if self.audio.error.is_none() || cfg!(not(target_os = "linux")) { Some((self.volume, self.audio.muted)) } else { None },
+                            note: self.settings_note.as_ref(),
+                            apps: self.apps.len(),
+                            about: crate::screens::settings::about_rows(),
+                        };
+                        crate::screens::settings::draw(&mut self.settings, &view, body_ui, body, &mut self.focus, cmds)
+                    }
                     WindowId::Monitor => {
                         let store_status = self.store.status_label();
                         crate::screens::monitor::draw(&mut self.monitor, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &store_status)
@@ -5991,13 +6138,7 @@ impl ShellCore {
                 glyphs[index],
                 if open { self.theme.colors.text_primary() } else { self.theme.colors.text_secondary() },
             );
-            // Pinned dot for every application; a longer accent pill when running.
-            let dot = if vertical {
-                Pos2::new(hit.right() - 3.0, hit.center().y)
-            } else {
-                Pos2::new(hit.center().x, hit.bottom() - 4.0)
-            };
-            painter.circle_filled(dot, 1.6, self.theme.colors.text_tertiary());
+            // Only running applications get a mark: an accent pill.
             if open {
                 if vertical {
                     painter.line_segment([Pos2::new(hit.right() - 2.0, hit.center().y - 7.0), Pos2::new(hit.right() - 2.0, hit.center().y + 7.0)], Stroke::new(2.0, self.theme.colors.accent()));
@@ -6012,7 +6153,10 @@ impl ShellCore {
                 painter.text(badge.center(), Align2::CENTER_CENTER, running.to_string(), ty.regular(9.0), self.theme.colors.surface(0));
             }
             let label = if running > 0 { format!("{} · {} open", id.app_name(), running) } else { id.app_name().to_string() };
-            widgets::tooltip(ui, &response, &label, &self.theme, ty, &self.materials, self.glass_options());
+            if running == 0 {
+                // Running apps get the window card instead of a tooltip.
+                widgets::tooltip(ui, &response, &label, &self.theme, ty, &self.materials, self.glass_options());
+            }
             // A live preview of the app's own pane, cut from the real rendered
             // window. When it cannot be read, the card says why. The card stays
             // open while the pointer is on it, so it can be clicked.
@@ -6059,11 +6203,9 @@ impl ShellCore {
                                     self.dock_shot = 1;
                                     eprintln!("dock-demo: thumbnail {}x{} from a {:.0}x{:.0} pane", thumb.width, thumb.height, pane.width(), pane.height());
                                 }
-                            } else if let Some(why) = self.dock_thumbs.error(*id) {
-                                reason = Some(why.to_string());
-                            } else {
-                                reason = Some("Reading the window…".into());
                             }
+                            // No picture (still reading, or the compositor
+                            // does not allow it): the card just lists windows.
                         }
                     }
                     if self.dock_thumbs.is_pending(*id) {
@@ -6154,6 +6296,9 @@ impl ShellCore {
     }
 
     fn backdrop(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
+        if let Some(picture) = self.custom_backdrop(ctx) {
+            return picture;
+        }
         // Both appearances of the selected wallpaper are cached. A theme or
         // wallpaper switch swaps a texture instead of regenerating one during
         // an interaction. Variant*2 + mode indexes the six slots.
@@ -6166,6 +6311,20 @@ impl ShellCore {
         }
         let index = dark + if self.theme.mode == Mode::Light { 1 } else { 0 };
         self.backdrops[index].as_ref().expect("backdrop built").clone()
+    }
+
+    /// Small previews of the built-in wallpapers in the current appearance.
+    fn wallpaper_thumbs(&mut self, ctx: &egui::Context) -> [Option<egui::TextureId>; 3] {
+        let light = usize::from(self.theme.mode == Mode::Light);
+        let mut out = [None; 3];
+        for (variant, slot) in out.iter_mut().enumerate() {
+            let index = variant * 2 + light;
+            if self.backdrops[index].is_none() {
+                self.backdrops[index] = Some(crate::materials::backdrop_variant(ctx, &self.theme, variant as u8));
+            }
+            *slot = self.backdrops[index].as_ref().map(|t| t.id());
+        }
+        out
     }
 
     fn night_light(&mut self, ui: &Ui, screen: Rect) {
@@ -6401,4 +6560,20 @@ fn obs_line(failures: &mut u32, held: bool, text: String) {
         println!("obs: FAIL {text}");
         *failures += 1;
     }
+}
+
+/// The folders shown on the desktop: the person's home and the standard
+/// folders inside it that exist.
+fn desktop_folders() -> Vec<(&'static str, PathBuf, Icon)> {
+    let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let mut out = vec![("Home", home.clone(), Icon::Home)];
+    for (name, icon) in [("Documents", Icon::Doc), ("Downloads", Icon::Download), ("Pictures", Icon::Image), ("Music", Icon::Music)] {
+        let path = home.join(name);
+        if path.is_dir() {
+            out.push((name, path, icon));
+        }
+    }
+    out
 }

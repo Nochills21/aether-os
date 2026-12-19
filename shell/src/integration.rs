@@ -200,8 +200,14 @@ impl Tool {
     }
 
     pub fn args(self) -> &'static [&'static str] {
+        // Each tool is asked something it answers with status 0 when it
+        // works. wpctl and wlr-randr have no --version; wpctl status also
+        // proves that PipeWire answers.
         match self {
-            Tool::Openvpn => &["--version"],
+            Tool::Wpctl => &["status"],
+            Tool::WlrRandr => &["--help"],
+            Tool::PowerProfilesCtl => &["version"],
+            Tool::Udisksctl => &["help"],
             _ => &["--version"],
         }
     }
@@ -541,7 +547,7 @@ pub fn self_test() -> i32 {
         let map = Integration::probe(runner);
         checks.check("every area has a label and a service", Area::ALL.iter().all(|area| !area.label().is_empty() && !area.service().is_empty()), "empty area");
         checks.check("every tool belongs to at least one area", Tool::ALL.iter().all(|tool| Area::ALL.iter().any(|area| area.tools().contains(tool))), "orphan tool");
-        checks.check("the probe ran every version query once", map.rows().iter().all(|cap| cap.tool.args() == ["--version"]), "unexpected argument list");
+        checks.check("every tool has one harmless probe query", map.rows().iter().all(|cap| !cap.tool.args().is_empty() && cap.tool.args().len() <= 1), "unexpected argument list");
     }
 
     println!("\nlinux integration self-test: {} passed, {} failed", checks.passed, checks.failed);

@@ -194,6 +194,11 @@ for rel in \
     usr/bin/aether-installer-launcher \
     usr/lib/aether/calamares-post.sh \
     usr/lib/aether/display-check.sh \
+    usr/lib/aether/shell-loop \
+    etc/xdg/labwc/rc.xml \
+    etc/xdg/labwc/autostart \
+    etc/xdg/labwc/environment \
+    usr/share/themes/Aether/labwc/themerc \
     etc/calamares/settings.conf \
     usr/share/applications/aether-installer.desktop \
     usr/share/applications/aether-shell.desktop; do

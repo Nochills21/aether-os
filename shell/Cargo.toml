@@ -34,7 +34,7 @@ glow = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 sysinfo = "0.32"
 chrono = { version = "0.4", default-features = true }
 ed25519-dalek = "2"
@@ -60,7 +60,7 @@ windows-sys = { version = "0.52", features = [
 libc = "0.2"
 
 [dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [profile.release]
 opt-level = 2

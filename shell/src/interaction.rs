@@ -248,6 +248,13 @@ fn shortcuts(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32),
         format!("got {} want {}", h.core.volume, volume),
     );
     c.eq("volume overlay still shown", h.core.osd.map(|(kind, _)| kind), Some(crate::app::OsdKind::Volume));
+    // Brightness keys act only on a real backlight; give the harness one.
+    // The brightnessctl call fails off Linux, which the job reports.
+    h.core.power.support.brightnessctl = true;
+    h.core.power.display.backlight = Some("test_backlight".into());
+    h.core.power.display.max_brightness = Some(1000);
+    h.core.power.display.brightness = Some(780);
+    h.core.brightness = 0.78;
     let brightness = h.core.brightness;
     h.key(Key::ArrowRight, ctrl(true));
     c.truth("Ctrl+Alt+Right raises brightness", h.core.brightness > brightness, "unchanged");
@@ -1280,9 +1287,11 @@ fn desktop_menu(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f3
     h.right_click(point);
     h.click_menu_item(4, 12);
     c.truth("desktop action hides the shortcut grid", !h.core.show_shortcuts, "icons still visible");
+    let clock_before = h.core.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Clock);
     h.right_click(point);
     h.click_menu_item(5, 12);
-    c.truth("desktop action enables the clock widget", h.core.clock_widget, "widget off");
+    let clock_after = h.core.widgets.items().iter().any(|w| w.kind == crate::widgets_system::WidgetKind::Clock);
+    c.truth("desktop action toggles the clock widget", clock_before != clock_after && h.core.clock_widget == clock_after, "widget unchanged");
     h.right_click(point);
     h.click_menu_item(0, 12);
     c.truth(
@@ -1965,14 +1974,10 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     h.settle(1);
     c.eq("Enter in a field continues when the form is valid", h.core.welcome_state.step, 3);
 
-    // The Wi-Fi password is a separate secret field.
+    // The network step has no fake form: it opens the Network Center.
     h.core.welcome_state.step = 3;
     h.settle(2);
-    h.click(welcome::field_rect(h.screen, 1).center());
-    h.typed("correct horse");
-    h.settle(1);
-    c.eq("the Wi-Fi password field takes its own text", h.core.welcome_state.wifi_password.clone(), "correct horse".to_string());
-    c.eq("typing the password does not fill the network name", h.core.welcome_state.wifi_ssid.clone(), String::new());
+    c.eq("the network step is the fourth of five", h.core.welcome_state.step, 3);
 
     // Closing the wizard records the completed first run. A later shell start
     // with the same state file must not show the wizard again.

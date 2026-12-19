@@ -36,6 +36,16 @@ pub enum Icon {
     Bolt,
     Code,
     Gamepad,
+    Pointer,
+    Keyboard,
+    Volume,
+    Battery,
+    Accessibility,
+    Info,
+    Home,
+    Image,
+    Download,
+    Music,
 }
 
 /// Stroke geometry on a 16 x 16 grid, so every glyph shares one optical weight.
@@ -86,6 +96,78 @@ pub fn icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line(10.0, 3.5, 14.0, 8.0);
             line(14.0, 8.0, 10.0, 12.5);
             line(9.0, 2.5, 7.0, 13.5);
+        }
+        Icon::Pointer => {
+            line(4.0, 2.0, 4.0, 13.0);
+            line(4.0, 2.0, 12.0, 10.0);
+            line(12.0, 10.0, 8.0, 10.0);
+            line(8.0, 10.0, 4.0, 13.0);
+            line(8.0, 10.0, 10.0, 14.0);
+        }
+        Icon::Keyboard => {
+            boxed(1.5, 4.0, 14.5, 12.0);
+            for x in [4.0, 6.5, 9.0, 11.5] {
+                p.circle_filled(r(x, 6.5), 0.6 * s, color);
+            }
+            line(5.0, 9.5, 11.0, 9.5);
+        }
+        Icon::Volume => {
+            line(2.0, 6.0, 5.0, 6.0);
+            line(5.0, 6.0, 9.0, 2.5);
+            line(9.0, 2.5, 9.0, 13.5);
+            line(9.0, 13.5, 5.0, 10.0);
+            line(5.0, 10.0, 2.0, 10.0);
+            line(2.0, 10.0, 2.0, 6.0);
+            line(11.5, 5.5, 12.5, 8.0);
+            line(12.5, 8.0, 11.5, 10.5);
+        }
+        Icon::Battery => {
+            boxed(1.5, 5.0, 13.0, 11.0);
+            line(14.5, 7.0, 14.5, 9.0);
+            p.rect_filled(Rect::from_min_max(r(3.0, 6.5), r(8.5, 9.5)), 0.0, color);
+        }
+        Icon::Accessibility => {
+            p.circle_filled(r(8.0, 3.0), 1.3 * s, color);
+            line(3.0, 6.0, 13.0, 6.0);
+            line(8.0, 6.0, 8.0, 10.0);
+            line(8.0, 10.0, 5.5, 14.0);
+            line(8.0, 10.0, 10.5, 14.0);
+        }
+        Icon::Info => {
+            p.circle_stroke(r(8.0, 8.0), 6.0 * s, stroke);
+            p.circle_filled(r(8.0, 5.0), 0.9 * s, color);
+            line(8.0, 7.5, 8.0, 11.5);
+        }
+        Icon::Home => {
+            line(2.0, 8.0, 8.0, 2.5);
+            line(8.0, 2.5, 14.0, 8.0);
+            line(3.5, 7.0, 3.5, 13.5);
+            line(12.5, 7.0, 12.5, 13.5);
+            line(3.5, 13.5, 12.5, 13.5);
+            line(6.5, 13.5, 6.5, 9.5);
+            line(6.5, 9.5, 9.5, 9.5);
+            line(9.5, 9.5, 9.5, 13.5);
+        }
+        Icon::Image => {
+            boxed(2.0, 3.0, 14.0, 13.0);
+            p.circle_filled(r(5.5, 6.0), 1.0 * s, color);
+            line(2.5, 12.0, 6.5, 8.0);
+            line(6.5, 8.0, 9.0, 10.5);
+            line(9.0, 10.5, 11.0, 8.5);
+            line(11.0, 8.5, 13.5, 11.0);
+        }
+        Icon::Download => {
+            line(8.0, 2.0, 8.0, 10.5);
+            line(4.5, 7.0, 8.0, 10.5);
+            line(11.5, 7.0, 8.0, 10.5);
+            line(2.5, 13.5, 13.5, 13.5);
+        }
+        Icon::Music => {
+            line(6.0, 12.0, 6.0, 3.0);
+            line(6.0, 3.0, 13.0, 2.0);
+            line(13.0, 2.0, 13.0, 11.0);
+            p.circle_filled(r(4.5, 12.0), 1.6 * s, color);
+            p.circle_filled(r(11.5, 11.0), 1.6 * s, color);
         }
         Icon::Gamepad => {
             p.rect_stroke(Rect::from_center_size(r(8.0, 8.0), Vec2::new(12.0 * s, 8.0 * s)), 4.0 * s, stroke);

@@ -113,8 +113,11 @@ if [ ! -r /etc/aether/theme.toml ]; then
     fail "the Aether theme is missing at /etc/aether/theme.toml"
 fi
 
-SHELL_BIN=/usr/bin/aether-shell
-THEME=/etc/aether/theme.toml
+# The shell itself starts from /usr/lib/aether/shell-loop, which restarts
+# it after a crash.
+if [ ! -x /usr/lib/aether/shell-loop ]; then
+    fail "the shell launcher is missing at /usr/lib/aether/shell-loop"
+fi
 
 # Display gate. cage can only show a picture through a DRM/KMS device; the
 # renderer choices below (hardware GL, llvmpipe, pixman) all need one. On a
@@ -146,7 +149,9 @@ CLEAR_ENV="-u LIBGL_ALWAYS_SOFTWARE -u MESA_LOADER_DRIVER_OVERRIDE -u GALLIUM_DR
 -u WLR_DRM_NO_ATOMIC -u WLR_DRM_DEVICES -u WLR_NO_HARDWARE_CURSORS \
 -u WLR_LIBINPUT_NO_DEVICES"
 
-# Run one attempt. Arguments are KEY=VALUE pairs for env(1). A zero status
+COMPOSITOR=cage
+
+# Run one attempt with $COMPOSITOR. Arguments are KEY=VALUE pairs for env(1). A zero status
 # means the user closed the session, which is a normal end, not a failure.
 try_cage() {
     label=$1
@@ -154,7 +159,15 @@ try_cage() {
     log "attempt: $label${*:+ ($*)}"
     before=$(wc -l <"$LOG" 2>/dev/null || echo 0)
     # shellcheck disable=SC2086
-    env $CLEAR_ENV "$@" cage -s -- "$SHELL_BIN" --tokens "$THEME" >>"$LOG" 2>&1 &
+    if [ "$COMPOSITOR" = labwc ]; then
+        # labwc runs the shell through the restart loop and ends the session
+        # when the loop ends (-S). Other applications get real windows.
+        env $CLEAR_ENV "$@" AETHER_SESSION=1 XDG_CURRENT_DESKTOP=Aether:wlroots XDG_SESSION_TYPE=wayland \
+            labwc -S /usr/lib/aether/shell-loop >>"$LOG" 2>&1 &
+    else
+        env $CLEAR_ENV "$@" AETHER_SESSION=1 AETHER_COMPOSITOR=cage \
+            cage -s -- /usr/lib/aether/shell-loop >>"$LOG" 2>&1 &
+    fi
     cage_pid=$!
     # Watch the first minute. A compositor that keeps running while it cannot
     # import a single buffer from the shell shows a black screen forever and
@@ -180,7 +193,7 @@ try_cage() {
         log "session ended normally ($label)"
         exit 0
     fi
-    log "cage exited with status $status ($label)"
+    log "$COMPOSITOR exited with status $status ($label)"
     # A backend failure means the compositor could not open the display device
     # at all. The renderer variables of the next attempts cannot change that,
     # so stop here with the seat and device facts instead of looping through
@@ -210,6 +223,23 @@ for vendor in /sys/class/drm/card*/device/vendor; do
         0x15ad|0x1af4|0x1234) VIRTUAL=1 ;;
     esac
 done
+
+# The full desktop: labwc. Hardware cursors stay on here: a software cursor
+# is redrawn by the compositor every frame and lags behind the hand on a
+# HiDPI panel, which is what made the pointer feel slow. Virtual GPUs keep
+# the software cursor, because their cursor planes are unreliable.
+if command -v labwc >/dev/null 2>&1 && [ -x /usr/lib/aether/shell-loop ]; then
+    COMPOSITOR=labwc
+    if [ "$VIRTUAL" -eq 1 ]; then
+        try_cage "labwc-virtual-gpu-llvmpipe" \
+            LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe \
+            WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 "$CURSOR"
+    fi
+    try_cage "labwc-hardware-gles2" WLR_RENDERER=gles2
+    try_cage "labwc-hardware-gles2-no-modifiers" WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1
+    log "labwc did not start; falling back to cage (one window at a time)"
+fi
+COMPOSITOR=cage
 
 if [ "$VIRTUAL" -eq 1 ]; then
     log "virtual GPU detected: software OpenGL first (it cannot import client buffers)"

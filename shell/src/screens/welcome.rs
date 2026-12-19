@@ -1,28 +1,27 @@
-//! Welcome screen: first-boot experience for AetherOS.
-//! Shows on first run when no persistent state exists.
+//! Welcome: the first-run wizard.
 //!
-//! The account step used to paint its fields as plain text, so the form could
-//! never take a keystroke. Every field is now a real `TextEdit` with an id, a
-//! focus ring, Tab/Shift+Tab traversal and Enter to continue. Validation runs
-//! when the person presses Next or Enter, never while typing.
+//! Five short steps, each of which does something real: the look (theme,
+//! accent and size apply at once), the account password (set on the live
+//! account, checked through PAM on an installed one), the network (opens the
+//! Network Center) and a last page with the keys worth knowing. Nothing here
+//! collects a value it does not use.
+//!
+//! Layout is computed from the screen size by `card_rect`, `field_rect` and
+//! the button rectangles, which the input tests use too, so a test clicks the
+//! rectangle a person sees.
 
-use crate::app::Cmd;
+use crate::app::{Cmd, WindowId};
+use crate::desktop_settings::{DesktopCmd, ACCENTS};
 use crate::fonts::Type;
-use crate::tokens::Theme;
+use crate::tokens::{Mode, Theme};
 use crate::widgets::{self, Focus};
-use eframe::egui::{self, Align2, Pos2, Rect, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 pub struct WelcomeState {
     pub step: usize,
-    pub language: String,
-    pub keyboard: String,
     pub name: String,
     pub password: String,
     pub password_confirm: String,
-    pub wifi_ssid: String,
-    pub wifi_password: String,
-    pub privacy_accepted: bool,
-    pub ai_enabled: bool,
     /// Shown under the fields. Set only when a validation rule fails.
     pub error: Option<String>,
     /// The field that last held the keyboard, and the step it belonged to.
@@ -36,17 +35,11 @@ impl Default for WelcomeState {
     fn default() -> Self {
         Self {
             step: 0,
-            language: "English".into(),
-            keyboard: "US QWERTY".into(),
             // This session already runs as an account, so the form starts
             // with the account name that exists instead of a blank that fails.
             name: live_account(),
             password: String::new(),
             password_confirm: String::new(),
-            wifi_ssid: String::new(),
-            wifi_password: String::new(),
-            privacy_accepted: false,
-            ai_enabled: false,
             error: None,
             last_field: None,
             focus_step: 0,
@@ -54,90 +47,70 @@ impl Default for WelcomeState {
     }
 }
 
-const CARD_W: f32 = 500.0;
-const CARD_H: f32 = 400.0;
-const FIELD_H: f32 = 36.0;
-const FIELD_GAP: f32 = 16.0;
+pub const STEPS: usize = 5;
+const FIELD_H: f32 = 40.0;
+const FIELD_PITCH: f32 = 70.0;
 
-fn step_title(step: usize, _theme: &Theme, _ty: &Type) -> String {
+fn step_title(step: usize) -> &'static str {
     match step {
-        0 => "Welcome to AetherOS".into(),
-        1 => "Language and Keyboard".into(),
-        2 => if installed_system() { "Account".into() } else { "Account Creation".into() },
-        3 => "Wi-Fi Setup".into(),
-        4 => "Privacy".into(),
-        5 => "Personalization".into(),
-        _ => "Complete".into(),
+        0 => "Welcome to AetherOS",
+        1 => "Make it yours",
+        2 => "Your password",
+        3 => "Get online",
+        _ => "You are ready",
     }
 }
 
-fn step_description(step: usize) -> &'static str {
+fn step_description(step: usize) -> String {
     match step {
-        0 => "We'll guide you through setting up your new AetherOS desktop.",
-        1 => "Select your preferred language and keyboard layout.",
-        2 => if installed_system() { "Confirm your account password to continue." } else { "Create an account to personalize your experience." },
-        3 => "Connect to a Wi-Fi network to get online.",
-        4 => "Review and accept our privacy terms.",
-        5 => "Customize your desktop and start using AetherOS.",
-        _ => "",
+        0 => "A few quick choices and the desktop is yours. Everything here can be changed later in Settings.".into(),
+        1 => "Pick a theme, an accent colour and how large things should be. Changes show at once.".into(),
+        2 => {
+            if installed_system() {
+                "Type your account password to confirm it. It unlocks the screen and approves system changes.".into()
+            } else {
+                format!("Choose a password for the `{}` account. It unlocks the screen and approves system changes in this session.", live_account())
+            }
+        }
+        3 => "Connect to Wi-Fi or Ethernet to install apps and updates. You can also do this later from the network icon in the top bar.".into(),
+        _ => "A few keys worth knowing:".into(),
     }
 }
 
-/// Geometry, shared by the painter and the input tests, so a test clicks the
-/// rectangle a person sees.
+/// The wizard card, centred and sized to the screen.
 pub fn card_rect(screen: Rect) -> Rect {
-    Rect::from_min_size(
-        Pos2::new(screen.left() + (screen.width() - CARD_W) / 2.0, screen.top() + 60.0),
-        Vec2::new(CARD_W, CARD_H),
-    )
+    let width = (screen.width() - 48.0).clamp(320.0, 600.0);
+    let height = (screen.height() - 96.0).clamp(380.0, 500.0);
+    Rect::from_center_size(screen.center(), Vec2::new(width, height))
 }
 
-fn fields_for_step(step: usize) -> usize {
-    match step {
-        2 => 3,
-        1 | 3 => 2,
-        _ => 0,
-    }
+/// Where the step's content starts, below the title and description.
+fn content_top(screen: Rect) -> f32 {
+    card_rect(screen).top() + 172.0
 }
 
+/// Text field `index` of the account step; its label sits just above it.
 pub fn field_rect(screen: Rect, index: usize) -> Rect {
     let card = card_rect(screen);
-    let y = card.top() + 100.0 + index as f32 * (FIELD_H + FIELD_GAP);
-    Rect::from_min_size(
-        Pos2::new(card.left() + 124.0, y),
-        Vec2::new(card.width() - 48.0 - 124.0, FIELD_H),
-    )
+    Rect::from_min_size(Pos2::new(card.left() + 32.0, content_top(screen) + 20.0 + index as f32 * FIELD_PITCH), Vec2::new(card.width() - 64.0, FIELD_H))
 }
 
-fn button_center(screen: Rect, step: usize, slot: usize) -> Pos2 {
+pub fn next_button_rect(screen: Rect, _step: usize) -> Rect {
     let card = card_rect(screen);
-    let y = card.top() + 100.0
-        + fields_for_step(step) as f32 * (FIELD_H + FIELD_GAP)
-        + 38.0;
-    let buttons_x = card.left() + (card.width() - 172.0) / 2.0;
-    Pos2::new(buttons_x + slot as f32 * 92.0, y)
+    Rect::from_min_size(Pos2::new(card.right() - 32.0 - 172.0, card.bottom() - 32.0 - 40.0), Vec2::new(172.0, 40.0))
 }
 
 pub fn prev_button_rect(screen: Rect, step: usize) -> Rect {
-    Rect::from_center_size(button_center(screen, step, 0), Vec2::new(80.0, 36.0))
-}
-
-pub fn next_button_rect(screen: Rect, step: usize) -> Rect {
-    Rect::from_center_size(button_center(screen, step, 1), Vec2::new(80.0, 36.0))
+    let next = next_button_rect(screen, step);
+    Rect::from_min_size(Pos2::new(next.left() - 12.0 - 96.0, next.top()), Vec2::new(96.0, 40.0))
 }
 
 fn labels_for_step(step: usize) -> Vec<(&'static str, &'static str, bool)> {
     match step {
-        1 => vec![("Language", "Language", false), ("Keyboard", "Layout", false)],
         2 => {
             let hint = if installed_system() { "Your account password" } else { "At least 8 characters" };
-            vec![
-                ("User name", "Account name", false),
-                ("Password", hint, true),
-                ("Confirm password", "Repeat the password", true),
-            ]
+            vec![("Account name", "Account name", false), ("Password", hint, true), ("Type it again", "Repeat the password", true)]
         }
-        3 => vec![("Wi-Fi Network", "Network name", false), ("Password", "Network password", true)],
         _ => Vec::new(),
     }
 }
@@ -255,175 +228,155 @@ pub fn apply_account(_name: &str, _password: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn draw(
-    state: &mut WelcomeState,
-    theme: &Theme,
-    ty: &Type,
-    ui: &mut Ui,
-    focus: &mut Focus,
-    cmds: &mut Vec<Cmd>,
-) {
+/// What the wizard shows about the running desktop.
+pub struct Context {
+    pub scale: Option<f32>,
+    pub online: bool,
+}
+
+pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, focus: &mut Focus, cmds: &mut Vec<Cmd>, info: &Context) {
     let ctx = ui.ctx().clone();
     let screen = ctx.screen_rect();
     let card = card_rect(screen);
-    let step = state.step;
-
-    // Dim background
+    let step = state.step.min(STEPS - 1);
     let painter = ui.painter().clone();
-    painter.rect_filled(screen, 0.0, theme.colors.surface(0).gamma_multiply(0.9));
+    painter.rect_filled(screen, 0.0, theme.colors.surface(0).gamma_multiply(0.92));
+    painter.rect_filled(card, theme.radii().component("window"), theme.colors.surface(1));
+    painter.rect_stroke(card, theme.radii().component("window"), Stroke::new(1.0, theme.colors.border_subtle()));
 
-    painter.rect_filled(card, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(card, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
-
-    painter.text(
-        Pos2::new(card.left() + 24.0, card.top() + 24.0),
-        Align2::LEFT_BOTTOM,
-        step_title(step, theme, ty),
-        ty.semibold(ty.section),
-        theme.colors.text_primary(),
-    );
-
-    painter.text(
-        Pos2::new(card.left() + 24.0, card.top() + 56.0),
-        Align2::LEFT_BOTTOM,
-        step_description(step),
-        ty.regular(ty.body),
-        theme.colors.text_secondary(),
-    );
-
-    // Real text fields. The label, hint and password flag come from the step;
-    // the value is the same state string the rest of the wizard reads.
-    let labels = labels_for_step(step);
-    let ids: Vec<egui::Id> = labels.iter().map(|(label, _, _)| egui::Id::new(("welcome-field", *label))).collect();
-
-    let mut typed = false;
-    let mut focused_index: Option<usize> = None;
-
-    // Tab and Enter are read before the text widgets are added, because a
-    // focused `TextEdit` consumes both events itself. Handling them afterwards
-    // left the keyboard stuck in the first field.
-    if state.focus_step != step {
-        state.last_field = None;
-        state.focus_step = step;
+    // Progress: one dot per step.
+    for i in 0..STEPS {
+        let center = Pos2::new(card.left() + 32.0 + i as f32 * 18.0, card.top() + 32.0);
+        if i == step {
+            painter.rect_filled(Rect::from_center_size(center + Vec2::new(4.0, 0.0), Vec2::new(18.0, 6.0)), 3.0, theme.colors.accent());
+        } else {
+            painter.circle_filled(center, 3.0, if i < step { theme.colors.accent() } else { theme.colors.border_strong() });
+        }
     }
+    painter.text(Pos2::new(card.right() - 32.0, card.top() + 32.0), Align2::RIGHT_CENTER, format!("Step {} of {STEPS}", step + 1), ty.regular(ty.caption), theme.colors.text_tertiary());
+
+    // Title and description wrap inside the card, so long text cannot run
+    // under a control.
+    let wrap = card.width() - 64.0;
+    let title = painter.layout(step_title(step).to_string(), ty.semibold(ty.heading * 1.3), theme.colors.text_primary(), wrap);
+    let title_pos = Pos2::new(card.left() + 32.0, card.top() + 56.0);
+    let title_h = title.size().y;
+    painter.galley(title_pos, title, theme.colors.text_primary());
+    let desc = painter.layout(step_description(step), ty.regular(ty.body), theme.colors.text_secondary(), wrap);
+    painter.galley(Pos2::new(card.left() + 32.0, title_pos.y + title_h + 10.0), desc, theme.colors.text_secondary());
+
+    let top = content_top(screen);
+    let left = card.left() + 32.0;
+    let right = card.right() - 32.0;
     let mut submit_with_enter = false;
-    let shift = ui.input(|i| i.modifiers.shift);
-    let tab_mod = if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
-    let tab_pressed = ui.input(|i| i.key_pressed(egui::Key::Tab));
-    let focused_now = ids.iter().position(|id| ui.memory(|memory| memory.has_focus(*id)));
-    if let Some(index) = focused_now.or(state.last_field) {
-        if ids.len() > 1 && tab_pressed {
-            let target = if shift {
-                (index + ids.len() - 1) % ids.len()
-            } else {
-                (index + 1) % ids.len()
+
+    match step {
+        0 => {
+            let lines = [
+                (widgets::Icon::Sun, "Choose how it looks"),
+                (widgets::Icon::Lock, "Set your password"),
+                (widgets::Icon::Wifi, "Connect to a network"),
+            ];
+            for (i, (icon, text)) in lines.iter().enumerate() {
+                let y = top + 8.0 + i as f32 * 40.0;
+                widgets::icon(&painter, Rect::from_center_size(Pos2::new(left + 10.0, y + 10.0), Vec2::splat(18.0)), *icon, theme.colors.accent());
+                painter.text(Pos2::new(left + 34.0, y + 10.0), Align2::LEFT_CENTER, *text, ty.regular(ty.body), theme.colors.text_primary());
+            }
+        }
+        1 => {
+            let row = |i: usize| top + i as f32 * 72.0;
+            painter.text(Pos2::new(left, row(0)), Align2::LEFT_TOP, "Theme", ty.medium(ty.meta), theme.colors.text_secondary());
+            let theme_rect = Rect::from_min_size(Pos2::new(left, row(0) + 22.0), Vec2::new(200.0, 36.0));
+            if let Some(pick) = crate::screens::settings::segmented_with_id(ui, theme, ty, focus, theme_rect, &["Light", "Dark"], if theme.mode == Mode::Dark { 1 } else { 0 }, "welcome-theme") {
+                cmds.push(Cmd::SetMode(if pick == 0 { Mode::Light } else { Mode::Dark }));
+            }
+            painter.text(Pos2::new(left, row(1)), Align2::LEFT_TOP, "Accent colour", ty.medium(ty.meta), theme.colors.text_secondary());
+            let current = theme.accent;
+            for (i, (name, hex)) in ACCENTS.iter().enumerate() {
+                let rgb = crate::prefs::parse_hex(hex).unwrap_or([128, 128, 128]);
+                let rect = Rect::from_min_size(Pos2::new(left + i as f32 * 38.0, row(1) + 22.0), Vec2::splat(32.0));
+                let resp = ui.interact(rect, egui::Id::new(("welcome-accent", i)), Sense::click());
+                let focused = focus.register(resp.id, rect);
+                painter.circle_filled(rect.center(), 12.0, Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+                let chosen = current == Some(rgb) || (current.is_none() && i == 0);
+                if chosen {
+                    painter.circle_stroke(rect.center(), 15.0, Stroke::new(2.0, theme.colors.text_primary()));
+                }
+                if focused {
+                    widgets::focus_ring(&painter, theme, rect);
+                }
+                let resp = resp.on_hover_text(*name);
+                if widgets::activated(&ctx, &resp, focused) {
+                    cmds.push(Cmd::Desktop(DesktopCmd::Accent(if i == 0 { None } else { Some(hex.to_string()) })));
+                }
+            }
+            painter.text(Pos2::new(left, row(2)), Align2::LEFT_TOP, "Size of text and controls", ty.medium(ty.meta), theme.colors.text_secondary());
+            let labels = ["Auto", "100%", "125%", "150%", "175%", "200%"];
+            let selected = match info.scale {
+                None => 0,
+                Some(v) => crate::prefs::SCALE_STEPS.iter().position(|x| (*x - v).abs() < 0.01).map(|i| i + 1).unwrap_or(0),
             };
-            ui.memory_mut(|memory| memory.request_focus(ids[target]));
-            ui.input_mut(|i| {
-                i.consume_key(tab_mod, egui::Key::Tab);
-            });
-            state.last_field = Some(target);
-        } else if focused_now.is_some()
-            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
-        {
-            submit_with_enter = true;
+            let scale_rect = Rect::from_min_size(Pos2::new(left, row(2) + 22.0), Vec2::new((right - left).min(420.0), 36.0));
+            if let Some(pick) = crate::screens::settings::segmented_with_id(ui, theme, ty, focus, scale_rect, &labels, selected, "welcome-scale") {
+                cmds.push(Cmd::Desktop(DesktopCmd::Scale(if pick == 0 { None } else { Some(crate::prefs::SCALE_STEPS[pick - 1]) })));
+            }
+        }
+        2 => submit_with_enter = account_fields(state, theme, ty, ui, &painter, screen),
+        3 => {
+            let (icon_color, line) = if info.online { (theme.colors.success(), "This computer is connected.") } else { (theme.colors.text_tertiary(), "Not connected yet.") };
+            widgets::icon(&painter, Rect::from_center_size(Pos2::new(left + 10.0, top + 18.0), Vec2::splat(18.0)), widgets::Icon::Wifi, icon_color);
+            painter.text(Pos2::new(left + 34.0, top + 18.0), Align2::LEFT_CENTER, line, ty.medium(ty.body), theme.colors.text_primary());
+            let open = Rect::from_min_size(Pos2::new(left, top + 52.0), Vec2::new(220.0, 40.0));
+            let resp = widgets::button_in(ui, theme, ty, focus, open, "Choose a network", widgets::ButtonKind::Secondary);
+            if widgets::activated(&ctx, &resp, focus.ring == Some(open)) {
+                // The Network Center is a normal window: finish the wizard so
+                // it is not hidden behind it.
+                cmds.push(Cmd::Welcome);
+                cmds.push(Cmd::Open(WindowId::Network));
+            }
+        }
+        _ => {
+            let keys = [("Super", "Open applications and search"), ("Super + L", "Lock the screen"), ("Alt + Tab", "Switch windows"), ("Super + Left / Right", "Put a window on half the screen")];
+            for (i, (key, what)) in keys.iter().enumerate() {
+                let y = top + i as f32 * 38.0;
+                let chip_font = ty.mono(ty.meta);
+                let w = painter.layout_no_wrap(key.to_string(), chip_font.clone(), Color32::WHITE).size().x + 16.0;
+                let chip = Rect::from_min_size(Pos2::new(left, y), Vec2::new(w, 26.0));
+                painter.rect_filled(chip, 6.0, theme.colors.surface(3));
+                painter.text(chip.center(), Align2::CENTER_CENTER, *key, chip_font, theme.colors.text_primary());
+                painter.text(Pos2::new(left + 200.0, chip.center().y), Align2::LEFT_CENTER, *what, ty.regular(ty.body), theme.colors.text_secondary());
+            }
         }
     }
 
-    let mut values: Vec<&mut String> = match step {
-        1 => vec![&mut state.language, &mut state.keyboard],
-        2 => vec![&mut state.name, &mut state.password, &mut state.password_confirm],
-        3 => vec![&mut state.wifi_ssid, &mut state.wifi_password],
-        _ => Vec::new(),
-    };
-
-    for (index, ((label, hint, secret), value)) in labels.iter().zip(values.iter_mut()).enumerate() {
-        let rect = field_rect(screen, index);
-        let radius = theme.radii().component("input");
-        painter.text(
-            Pos2::new(card.left() + 24.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            label,
-            ty.regular(ty.caption),
-            theme.colors.text_secondary(),
-        );
-        painter.rect_filled(rect, radius, theme.colors.surface(1));
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, theme.colors.border_strong()));
-
-        let inner = rect.shrink2(Vec2::new(10.0, 6.0));
-        let response = widgets::put(ui, inner, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(*value)
-                    .id(ids[index])
-                    .frame(false)
-                    .hint_text(*hint)
-                    .font(ty.regular(ty.body))
-                    .desired_width(inner.width())
-                    .password(*secret)
-                    .text_color(theme.colors.text_primary()),
-            )
-        });
-        if response.changed() {
-            typed = true;
-        }
-        if response.has_focus() {
-            painter.rect_stroke(rect.expand(1.0), radius, Stroke::new(2.0, theme.colors.accent()));
-            focused_index = Some(index);
-            // Keep Tab for the wizard. Without this egui moves focus to the
-            // dialog button before the field code can see the key.
-            ui.memory_mut(|memory| {
-                memory.set_focus_lock_filter(
-                    ids[index],
-                    egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: false, escape: false },
-                );
-            });
-        }
-    }
-    drop(values);
-    if let Some(index) = focused_index {
-        state.last_field = Some(index);
-    }
-    if typed {
-        state.error = None;
-    }
-
-    // Other steps keep their informational rows.
-    if step == 4 {
-        let privacy_rect = Rect::from_min_size(Pos2::new(card.left() + 24.0, card.top() + 100.0), Vec2::new(card.width() - 48.0, 60.0));
-        painter.text(privacy_rect.left_top(), Align2::LEFT_TOP, "I accept the privacy terms and data processing", ty.regular(ty.body), theme.colors.text_primary());
-    }
-    if step == 5 {
-        let ai_rect = Rect::from_min_size(Pos2::new(card.left() + 24.0, card.top() + 100.0), Vec2::new(card.width() - 48.0, 60.0));
-        painter.text(ai_rect.left_top(), Align2::LEFT_TOP, "Enable Aether AI for everyday tasks", ty.regular(ty.body), theme.colors.text_primary());
-    }
-
-    let (prev_label, next_label) = match step {
-        0 => ("", "Next"),
-        1 => ("", "Next"),
-        2 => ("", "Next"),
-        3 => ("", "Next"),
-        4 => ("", "Accept"),
-        5 => ("Complete", "Close"),
-        _ => ("", ""),
-    };
-
-    let prev_rect = prev_button_rect(screen, step);
+    // Footer: Back and Next on the right; Install on the left of the first
+    // page of the live system.
     let next_rect = next_button_rect(screen, step);
-
-    let prev_resp = widgets::button_in(ui, theme, ty, focus, prev_rect, prev_label, widgets::ButtonKind::Ghost);
-    let prev_clicked = widgets::activated(ui.ctx(), &prev_resp, focus.visible && focus.ring == Some(prev_rect));
-    if !prev_label.is_empty() && prev_clicked && step > 0 {
-        state.error = None;
-        state.step -= 1;
+    let prev_rect = prev_button_rect(screen, step);
+    let next_label = match step {
+        0 => "Get started",
+        2 if installed_system() => "Confirm",
+        2 => "Set password",
+        4 => "Start using AetherOS",
+        _ => "Next",
+    };
+    if step > 0 {
+        let prev = widgets::button_in(ui, theme, ty, focus, prev_rect, "Back", widgets::ButtonKind::Ghost);
+        if widgets::activated(&ctx, &prev, focus.ring == Some(prev_rect)) {
+            state.error = None;
+            state.step = step - 1;
+        }
+    } else if is_live_system() {
+        let install = Rect::from_min_size(Pos2::new(card.left() + 32.0, next_rect.top()), Vec2::new(170.0, 40.0));
+        let resp = widgets::button_in(ui, theme, ty, focus, install, "Install AetherOS", widgets::ButtonKind::Ghost);
+        if widgets::activated(&ctx, &resp, focus.ring == Some(install)) {
+            cmds.push(Cmd::Welcome);
+            cmds.push(Cmd::InstallAetherOS);
+        }
     }
-
-    let next_resp = widgets::button_in(ui, theme, ty, focus, next_rect, next_label, widgets::ButtonKind::Primary);
-    let next_clicked = widgets::activated(ui.ctx(), &next_resp, focus.visible && focus.ring == Some(next_rect))
-        || submit_with_enter;
-
+    let next = widgets::button_in(ui, theme, ty, focus, next_rect, next_label, widgets::ButtonKind::Primary);
+    let next_clicked = widgets::activated(&ctx, &next, focus.ring == Some(next_rect)) || submit_with_enter;
     if next_clicked {
-        // Validate only when the person asks to continue. Typing is never
-        // blocked, and the message replaces stale text on the next attempt.
         let blocked = if step == 2 {
             let checked = validate_account(&state.name, &state.password).and_then(|()| {
                 if state.password != state.password_confirm {
@@ -446,48 +399,86 @@ pub fn draw(
             false
         };
         if !blocked {
-            if step == 4 {
-                // The Accept action records the privacy choice instead of
-                // advancing as a decorative button.
-                state.privacy_accepted = true;
-            }
-            if step < 5 {
-                state.step += 1;
+            if step + 1 < STEPS {
+                state.step = step + 1;
             } else {
-                let path = crate::prefs::default_path();
-                let prefs = crate::prefs::load(&path);
-                let _ = crate::prefs::save(&path, &prefs);
                 cmds.push(Cmd::Welcome);
             }
         }
     }
 
-    // Install entry on the first step: a small corner button that opens the
-    // terminal with the text installer command ready (the live user runs it
-    // with sudo). It sits in the header corner so it never covers the middle
-    // of the card where a person reads the welcome text.
-    if step == 0 {
-        let install_rect = Rect::from_min_size(
-            Pos2::new(card.right() - 166.0, card.top() + 14.0),
-            Vec2::new(150.0, 28.0),
-        );
-        let install_resp = widgets::button_in(ui, theme, ty, focus, install_rect, "Install AetherOS", widgets::ButtonKind::Ghost);
-        let install_clicked = widgets::activated(ui.ctx(), &install_resp, focus.visible && focus.ring == Some(install_rect));
-        if install_clicked {
-            cmds.push(Cmd::Welcome);
-            cmds.push(Cmd::InstallAetherOS);
+    if let Some(error) = &state.error {
+        let galley = painter.layout(error.clone(), ty.regular(ty.meta), theme.colors.danger(), card.width() - 64.0);
+        painter.galley(Pos2::new(card.left() + 32.0, next_rect.top() - 12.0 - galley.size().y), galley, theme.colors.danger());
+    }
+}
+
+/// The account step's three fields. Returns true when Enter asks to continue.
+fn account_fields(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, painter: &egui::Painter, screen: Rect) -> bool {
+    let labels = labels_for_step(2);
+    let ids: Vec<egui::Id> = labels.iter().map(|(label, _, _)| egui::Id::new(("welcome-field", *label))).collect();
+    let mut typed = false;
+    let mut focused_index: Option<usize> = None;
+    // Tab and Enter are read before the text widgets are added, because a
+    // focused `TextEdit` consumes both events itself.
+    if state.focus_step != 2 {
+        state.last_field = None;
+        state.focus_step = 2;
+    }
+    let mut submit = false;
+    let shift = ui.input(|i| i.modifiers.shift);
+    let tab_mod = if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+    let tab_pressed = ui.input(|i| i.key_pressed(egui::Key::Tab));
+    let focused_now = ids.iter().position(|id| ui.memory(|memory| memory.has_focus(*id)));
+    if let Some(index) = focused_now.or(state.last_field) {
+        if tab_pressed {
+            let target = if shift { (index + ids.len() - 1) % ids.len() } else { (index + 1) % ids.len() };
+            ui.memory_mut(|memory| memory.request_focus(ids[target]));
+            ui.input_mut(|i| {
+                i.consume_key(tab_mod, egui::Key::Tab);
+            });
+            state.last_field = Some(target);
+        } else if focused_now.is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+            submit = true;
         }
     }
-
-    // The message goes below the button row: the button is painted later and
-    // would cover a line placed between the fields and the buttons.
-    if let Some(error) = &state.error {
-        painter.text(
-            Pos2::new(card.left() + 24.0, next_rect.bottom() + 14.0),
-            Align2::LEFT_TOP,
-            error,
-            ty.regular(ty.caption),
-            theme.colors.danger(),
-        );
+    let mut values: Vec<&mut String> = vec![&mut state.name, &mut state.password, &mut state.password_confirm];
+    for (index, ((label, hint, secret), value)) in labels.iter().zip(values.iter_mut()).enumerate() {
+        let rect = field_rect(screen, index);
+        let radius = theme.radii().component("input");
+        painter.text(Pos2::new(rect.left(), rect.top() - 6.0), Align2::LEFT_BOTTOM, *label, ty.medium(ty.meta), theme.colors.text_secondary());
+        painter.rect_filled(rect, radius, theme.colors.surface(0));
+        painter.rect_stroke(rect, radius, Stroke::new(1.0, theme.colors.border_strong()));
+        let inner = rect.shrink2(Vec2::new(12.0, 8.0));
+        let response = widgets::put(ui, inner, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(*value)
+                    .id(ids[index])
+                    .frame(false)
+                    .hint_text(egui::RichText::new(*hint).color(theme.colors.text_disabled()))
+                    .font(ty.regular(ty.body))
+                    .desired_width(inner.width())
+                    .password(*secret)
+                    .text_color(theme.colors.text_primary()),
+            )
+        });
+        if response.changed() {
+            typed = true;
+        }
+        if response.has_focus() {
+            painter.rect_stroke(rect.expand(1.0), radius, Stroke::new(2.0, theme.colors.accent()));
+            focused_index = Some(index);
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(ids[index], egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: false, escape: false });
+            });
+        }
     }
+    drop(values);
+    if let Some(index) = focused_index {
+        state.last_field = Some(index);
+    }
+    if typed {
+        state.error = None;
+    }
+    submit
 }

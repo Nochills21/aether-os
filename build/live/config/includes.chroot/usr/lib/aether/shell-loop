@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs the Aether shell for the compositor and restarts it after a crash, so
+# one bad frame does not end the session. A clean exit (status 0, the person
+# chose Log out) ends the session. Five crashes in a row end it too, and
+# /usr/bin/aether-session then reports why.
+set -u
+crashes=0
+while :; do
+    started=$(date +%s)
+    /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        exit 0
+    fi
+    # A shell that ran for a minute before failing is a fresh problem, not a loop.
+    if [ $(( $(date +%s) - started )) -gt 60 ]; then
+        crashes=0
+    fi
+    crashes=$((crashes + 1))
+    echo "shell-loop: aether-shell exited with status $status (crash $crashes)" >&2
+    if [ "$crashes" -ge 5 ]; then
+        exit "$status"
+    fi
+    sleep 1
+done

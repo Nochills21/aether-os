@@ -14,6 +14,24 @@
 # prefers cosmic-session when it exists.
 cage
 
+# --- desktop compositor ---------------------------------------------------
+# labwc runs the session: the Aether shell is the desktop surface and every
+# other application gets a real, movable window. wlr-randr changes scale,
+# resolution and rotation from Settings; the portal gives apps screenshots
+# and file dialogs. cage above stays as the fallback.
+labwc
+wlr-randr
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk
+
+# --- everyday applications ------------------------------------------------
+firefox-esr
+mousepad
+galculator
+foot
+# pactl, which the shell uses to read and set the output volume.
+pulseaudio-utils
+
 # --- installer (Calamares front-end and text installer) ------------------
 calamares
 qml-module-qtquick2
