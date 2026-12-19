@@ -128,7 +128,10 @@ def wait_desktop(qmp: QMP, out: Path, name: str, timeout: float = 300.0) -> tupl
             w, h, ratio = shot(qmp, ppm, png)
         except Exception:
             continue
-        if ratio > 0.30:
+        # The GRUB menu is 800x600 and the AetherOS splash fills the screen, so
+        # non-black alone would accept the menu as the desktop. Require the
+        # desktop's 1280x800 framebuffer too.
+        if w >= 1024 and h >= 768 and ratio > 0.30:
             log(f"{name}: desktop up nonblack={ratio:.3f} size={w}x{h}")
             return ppm, w, h
     raise RuntimeError(f"{name}: desktop did not appear within {timeout:.0f}s (nonblack={ratio:.4f})")
@@ -533,15 +536,32 @@ def run_uefi(work: Path, iso: Path) -> int:
     try:
         proc = start_qemu(out, "uefi-iso", iso, "uefi")
         qmp = QMP(out / "qmp.sock", timeout=60)
-        # The same helper as qa-b2: saves the boot-menu frame, presses Enter
-        # when the text menu is waiting, and accepts only a painted desktop.
-        desktop, ratio, w, h = qa_b2.wait_desktop(
-            qmp, out, "uefi-desktop", timeout=300, boot_wait=15.0
-        )
+        # The GRUB menu paints at 800x600. Capture it for branding review, then
+        # press Enter to select the default entry. The desktop waiter requires
+        # the 1280x800 framebuffer, so the menu cannot count as a desktop.
+        menu_png = out / "uefi-desktop-boot-menu.png"
+        menu_ppm = out / "uefi-desktop-boot-menu.ppm"
+        probe_start = time.time()
+        while time.time() - probe_start < 90:
+            time.sleep(1.5)
+            try:
+                pw, ph, pratio = shot(qmp, out / "uefi-probe.ppm", out / "uefi-probe.png")
+            except Exception:
+                continue
+            if pw >= 1024 and ph >= 768 and pratio > 0.30:
+                break
+            if pratio > 0.05 and pw <= 1024:
+                shutil.copyfile(out / "uefi-probe.ppm", menu_ppm)
+                shutil.copyfile(out / "uefi-probe.png", menu_png)
+                log(f"uefi: captured boot menu {pw}x{ph} nonblack={pratio:.2f}; pressing Enter")
+                qmp.keys(["ret"])
+                time.sleep(1.5)
+                break
+        desktop, w, h = wait_desktop(qmp, out, "uefi-desktop", 300)
         res.add(
             "uefi: real ISO boot through OVMF/GRUB reaches the Aether desktop",
             True,
-            f"{desktop.name} {w}x{h} nonblack={ratio:.3f}",
+            f"{desktop.name} {w}x{h}",
         )
         # VT2 console login banner on the normal live boot (no QA argument).
         time.sleep(2.0)
