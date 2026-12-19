@@ -441,7 +441,8 @@ and NOT TESTED.
 
 1. Host preparation: `scripts/bootstrap-debian.sh` on Debian 13.5 trixie; it
    checks packages and tools and reported `bootstrap: 22 passed, 0 failed` in
-   B2 (evidence `release/b2-2026-12-17/host/bootstrap.log`).
+   B2 (evidence `release/b2-2026-12-17/B2_REPORT.md` and
+   `release/b2-2026-12-17/host/host-check.txt`).
 2. Gate first: `scripts/build-iso.sh` runs `tests/run-all.sh`,
    `scripts/check-boot-assets.sh` (96 passed) and `scripts/lint-design.sh`
    (195 checks).
@@ -452,8 +453,9 @@ and NOT TESTED.
    `build/live/config/includes.chroot/`. The B2 build used
    `scripts/build-iso.sh --no-cosmic` on a clean clone; the final ISO was an
    incremental rebuild after the failure-path fix.
-4. Output: ISO plus SHA-256 sidecar in `dist/`; the script backs up the previous
-   ISO instead of overwriting it silently (B2 change in `scripts/build-iso.sh`).
+4. Output: ISO plus SHA-256 sidecar in the build output directory (`dist`,
+   created on the first build); the script backs up the previous ISO instead of
+   overwriting it silently (B2 change in `scripts/build-iso.sh`).
 5. Structure check: `scripts/check-iso.sh` checks sidecar, BIOS and UEFI El
    Torito, hybrid MBR, kernel and initrd; it passed on both B2 ISOs.
 6. COSMIC source build remains optional and excluded by `--no-cosmic`; it has
