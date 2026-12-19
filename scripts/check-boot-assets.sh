@@ -82,7 +82,12 @@ case "$failsafe" in
     *username=aether*) ok 'boot: failsafe entry uses the live user' ;;
     *) bad 'boot: failsafe entry has no username=aether' ;;
 esac
-if grep -Fq 'quiet' "$CONFIG"; then bad 'boot: quiet is removed so failures are visible'; else ok 'boot: quiet is removed so failures are visible'; fi
+# The default entry boots quietly; the failsafe entry keeps every message so
+# a failing machine can still be diagnosed.
+case "$failsafe" in
+    *quiet*) bad 'boot: failsafe entry stays verbose so failures are visible' ;;
+    *) ok 'boot: failsafe entry stays verbose so failures are visible' ;;
+esac
 
 # 2. Packages whose absence breaks a common machine --------------------------
 has_line "$CORE" 'systemd-zram-generator' 'packages: zram generator (config in hook)'
