@@ -3,6 +3,9 @@
 > **19 December 2026:** This folder describes the preserved 15 December image.
 > The current candidate is the fresh Batch B10 ISO, described in
 > `release/b10-2026-12-18/` and `design/renders/perf/LINUX_BASELINE.md`.
+> Batch B11 closes the handoff in `release/b11-2026-12-19/FINAL_REPORT.md`;
+> no image was built after B10, Release 1 is not qualified and physical
+> hardware is NOT TESTED.
 
 This folder is the release. It holds one bootable live ISO and the documents
 that describe it.

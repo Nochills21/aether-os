@@ -1,6 +1,6 @@
 # Aether OS — Engineering Plan and Implementation Batches
 
-Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7, B8, B9 and B10 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9: security review completed (`SECURITY-REVIEW.md`, no open critical/high finding; Connect discovery/pairing/transfer hardening, gitleaks allowlists, osv-scanner advisories explained with owners and mitigations, Kiln/Klim exclusion test in the gate; fresh full live-build not repeated); B10: fresh full live-build ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages, `check-iso.sh` 47 checks passed, WSL gate 30 passed / 0 failed / 1 skipped), five-stage `scripts/qa-install.sh` regression passed on the fresh ISO in QEMU/KVM, 4 GB and 8 GB performance profiles plus installed-disk login measured in QEMU/KVM (boot to desktop 46.00 s / 46.51 s, idle RAM 577/603 MB PARTIAL, idle CPU 1.81/1.93 % PASS; window cycles and GUI launch not measured), release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, ISO unsigned and not bit-for-bit reproducible); B11 is not started.**
+Status: **Stage 3 Build with tests — plan approved. B0, B1, B2, B3, B4, B5, B6, B7, B8, B9 and B10 are done (B4/B5 partial: host and WSL probe, QEMU guest probe not run; B6: host, WSL script run and QEMU rescue boot of a repacked ISO, repair branches unverified; B7: host and WSL crate tests and loopback pair/transfer, repacked-ISO check-iso and QEMU guest `--version`/`devices` probe; B8: host tests, installer self-test, repacked-ISO check-iso (47 checks) and QEMU/KVM UEFI + best-effort BIOS install, installed desktop login, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop stages; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs not tested); B9: security review completed (`SECURITY-REVIEW.md`, no open critical/high finding; Connect discovery/pairing/transfer hardening, gitleaks allowlists, osv-scanner advisories explained with owners and mitigations, Kiln/Klim exclusion test in the gate; fresh full live-build not repeated); B10: fresh full live-build ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages, `check-iso.sh` 47 checks passed, WSL gate 30 passed / 0 failed / 1 skipped), five-stage `scripts/qa-install.sh` regression passed on the fresh ISO in QEMU/KVM, 4 GB and 8 GB performance profiles plus installed-disk login measured in QEMU/KVM (boot to desktop 46.00 s / 46.51 s, idle RAM 577/603 MB PARTIAL, idle CPU 1.81/1.93 % PASS; window cycles and GUI launch not measured), release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, ISO unsigned and not bit-for-bit reproducible); B11: handoff and final report completed (`TEST-PLAN.md`, `TEST-REPORT.md`, `release/b11-2026-12-19/FINAL_REPORT.md`; final host gate 30 passed / 0 failed / 0 skipped, docs checks passed, final QEMU/KVM UEFI live desktop smoke passed; no image change; Release 1 not qualified, physical hardware NOT TESTED).**
 Date: 17 December 2026
 Branch: `mission/aether-os-2026-12`
 Basis: user mission, stage-1 repository inspection, and the 10 constraints approved by the user.
@@ -137,7 +137,7 @@ Verification commands: `git status --porcelain`, `git diff --shortstat`,
 | B8 | Installer, persistence, encryption, users | P0/P1 | B2 | 9 | [x] Done (host tests; repacked-ISO QEMU QA: UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 boot, rescue entry and live desktop passed; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED) |
 | B9 | Security hardening and security review | P0 | B0–B8 | 10 | [x] Done (18 December 2026; `SECURITY-REVIEW.md` written, no open critical/high; Connect discovery/pairing/transfer fixes; `snow`/`curve25519-dalek`/`quick-xml` advisories explained with owner and mitigation; Kiln/Klim test wired into the gate) |
 | B10 | Performance, regression and release qualification | P1 | B2–B9 | 11 | [x] Done (19 December 2026; fresh ISO, QEMU/KVM 4+8 GB perf and install regression; physical NOT TESTED; window cycles/GUI launch NOT MEASURED) |
-| B11 | Handoff and final report | P0 | all | 12 | [ ] Not started |
+| B11 | Handoff and final report | P0 | all | 12 | [x] Done (19 December 2026; handoff report, test plan/report, final gate and QEMU live smoke; no image change) |
 
 **Critical path:** B0 → B1 → B2. Everything needing Linux evidence waits for B2.
 B3 starts after B0 and is re-run after each later batch. B4–B8 may run in
@@ -1035,6 +1035,22 @@ branch.
 **Completion criteria:** report delivered; every claim has an evidence path or
 an explicit unverified label; all files needed to reproduce the result are
 tracked in git.
+
+**Status: DONE (19 December 2026).** `TEST-PLAN.md`, `TEST-REPORT.md` and
+`release/b11-2026-12-19/FINAL_REPORT.md` are written. `MISSION_LOG.md`, this
+plan, the blueprint, the roadmap, `README.md` and the release notes record
+B0–B11 as complete. The final Windows host gate passed 30 passed, 0 failed,
+0 skipped; docs checks passed (roadmap 23 specifications / 131 paths, counts
+46 claims / 16 files, blueprint, tracked assets, excluded names, release
+artifacts); a fresh QEMU/KVM UEFI live desktop smoke on the candidate ISO
+passed (`qa-install.sh --only live` exit 0; `check-iso.sh` all checks passed;
+screendump 1280x800, 94 colours, dark 0.78). Raw outputs are in
+`release/b11-2026-12-19/final/`. No image or source code changed after B10.
+The working tree is clean except the pre-existing untracked `tmp/`; no
+symlinks, ISOs, build outputs or temporary files are tracked. **Not done / open:**
+all physical hardware and physical performance are NOT TESTED; the ISO is
+unsigned; Release 1 is not qualified; the remaining blockers and evidence
+paths are listed in `release/b11-2026-12-19/FINAL_REPORT.md`.
 
 ---
 

@@ -110,7 +110,7 @@ early implementation, not as Release 1 scope.
 | M4 — Core applications | Files, Settings, Monitor, Store, Recovery, Hardware, Power, Network, Display & Audio, Assistant | M3 | **PASS/LIMITED** — engines and UI verified here; real Linux service calls untested |
 | M5 — Aether AI V1 | Control plane, on-device inference, Broker, tools, privacy dashboard, reminders | M4, S01–S06 | **PASS on Windows; Linux daemon BLOCKED** |
 | M6 — Management edition | Organization Mode console and Organization Builder, shared catalogs, policy trust, deployment model | M4, M5 | Console and builder **PASS/LIMITED**; policy signatures verify with a pinned Ed25519 key; transport, signing and ISO production **BLOCKED** |
-| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — B10 (19 Dec 2026) built a fresh ISO `c9ce2080…`, passed all five `scripts/qa-install.sh` stages on it and measured 4 GB and 8 GB QEMU/KVM profiles plus installed-disk login (QEMU only); B9 completed the security review (`SECURITY-REVIEW.md`, no open critical/high). Physical matrix, Secure Boot/signed artifact, window cycles, GUI launch and frame pacing remain open |
+| M7 — Release 1 qualification | ISO build, install matrix, performance measurements, security review, signed artifact | M1–M6 | **BLOCKED** — B10 (19 Dec 2026) built a fresh ISO `c9ce2080…`, passed all five `scripts/qa-install.sh` stages on it and measured 4 GB and 8 GB QEMU/KVM profiles plus installed-disk login (QEMU only); B9 completed the security review (`SECURITY-REVIEW.md`, no open critical/high); B11 (19 Dec 2026) delivered the handoff report `release/b11-2026-12-19/FINAL_REPORT.md`, `TEST-PLAN.md` and `TEST-REPORT.md`, with final host gate 30 passed / 0 failed / 0 skipped, docs checks and a fresh QEMU/KVM UEFI live desktop smoke (no image change). Physical matrix, Secure Boot/signed artifact, window cycles, GUI launch and frame pacing remain open |
 | M8 — Advanced AI | Voice, screen control, multi-step planning from a real model, user skills | M5 | **NOT STARTED** (planning partially implemented) |
 | M9 — Optional ecosystems | Zen-Lite, Gaming, Dev, Connect hardening | M3, M4 | Native implementations **PASS/LIMITED**; B7 adds the `aether-connect` service with loopback pair/transfer tests, a repacked-ISO check and a QEMU guest probe; a fresh full live-build and a real second device remain **NOT TESTED**/**BLOCKED** |
 | M10 — Managed fleet | Remote assistance, hosted/self-hosted transport, IdP sign-in, update delivery | M6, M7 | **NOT STARTED** (interfaces modelled) |
@@ -281,11 +281,11 @@ Ordered by dependency, not by size. Each gap names the first actionable step.
 
 | ID | Gap | Impact | First step | Owner milestone |
 | --- | --- | --- | --- | --- |
-| G1 | **Partially closed:** B2 ran on WSL Debian 13.5 trixie with QEMU 10.0.13/KVM; 17 Dec 2026 ISO `8b9d117b…` boots to the desktop under UEFI and BIOS, wizard/lock screen and `nomodeset` → VT2 failure path verified in QEMU. Still missing: COSMIC, installer, persistence, LUKS2, Secure Boot, shutdown/reboot and physical hardware tests | Release 1 cannot qualify | Add installer, persistence, LUKS2, Secure Boot and physical hardware tests using the runbook; no B2 QEMU item remains open | M1 |
+| G1 | **Partially closed:** B2 ran on WSL Debian 13.5 trixie with QEMU 10.0.13/KVM; 17 Dec 2026 ISO `8b9d117b…` boots to the desktop under UEFI and BIOS, wizard/lock screen and `nomodeset` → VT2 failure path verified in QEMU; B8/B10 added installer, persistence, LUKS2, installed boot and desktop; B11 repeated a fresh live desktop smoke and final gate. Still missing: COSMIC, Secure Boot, shutdown/reboot UX edge cases and physical hardware tests | Release 1 cannot qualify | Add Secure Boot and physical hardware tests using the runbook; no B2/B8/B10/B11 QEMU item remains open | M1 |
 | G2 | Aether shell runs under cage in QEMU (17 Dec 2026, UEFI/BIOS, wizard and lock-screen input); the COSMIC session is not built and panel/dock are still drawn inside the shell window | COSMIC desktop integration unproven | Build COSMIC on the Linux host, add session autostart entry, test on hardware | M3 |
 | G3 | AI daemon, AF_UNIX socket, AppArmor profile and timer unit are packaged but not installed or run on Linux | AI is only verified on Windows | Install `ai/packaging` on the build host; add a Linux loopback test | M5 |
 | G4 | **Verifier boundary delivered locally:** the console verifies Ed25519 policy envelopes against a pinned key before recording trust. Still missing: a management transport, key distribution, IdP sign-in and remote assistance | Management actions remain local records; envelopes arrive with local console state rather than from a server | Implement the HTTPS client with pinned TLS, key provisioning and a local stub; then IdP sign-in | M10 |
-| G5 | Bootable live ISO exists (17 Dec 2026 B2 final `8b9d117b…`, booted in QEMU/KVM); no signing host, installer or deployment service | Builder stops at a verified specification | Implement artifact production and signing in an isolated service; PXE/USB from that service | M11 |
+| G5 | Bootable live ISO exists (B10 fresh `c9ce2080…`, booted and installed in QEMU/KVM; B11 live smoke passed); image is unsigned; no signing host or deployment service | Builder stops at a verified specification | Implement artifact production and signing in an isolated service; PXE/USB from that service | M11 |
 | G6 | **Closed for the local product:** the Builder now links to the console's saved catalog, re-reads it, and fails closed when it cannot; a deployment service must still confirm catalog and policy agreement at install time | Without that re-check, a device could install from a stale cached image | Deployment-time verification against the signed policy set (needs the M11 transport) | M11 |
 | G7 | No second machine, phone, display or battery | B7 added a loopback Connect service with pair/transfer/resume/revoke tests and a single-guest QEMU probe; multi-monitor, power, hardware and real-device Connect values are unverified on hardware | Run the device matrix on real hardware | M7 |
 | G8 | Zen-Lite has no web engine; voice, screen control and model-driven planning absent | Release 2 features incomplete | Choose and sandbox an engine; bundle whisper/Piper; gate screen control on a portal | M8/M9 |
@@ -330,6 +330,9 @@ results refreshed 17 December 2026 after B1.
 | `bash tests/run-all.sh` in the WSL build gate of B10 | 30 passed, 0 failed, 1 skipped (AI real-runtime runtime not fetched); build log in `release/b10-2026-12-18/build/build.log` |
 | `bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso` on the fresh B10 ISO (QEMU/KVM) | All five stages pass (uefi, persistence, encrypted, bios best effort, live); results: `release/b10-2026-12-18/regression/qa-results.txt` |
 | `bash scripts/qa-perf.sh` 4 GB and 8 GB profiles (QEMU/KVM, 4 vCPU, virtio-vga) | Boot to desktop 46.00 s / 46.51 s; idle RAM 577 MB / 603 MB (PARTIAL: target 550 MB, gate 1024 MB); idle CPU 1.81 % / 1.93 % (PASS over 300 s); disk 82 KiB read, 0 written; command launch shell 10–16 ms, connect 8–18 ms; window-cycles exits 2 (`cosmic-term not found`); raw files under design/renders/perf/b10-4gb/ and design/renders/perf/b10-8gb/ and design/renders/perf/LINUX_BASELINE.md |
+| B11 final host gate `bash tests/run-all.sh` (Windows host) | 30 passed, 0 failed, 0 skipped; raw log `release/b11-2026-12-19/final/gate.log` |
+| B11 final docs checks | roadmap PASS (23 specifications, 131 paths), blueprint 6 tests OK, counts PASS (46 claims over 16 files), tracked assets OK, excluded-name check OK, release artifacts PASS; raw `release/b11-2026-12-19/final/docs-checks.txt` |
+| B11 final QEMU/KVM UEFI live desktop smoke (`scripts/qa-install.sh --only live`) | exit 0, `qa-install: OK`; live desktop screendump PASS 1280x800, 94 colours, dark 0.78; check-iso 47 PASS; raw `release/b11-2026-12-19/final/qa-live.log`, `release/b11-2026-12-19/final/qa-live-results.txt`, `release/b11-2026-12-19/final/qa-live-desktop.png`, `release/b11-2026-12-19/final/check-iso.log` |
 | `scripts/check-roadmap.py` | every path and specification cited here exists |
 
 Run after the 15 December 2026 build: ISO build, ISO structure check and a
@@ -511,6 +514,26 @@ the image has no COSMIC), GUI window launch latency, frame pacing/GPU
 acceleration, physical hardware/performance, Secure Boot/signing and
 bit-for-bit reproducibility (one build only, not compared).
 
+Batch B11, recorded 19 December 2026: handoff and final report only — no image
+or source code changed after B10, so the candidate remains ISO `c9ce2080…`
+(1,413,529,600 bytes, 1093 packages, unsigned, not bit-for-bit reproducible).
+`TEST-PLAN.md`, `TEST-REPORT.md` and
+`release/b11-2026-12-19/FINAL_REPORT.md` record what changed from B0 to B11,
+what is VERIFIED/PARTIAL/PLANNED/NOT TESTED, commands to build/install/test
+and the remaining blockers. The final Windows host gate passed 30 passed,
+0 failed, 0 skipped (`release/b11-2026-12-19/final/gate.log`). Final docs
+checks passed (`release/b11-2026-12-19/final/docs-checks.txt`): roadmap
+23 specifications / 131 paths, counts 46 claims / 16 files, blueprint 6 tests,
+tracked assets, excluded names and release artifacts. A fresh QEMU/KVM UEFI
+live desktop smoke (`scripts/qa-install.sh --only live`) on the candidate ISO
+exited 0 (`qa-install: OK`): check-iso 47 PASS and live desktop screendump
+PASS at 1280x800, 94 colours, dark 0.78 (`release/b11-2026-12-19/final/`).
+The Convio thorough-testing browser/Playwright/Lighthouse/axe/responsive/
+preview items are recorded as not applicable (Linux desktop image, no web
+pages or web preview); desktop accessibility evidence stays with the host
+design lint, contrast checks and interaction suite. Physical hardware and
+physical performance remain NOT TESTED; Release 1 is not qualified.
+
 ## Dependency-ordered work queue
 
 Memory figures for a row are recorded outside this list, so a change has a
@@ -520,10 +543,11 @@ same command with `after`. The record, with the process tree, is
 
 Batch B2 closed the Linux build-host and QEMU checks on 17 December 2026,
 Batch B8 closed the QEMU installer, persistence, LUKS2 and rescue-entry checks
-on a repacked ISO, and Batch B10 closed the fresh full live-build and repeated
-the B8 QEMU checks on it (plus 4 GB/8 GB performance profiles); G1 still needs
-Secure Boot and physical hardware tests. The remaining inventory names the
-missing environment or hardware for each item.
+on a repacked ISO, Batch B10 closed the fresh full live-build and repeated
+the B8 QEMU checks on it (plus 4 GB/8 GB performance profiles), and Batch B11
+closed the final handoff and verification record on 19 December 2026; G1
+still needs Secure Boot and physical hardware tests. The remaining inventory
+names the missing environment or hardware for each item.
 
 1. **G1** — add Secure Boot and physical boot/install tests using the runbook; the fresh full live-build and the repeated B8 QEMU checks on it were done in B10; no B2, B8 or B10 QEMU check remains open (Secure Boot and physical hardware are still open).
 2. **G2** — launch the native shell from a real COSMIC session on that host.
@@ -551,14 +575,19 @@ stages (see `MISSION_LOG.md` Batch B8). Updated 19 December 2026 after Batch
 B10: the fresh ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages) was built
 from the B9 tree, passed `check-iso.sh` (47 checks) and all five
 `scripts/qa-install.sh` stages in QEMU/KVM, and both QEMU performance
-profiles plus installed-disk login were measured (QEMU only). Still absent:
-physical hardware results and performance, Secure Boot, signed artifact,
-window cycles, GUI launch latency, frame pacing, signing host or service,
-management transport and device agent. Release 1 remains unqualified.
+profiles plus installed-disk login were measured (QEMU only). Updated 19
+December 2026 after Batch B11: final host gate (30 passed, 0 failed, 0
+skipped), docs checks and a fresh QEMU/KVM UEFI live desktop smoke on the
+candidate ISO passed; handoff report `release/b11-2026-12-19/FINAL_REPORT.md`,
+`TEST-PLAN.md` and `TEST-REPORT.md` delivered; no image or source code changed
+after B10. Still absent: physical hardware results and performance, Secure
+Boot, signed artifact, window cycles, GUI launch latency, frame pacing,
+signing host or service, management transport and device agent. Release 1
+remains unqualified.
 
 | Item | Current state | What is missing | Concrete unblock |
 | --- | --- | --- | --- |
-| G1 | WSL Debian 13.5 trixie active; 17 Dec 2026 B2 ISO `8b9d117b…` verified in QEMU/KVM (UEFI/BIOS, wizard/lock, `nomodeset`); 18 Dec 2026 B8 repacked ISO `c6376d7f…` passed QEMU/KVM installed boot, persistence, LUKS2 and desktop; 19 Dec 2026 B10 fresh ISO `c9ce2080…` built from the B9 tree and passed check-iso (47), all five `scripts/qa-install.sh` stages, and the QEMU performance profiles (4 GB/8 GB) on this host | Secure Boot and physical boot/install and performance tests | Follow `docs/RUNBOOK_BUILD_HOST.md`; run physical hardware tests and Secure Boot work; no B2, B8 or B10 QEMU item remains open |
+| G1 | WSL Debian 13.5 trixie active; 17 Dec 2026 B2 ISO `8b9d117b…` verified in QEMU/KVM (UEFI/BIOS, wizard/lock, `nomodeset`); 18 Dec 2026 B8 repacked ISO `c6376d7f…` passed QEMU/KVM installed boot, persistence, LUKS2 and desktop; 19 Dec 2026 B10 fresh ISO `c9ce2080…` built from the B9 tree and passed check-iso (47), all five `scripts/qa-install.sh` stages, and the QEMU performance profiles (4 GB/8 GB) on this host; 19 Dec 2026 B11 final QEMU live desktop smoke and final host gate passed | Secure Boot and physical boot/install and performance tests | Follow `docs/RUNBOOK_BUILD_HOST.md`; run physical hardware tests and Secure Boot work; no B2, B8, B10 or B11 QEMU item remains open |
 | G2 | Aether shell runs under cage in QEMU; COSMIC is not built and panel/dock are inside the shell window | A COSMIC session on Linux and a session autostart entry | Build COSMIC after G1; add the shell autostart unit; test on a real display |
 | G3 | AI packaging and AppArmor profile authored | Linux host, installed systemd units, AF_UNIX socket, AppArmor enforcement | Install `ai/packaging` on the G1 host and run the daemon/socket tests there |
 | G10 | policy keys enforced in the engine only | systemd/portal/AppArmor enforcement points and a managed device to observe | Map each policy key to an OS mechanism, implement the agent, test on a device |

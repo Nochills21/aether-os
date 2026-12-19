@@ -1,6 +1,6 @@
 # AetherOS Master Build Blueprint
 
-Status: current as of Batch B10 (19 December 2026), branch
+Status: current as of Batch B11 (19 December 2026), branch
 `mission/aether-os-2026-12`. This is the single evidence-based source of truth
 for what AetherOS is, what is built, what is verified, and what is planned.
 Where this document and an older page disagree, this document and the newest
@@ -516,7 +516,8 @@ and NOT TESTED.
 | Security review (B9) | **HOST-VERIFIED + WSL scans; no open critical/high finding** | `SECURITY-REVIEW.md`; `.gitleaks.toml`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 | `snow` medium and dependency advisories await a rustc ≥ 1.87 build toolchain; AppArmor enforcement and printing toggle TARGET-UNVERIFIED; the fresh B10 ISO now carries the B9 source fixes |
 | Performance, regression and release qualification (B10) | **QEMU/KVM measured; fresh ISO regression passed; physical NOT TESTED; unsigned** | `design/renders/perf/LINUX_BASELINE.md`; `release/b10-2026-12-18/B10_REPORT.md`; `release/b10-2026-12-18/BUILD_MANIFEST.md`; `MISSION_LOG.md` Batch B10 | Physical hardware and performance NOT TESTED; window cycles and GUI launch NOT MEASURED; idle RAM PARTIAL (577/603 MB vs 550 MB target); signed artifact missing |
 | Physical hardware | **NOT TESTED** | `docs/HARDWARE_TEST_MATRIX.md` | 0 verified rows; out of scope on this host |
-| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md`; `release/b10-2026-12-18/B10_REPORT.md` | Signing and physical matrix missing; B10 provides the fresh ISO, QEMU measurements and regression evidence; Secure Boot/unsigned artifact still open |
+| Handoff and final report (B11) | **COMPLETE (documentation and evidence only; no image change)** | `release/b11-2026-12-19/FINAL_REPORT.md`; `TEST-PLAN.md`; `TEST-REPORT.md`; `MISSION_LOG.md` Batch B11 | Release 1 remains unqualified: physical hardware NOT TESTED, unsigned image and open items recorded in the final report |
+| Release 1 qualification | **PLANNED/BLOCKED** | `docs/RELEASE_v0.0.1.md`; `release/b10-2026-12-18/B10_REPORT.md`; `release/b11-2026-12-19/FINAL_REPORT.md` | Signing and physical matrix missing; B10 provides the fresh ISO, QEMU measurements and regression evidence; B11 final gate and QEMU live smoke passed; Secure Boot/unsigned artifact still open |
 
 ## Hardware test status
 
@@ -661,11 +662,11 @@ evidence.
 | Security review, firewall/AppArmor/sandbox checks and no-telemetry audit | Done in B9: `SECURITY-REVIEW.md` (no open critical/high; scanner findings fixed or explained); firewall default-deny config installed and drop log seen in the B7 guest; AppArmor enforcement and printing toggle not probed in a guest | `SECURITY-REVIEW.md`; `tests/test_no_kiln_klim.py`; `MISSION_LOG.md` Batch B9 |
 | Performance numbers (boot, login, idle memory, launch) on the target | Done in QEMU/KVM in B10 (4 GB and 8 GB profiles, installed-disk login, bench-idle, diskstats, command launch); idle RAM PARTIAL (577/603 MB vs 550 MB target); physical hardware, window cycles, GUI launch and frame pacing NOT MEASURED / NOT TESTED | `design/renders/perf/LINUX_BASELINE.md`; `release/b10-2026-12-18/B10_REPORT.md` |
 | Physical hardware matrix, physical boot and hardware functions | NOT TESTED | `docs/HARDWARE_TEST_MATRIX.md` |
-| Signed artifact and Secure Boot story | Not started: no release key or signed image exists; B9 recorded the honest Secure Boot status in `SECURITY-REVIEW.md` | B10/B11 |
+| Signed artifact and Secure Boot story | Not started: no release key or signed image exists; B9 recorded the honest Secure Boot status in `SECURITY-REVIEW.md` | Open after B11; see `SECURITY-REVIEW.md` |
 
 ## Roadmap
 
-Status after Batch B10 on branch `mission/aether-os-2026-12`:
+Status after Batch B11 on branch `mission/aether-os-2026-12`:
 
 | Batch | Name | Status |
 |---|---|---|
@@ -680,7 +681,7 @@ Status after Batch B10 on branch `mission/aether-os-2026-12`:
 | B8 | Installer, persistence, encryption, users | Done in QEMU on a repacked ISO: UEFI + best-effort BIOS install, installed greetd/agreety desktop, cold reboot, live persistence, LUKS2 boot, users/root policy, rescue entry and live desktop; fresh full live-build, Calamares GUI/LUKS flow, Secure Boot and physical installs NOT TESTED |
 | B9 | Security hardening and security review | Done: `SECURITY-REVIEW.md`, Connect hardening, gitleaks allowlists, osv-scanner advisories explained with owners, Kiln/Klim exclusion test, host gate green; no open critical/high finding |
 | B10 | Performance, regression and release qualification | Done in QEMU/KVM: fresh full build ISO `c9ce2080…`, 4 GB and 8 GB perf profiles and installed-disk login measured, five-stage install regression passed on the fresh ISO, release artefacts in `release/b10-2026-12-18/`; physical hardware NOT TESTED, unsigned artifact, window cycles/GUI launch NOT MEASURED |
-| B11 | Handoff and final report | Not started |
+| B11 | Handoff and final report | Done: `release/b11-2026-12-19/FINAL_REPORT.md`, `TEST-PLAN.md`, `TEST-REPORT.md`; final gate 30 passed / 0 failed / 0 skipped, docs checks and QEMU/KVM live desktop smoke passed; no image change; physical hardware NOT TESTED, Release 1 not qualified |
 
 B11 and every later batch must update this blueprint, re-run
 `python tests/test_blueprint.py`, and keep hardware rows NOT TESTED until a
@@ -692,6 +693,10 @@ physical run is recorded.
   index and open items.
 - `release/b10-2026-12-18/B10_REPORT.md` — B10 fresh build, QEMU performance
   profiles, install regression, release artefacts and reproducibility record.
+- `release/b11-2026-12-19/FINAL_REPORT.md` — B11 final handoff report; raw
+  final gate, docs checks and QEMU live smoke outputs are in
+  `release/b11-2026-12-19/final/`.
+- `TEST-PLAN.md`, `TEST-REPORT.md` — final test plan and test report.
 - `design/renders/perf/LINUX_BASELINE.md` — B10 QEMU/KVM baseline with method,
   raw outputs and NOT TESTED physical hardware statement.
 - `docs/ENGINEERING_PLAN.md` — mission constraints, batch definitions and B0–B2
@@ -701,14 +706,14 @@ physical run is recorded.
 - `docs/V0_1_IMPLEMENTATION_MATRIX.md` — reconciled implementation matrix.
 - `docs/HARDWARE_TEST_MATRIX.md` — hardware slots, all NOT TESTED.
 - `docs/RUNBOOK_BUILD_HOST.md` — build host setup and first-run guidance.
-- `docs/RELEASE_v0.0.1.md` — release notes with B2 and B10 update banners; the
-  15 December image stays preserved.
+- `docs/RELEASE_v0.0.1.md` — release notes with B2, B10 and B11 update
+  banners; the 15 December image stays preserved.
 - `BOOT_READINESS.md`, `BOOT_REPORT.md` — boot readiness history and 15
   December report.
 - `ARCHITECTURE.md` — architecture, service table and memory estimates.
 - `docs/ADR.md` — architecture decision records.
 - `docs/THREAT_MODEL.md` — assets, adversaries, mitigations and residual risk.
-- `MISSION_LOG.md` — chronological record including B0 through B10.
+- `MISSION_LOG.md` — chronological record including B0 through B11.
 - `docs/AETHER_CONNECT.md` — Connect design, the native `aether-connect`
   service, its commands, key store and loopback tests.
 - `docs/AETHER_RECOVERY.md` — recovery design and the AetherOS Rescue menu.

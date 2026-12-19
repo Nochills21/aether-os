@@ -46,7 +46,7 @@ Verified on this host (files + live runs):
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
 - Design lint: 195 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 131 paths.
-- `tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after Batch B10 (B9 recorded 30 passed, 0 failed, 0 skipped; B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
+- `tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after Batch B11 (B10 recorded 30 passed, 0 failed, 0 skipped; B9 recorded 30 passed, 0 failed, 0 skipped; B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing; no section skipped on this run).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed
   count exits 1 with a `file:line key: documented X, measured Y` message.
 
@@ -2197,3 +2197,46 @@ persistent (8A–8D) without regressing the live boot.
   Connect click-through/second-device pairing, AppArmor enforcement and
   printing toggle TARGET-UNVERIFIED; `snow` and dependency advisories await a
   newer Rust toolchain. B11 is not started.
+
+### 19 December 2026 — Batch B11 (handoff and final report)
+
+Batch B11 closed the AetherOS mission on branch `mission/aether-os-2026-12`
+with local commits only (not pushed). No image or source code changed after
+B10; the candidate remains ISO `c9ce2080…` (1,413,529,600 bytes, 1093
+packages, unsigned, not bit-for-bit reproducible).
+
+- Wrote `TEST-PLAN.md`, `TEST-REPORT.md` and
+  `release/b11-2026-12-19/FINAL_REPORT.md`, covering what changed B0–B11,
+  VERIFIED/PARTIAL/NOT TESTED status, blockers and build/install/test
+  commands. Browser/Playwright/Lighthouse/axe/responsive/web-preview checks
+  from the Convio test brief are recorded as not applicable (Linux desktop
+  image, no web pages or web preview).
+- Final Windows host gate `bash tests/run-all.sh`: 30 passed, 0 failed, 0
+  skipped; raw `release/b11-2026-12-19/final/gate.log`.
+- Final docs checks: roadmap PASS (23 specifications, 131 paths); blueprint 6
+  tests OK; no_kiln/klim OK; tracked assets OK; `python tests/check_counts.py`:
+  PASS, 46 claims over 16 files; release-artifacts PASS; raw
+  `release/b11-2026-12-19/final/docs-checks.txt`.
+- Final fresh QEMU/KVM UEFI live desktop smoke (`scripts/qa-install.sh --only
+  live`) on the candidate ISO: exit 0, `qa-install: OK`; `scripts/check-iso.sh`
+  all checks passed; live desktop screendump PASS 1280x800, 94 colours, dark
+  0.78; raw `release/b11-2026-12-19/final/qa-live.log`,
+  `release/b11-2026-12-19/final/qa-live-results.txt`,
+  `release/b11-2026-12-19/final/check-iso.log` and
+  `release/b11-2026-12-19/final/qa-live-desktop.png`.
+- Committed-tree evidence audit in
+  `release/b11-2026-12-19/final/evidence-verify.txt`; worktree clean except
+  pre-existing untracked `tmp/`.
+- Updated `Aether_OS_Master_Build_Blueprint.md`, `docs/ENGINEERING_PLAN.md`,
+  `docs/IMPLEMENTATION_ROADMAP.md`, `README.md`, `docs/RELEASE_v0.0.1.md`,
+  `release/aetheros-0.0.1/README.md` and
+  `release/b10-2026-12-18/B10_REPORT.md` for the B11 handoff state.
+- Commits: B10 `edfe012`, B10 repair `70bf15e`; the B11 handoff commit is
+  the branch HEAD that adds this entry.
+- Open: physical hardware and physical performance NOT TESTED; Secure Boot
+  and signing not started; bit-for-bit reproducibility not measured; window
+  cycles, GUI window launch, frame pacing/GPU not measured; idle RAM PARTIAL;
+  Calamares GUI/LUKS click-through, Rescue repair branches, Store APT in the
+  QEMU guest, Connect click-through/second-device pairing, AppArmor
+  enforcement and printing toggle TARGET-UNVERIFIED; `snow`/dependency
+  advisories await newer rustc. Release 1 is not qualified.

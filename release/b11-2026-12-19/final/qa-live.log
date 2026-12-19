@@ -1,0 +1,53 @@
+qa-install: checking ISO with scripts/check-iso.sh
+PASS  boot: El Torito catalog present
+PASS  boot: UEFI boot entry present
+PASS  the shipped shell is a complete, runnable ELF
+PASS  the shipped aether-doctor is present and executable
+PASS  the shipped aether-rescue is present and executable
+PASS  rescue: the shipped script has the read-only check and typed confirmation
+PASS  rescue: the systemd unit is in the image
+PASS  rescue: the greetd rescue drop-in is in the image
+PASS  the shipped aether-connect is present and executable
+PASS  connect: aether-connect --version runs in the image
+PASS  connect: aether-connect devices runs in the image
+PASS  graphics: AMD GPU firmware is in the image
+PASS  graphics: Intel GPU firmware is in the image
+PASS  graphics: AMD OpenGL driver is in the image
+PASS  graphics: Intel OpenGL driver is in the image
+PASS  graphics: Mesa software rasterizer is in the image
+PASS  graphics: Mesa gallium driver is in the image
+PASS  graphics: AMD Vulkan driver is in the image
+PASS  graphics: Intel Vulkan driver is in the image
+PASS  graphics: AMD Vulkan ICD is registered
+PASS  graphics: the cage compositor is in the image
+PASS  session: WLR_RENDERER=gles2 is in the shipped wrapper
+PASS  session: WLR_DRM_NO_MODIFIERS=1 is in the shipped wrapper
+PASS  session: WLR_DRM_NO_ATOMIC=1 is in the shipped wrapper
+PASS  session: WLR_RENDERER=vulkan is in the shipped wrapper
+PASS  session: WLR_NO_HARDWARE_CURSORS=1 is in the shipped wrapper
+PASS  session: WLR_LIBINPUT_NO_DEVICES=1 is in the shipped wrapper
+PASS  session: MESA_LOADER_DRIVER_OVERRIDE=llvmpipe is in the shipped wrapper
+PASS  session: WLR_RENDERER=pixman is in the shipped wrapper
+PASS  boot: AMD panel fix is in boot/grub/grub.cfg
+PASS  boot: Intel panel fix is in boot/grub/grub.cfg
+PASS  boot: AMD panel fix is in isolinux/live.cfg
+PASS  boot: Intel panel fix is in isolinux/live.cfg
+PASS  boot: GRUB has the AetherOS Rescue entry
+PASS  boot: syslinux has the AetherOS Rescue entry (isolinux/live.cfg)
+PASS  boot: GRUB has the AetherOS (persistent) entry
+PASS  boot: syslinux has the AetherOS (persistent) entry (isolinux/live.cfg)
+PASS  installer: aether-installer is executable in the image
+PASS  installer: aether-installer self-test passes from the image
+PASS  installer: aether-installer-launcher is executable in the image
+PASS  installer: calamares is executable in the image
+PASS  installer: Calamares settings with AetherOS branding are in the image
+PASS  installer: AetherOS Calamares branding file is in the image
+PASS  installer: Calamares unpackfs source is the live squashfs
+PASS  installer: Calamares partition page offers LUKS2 and erase-disk
+PASS  installer: Install AetherOS desktop entry is in the image
+PASS  installer: Calamares finish script is executable in the image
+check-iso: all checks passed
+qa-install: starting QEMU driver (iso=dist/aetheros-0.0.1-amd64.iso work=/srv/aether-b11/qa)
+qa-install: stage live
+PASS  live: UEFI ISO boot reaches a live desktop (screendump) -- /srv/aether-b11/qa/live-desktop.png (1280x800 colours=94 dark=0.78)
+qa-install: OK

@@ -1,0 +1,62 @@
+# Batch B11 committed-tree and evidence audit — 19 December 2026
+
+## Git state (B11 handoff commit is the next commit on this branch)
+mission/aether-os-2026-12
+70bf15e17b637e76271e1b241d343ba3528fcadb
+ M Aether_OS_Master_Build_Blueprint.md
+ M MISSION_LOG.md
+ M README.md
+ M docs/ENGINEERING_PLAN.md
+ M docs/IMPLEMENTATION_ROADMAP.md
+ M docs/RELEASE_v0.0.1.md
+ M release/aetheros-0.0.1/README.md
+ M release/b10-2026-12-18/B10_REPORT.md
+?? TEST-PLAN.md
+?? TEST-REPORT.md
+?? release/b11-2026-12-19/
+?? tmp/
+
+## Candidate ISO
+-rwxrwxrwx 1 root root 1413529600 Dec 19 04:19 dist/aetheros-0.0.1-amd64.iso
+c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f  dist/aetheros-0.0.1-amd64.iso
+B10 sidecar sha256sum -c (run from dist/):
+aetheros-0.0.1-amd64.iso: OK
+release/aetheros sidecar sha256sum -c (run from dist/):
+aetheros-0.0.1-amd64.iso: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match (expected: this sidecar is for the preserved 15 December image, not the B10 candidate)
+
+## B10 regression (fresh ISO)
+PASS lines: 35
+FAIL lines: 0
+
+## Final B11 outputs
+gate: run-all: 30 passed, 0 failed, 0 skipped rc=0
+docs checks: 6 of 6 commands rc=0
+PASS  live: UEFI ISO boot reaches a live desktop (screendump) -- /srv/aether-b11/qa/live-desktop.png (1280x800 colours=94 dark=0.78)
+
+## Tracked-tree hygiene
+tracked ISO/qcow2 files:
+(none)
+tracked target directories:
+(none)
+tracked symlinks:
+B11 untracked/modified files before staging:
+?? TEST-PLAN.md
+?? TEST-REPORT.md
+?? release/b11-2026-12-19/FINAL_REPORT.md
+?? release/b11-2026-12-19/final/docs-checks.txt
+?? release/b11-2026-12-19/final/evidence-verify.txt
+?? release/b11-2026-12-19/final/gate.rc
+?? release/b11-2026-12-19/final/qa-live-desktop.png
+?? release/b11-2026-12-19/final/qa-live-results.txt
+
+## B11 raw output checksums (before commit)
+cc3ddd9f64e987928a36988d8186a0c3d31d9f4457b5e3709f2a90fceac7d593  release/b11-2026-12-19/FINAL_REPORT.md
+c63694104e664eee6e67491b942f7d59bb1e1a1be4cb22e286efd4b2b206f9a7  TEST-PLAN.md
+7b38f10b7aa8837ba016961bced6e52e5c63a79d4cfa664e0b88ccf00fc39cfa  TEST-REPORT.md
+fb1f5e0c5205dd25ae81982bdae707a3619cc4d96e12266de2b670e97641dc4a  release/b11-2026-12-19/final/check-iso.log
+7cd6be0ea5c1ed282bdad5f6b0d14ba0bb27bbd24e5b46184f06e23af2f9d21c  release/b11-2026-12-19/final/docs-checks.txt
+809d1832f60259ae70bb037d65d30126aa54f4c2ed08f4926be3e443adab8e3f  release/b11-2026-12-19/final/gate.log
+781b592173fd1c209a171f89a709b2d9b4a269ad24c907482dedfbc946b61090  release/b11-2026-12-19/final/qa-live-desktop.png
+a15fd98770a588b378f506110783ea21e202e281f8752fa45df438b248bb8442  release/b11-2026-12-19/final/qa-live-results.txt
+fa61461a6f34bf878b32bc271c984eba9b2f85b8db7106104b0edd0375ef7e88  release/b11-2026-12-19/final/qa-live.log

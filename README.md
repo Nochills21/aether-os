@@ -75,7 +75,14 @@ boot to painted desktop 46.00 s / 46.51 s, 5-minute idle RAM 577 MB / 603 MB
 (`window-cycles.sh` needs COSMIC; the image runs cage). Release artefacts are
 in `release/b10-2026-12-18/` and the baseline is
 `design/renders/perf/LINUX_BASELINE.md`. **No physical hardware was tested;
-the image is unsigned and not bit-for-bit reproducible.**
+the image is unsigned and not bit-for-bit reproducible.** Batch B11
+(19 December 2026) closes the handoff: `TEST-PLAN.md`, `TEST-REPORT.md` and
+[release/b11-2026-12-19/FINAL_REPORT.md](release/b11-2026-12-19/FINAL_REPORT.md)
+record the final status, final host gate (30 passed, 0 failed, 0 skipped),
+docs checks and a fresh QEMU/KVM UEFI live desktop smoke on the candidate ISO
+`c9ce2080…`. No image or source code changed after B10. **Release 1 is not
+qualified:** physical hardware is NOT TESTED, the image is unsigned, and the
+open items are listed in the final report.
 
 ## Liquid Desktop
 

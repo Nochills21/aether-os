@@ -186,4 +186,4 @@ the scripted cold reboot.
   AppArmor enforcement, printing toggle: TARGET-UNVERIFIED.
 - `snow` (RUSTSEC-2026-0626) and dependency advisories await a newer Rust
   toolchain (rustc ≥ 1.87); unmaintained-crate notices remain tracked.
-- B11 (handoff and final report) is not started.
+- B11 handoff and final report completed: `release/b11-2026-12-19/FINAL_REPORT.md`.

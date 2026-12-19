@@ -1,0 +1,1 @@
+PASS  live: UEFI ISO boot reaches a live desktop (screendump) -- /srv/aether-b11/qa/live-desktop.png (1280x800 colours=94 dark=0.78)

@@ -1,5 +1,15 @@
 # AetherOS 0.0.1 — release notes
 
+> **Batch B11 handoff — 19 December 2026:** No new image was built after Batch
+> B10; the candidate remains `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
+> (1,413,529,600 bytes; `--no-cosmic`; 1093 packages). Batch B11 delivers the
+> final handoff report `release/b11-2026-12-19/FINAL_REPORT.md`, the test plan
+> and report `TEST-PLAN.md` / `TEST-REPORT.md`, the final host gate (30 passed,
+> 0 failed, 0 skipped), docs checks and a fresh QEMU/KVM UEFI live desktop
+> smoke check on the candidate. **Release 1 is not qualified:** no physical
+> hardware was tested, the image is unsigned and not bit-for-bit reproducible,
+> and the open items remain as listed in the final report.
+
 > **Batch B10 update — 19 December 2026:** The image described on this page
 > (`fcb04757…`, 15 December 2026) and the B2 candidate stay preserved. Batch
 > B10 built a fresh candidate from the B9 tree:
