@@ -6,6 +6,29 @@ Symptom: graphical.target reached, user manager started, cage exits 1 with
 `Found 0 GPUs, cannot create backend` / `Failed to open any DRM device` /
 `Unable to create the wlroots backend`, through every renderer attempt.
 
+## Outcome on the Zenbook (19 December 2026)
+
+1. The first fixed ISO (kernel 7.3.4 and firmware 20261019 from backports) got
+   amdgpu working: card0 and renderD128 appeared. The screen stayed black
+   anyway. trixie Mesa 25.0 compiles radeonsi shaders with LLVM 19, and LLVM 19
+   rejected the chip with `'gfx1153' is not a recognized processor`. The Vulkan
+   attempt then ran forever, logging `Format XR24 ... can't be used with
+   modifier INVALID`. Wi-Fi also failed: NetworkManager could not activate
+   wpa_supplicant, because it was not installed.
+2. Commit cb3cb52 fixed these:
+   - Mesa is pinned to trixie-backports 26.1.6, where radeonsi uses ACO.
+   - The session stops an attempt that cannot import the shell's buffers.
+   - The doctor gives each cage test a fresh runtime directory.
+   - wpasupplicant is installed.
+
+   Commit ea30914 makes the build fail unless all of the following hold:
+   - Mesa is 26 or newer.
+   - radeonsi and RADV both name gfx1153.
+   - radeonsi uses ACO.
+   - wpa_supplicant is in the image.
+3. That ISO (SHA-256 ff6a7354…6b0a94) booted to the Aether desktop on the
+   Zenbook at about 19:10 local time, as the owner reported.
+
 ## 1. Root cause
 
 Two facts together make the desktop impossible on that laptop with the
