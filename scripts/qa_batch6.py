@@ -531,24 +531,16 @@ def run_uefi(work: Path, iso: Path) -> int:
     try:
         proc = start_qemu(out, "uefi-iso", iso, "uefi")
         qmp = QMP(out / "qmp.sock", timeout=60)
-        # Capture the boot menu and press Enter once the text menu is painted.
-        menu = False
-        start = time.time()
-        for index in range(20):
-            time.sleep(2.0)
-            frame = out / f"boot-{index:02d}.ppm"
-            try:
-                w, h, _ = shot(qmp, frame, out / f"boot-{index:02d}.png")
-            except Exception:
-                continue
-            # GRUB menu is a text frame with a handful of colours; press Enter
-            # after it has been captured.
-            if not menu and time.time() - start >= 6.0:
-                qmp.keys(["ret"])
-                menu = True
-                res.add("uefi: GRUB boot menu was captured before Enter", True, f"{frame.name} {w}x{h}")
-        desktop, w, h = wait_desktop(qmp, out, "uefi-desktop", 300)
-        res.add("uefi: real ISO boot through OVMF/GRUB reaches the Aether desktop", True, f"{w}x{h}")
+        # The same helper as qa-b2: saves the boot-menu frame, presses Enter
+        # when the text menu is waiting, and accepts only a painted desktop.
+        desktop, ratio, w, h = qa_b2.wait_desktop(
+            qmp, out, "uefi-desktop", timeout=300, boot_wait=15.0
+        )
+        res.add(
+            "uefi: real ISO boot through OVMF/GRUB reaches the Aether desktop",
+            True,
+            f"{desktop.name} {w}x{h} nonblack={ratio:.3f}",
+        )
         # VT2 console login banner on the normal live boot (no QA argument).
         time.sleep(2.0)
         qmp.keys(["ctrl", "alt", "f2"])
@@ -557,7 +549,11 @@ def run_uefi(work: Path, iso: Path) -> int:
         qmp.keys(["ctrl", "alt", "f1"])
         time.sleep(2.0)
         res.add("uefi: VT2 recovery console screenshot captured", True)
-        res.add("branding: screenshots saved for GRUB, boot frames, desktop and VT2", True, str(out))
+        menu_png = out / "uefi-desktop-boot-menu.png"
+        if menu_png.exists():
+            res.add("uefi: GRUB boot menu frame saved for branding review", True, menu_png.name)
+        else:
+            res.add("uefi: GRUB boot menu frame saved for branding review", False, "boot-menu frame missing")
     except Exception as exc:
         res.add("uefi boot completed", False, str(exc)[-500:])
         log(f"uefi error: {exc}")

@@ -3,6 +3,12 @@
 # Sets identity, session entry points and the licence inventory.
 set -eu
 
+# No credential ships in the image. These identity values were accidentally
+# dropped when the live password hash was removed; keep them explicit so the
+# hook does not depend on the caller's environment.
+LIVE_USER="${LIVE_USER:-aether}"
+LIVE_UID="${LIVE_UID:-1000}"
+
 echo "I: AetherOS branding"
 
 # --- identity -------------------------------------------------------------
