@@ -271,7 +271,7 @@ CI gate covers it.
 | Count | Measured from |
 | --- | --- |
 | 608 shell tests, 24 test binaries, 0 failures | `cargo test --tests` |
-| 395 on Windows, 394 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
+| 394 on Windows, 393 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |
