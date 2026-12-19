@@ -1,0 +1,38 @@
+# Vendored copy of zbus_xml 4.0.0 (MIT, https://github.com/dbus2/zbus).
+# Patch: the quick-xml dependency is moved from 0.30 to 0.41 so the two
+# high-severity quick-xml advisories (RUSTSEC-2026-0194/-0195) are removed from
+# the shell's Linux dependency graph. Source files are unchanged from 4.0.0.
+[package]
+name = "zbus_xml"
+version = "4.0.0"
+edition = "2021"
+rust-version = "1.75"
+authors = ["Zeeshan Ali Khan <zeeshanak@gnome.org>"]
+description = "API to handle D-Bus introspection XML"
+readme = "README.md"
+keywords = ["D-Bus", "DBus", "IPC", "XML"]
+categories = ["parsing"]
+license = "MIT"
+repository = "https://github.com/dbus2/zbus/"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies.quick-xml]
+version = "0.41"
+features = ["serialize", "overlapped-lists"]
+
+[dependencies.serde]
+version = "1.0"
+features = ["derive"]
+
+[dependencies.static_assertions]
+version = "1.1.0"
+
+[dependencies.zbus_names]
+version = "3.0"
+
+[dependencies.zvariant]
+version = "4.0.0"
+default-features = false

@@ -30,26 +30,19 @@ impl Connect {
             return false;
         };
         let output = self.run_quick("aether-connect", &["pair", "--id", &device.id]);
-        let code = output
-            .as_ref()
-            .filter(|output| output.code == 0)
-            .and_then(|output| {
-                output
-                    .stdout
-                    .lines()
-                    .find_map(|line| line.trim().strip_prefix("code="))
-                    .map(|code| code.trim().to_string())
-            });
-        let Some(code) = code.filter(|code| code.len() >= 4) else {
-            self.notice = Some("The pairing handshake did not return a code; nothing was trusted.".into());
+        let started = output.as_ref().is_some_and(|output| output.code == 0);
+        if !started {
+            self.notice = Some("The device did not start pairing; nothing was trusted.".into());
             return false;
-        };
-        self.pairing = Some(Pairing { device_id: device.id.clone(), device_name: device.name.clone(), code, attempts: 0 });
+        }
+        // The listening device generates the code and shows it on its own
+        // screen. This side never receives it and must not invent one.
+        self.pairing = Some(Pairing { device_id: device.id.clone(), device_name: device.name.clone(), code: String::new(), attempts: 0 });
         if let Some(device) = self.device_mut(&device.id) {
             device.state = LinkState::Pairing;
         }
         self.notice = Some(format!(
-            "Compare the code with {}. Nothing is trusted until both sides match.",
+            "Enter the six-digit code shown on {}. Nothing is trusted until the device accepts it.",
             device.name
         ));
         true
@@ -66,26 +59,27 @@ impl Connect {
             self.notice = Some("Pairing stores a key for this device. Confirm it first.".into());
             return false;
         }
-        if code.trim() != pairing.code {
-            if let Some(pairing) = &mut self.pairing {
-                pairing.attempts = pairing.attempts.saturating_add(1);
-            }
-            self.notice = Some("That code does not match the one on the other device. Nothing was paired.".into());
+        let entered = code.trim();
+        if entered.len() != 6 || !entered.bytes().all(|byte| byte.is_ascii_digit()) {
+            self.notice = Some("Enter the six-digit code shown on the other device.".into());
             return false;
         }
         if !self.need_service() {
             return false;
         }
-        let output = self.run_quick("aether-connect", &["confirm", "--id", &pairing.device_id, "--code", pairing.code.as_str()]);
+        let output = self.run_quick("aether-connect", &["confirm", "--id", &pairing.device_id, "--code", entered]);
         let ok = output.is_some_and(|output| output.code == 0);
         if !ok {
-            self.notice = Some("The device did not accept the pairing code.".into());
+            if let Some(pairing) = &mut self.pairing {
+                pairing.attempts = pairing.attempts.saturating_add(1);
+            }
+            self.notice = Some("The device did not accept the pairing code. Nothing was paired.".into());
             return false;
         }
         if let Some(device) = self.device_mut(&pairing.device_id) {
             device.state = LinkState::Paired;
             for cap in &mut device.caps {
-                cap.enabled = cap.available && matches!(cap.capability, Capability::Files | Capability::Battery);
+                cap.enabled = cap.available && matches!(cap.capability, Capability::Battery);
             }
         }
         let fingerprint = self.device(&pairing.device_id).map(|device| device.fingerprint.clone()).unwrap_or_default();

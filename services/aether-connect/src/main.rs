@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use aether_connect::discovery;
 use aether_connect::naming::{
     constant_time_eq, default_enabled, fingerprint, is_safe_name, is_valid_id, normalize_cap,
-    pairing_code, pairing_code_valid, percent_encode,
+    pairing_code_valid, percent_encode,
 };
 use aether_connect::server::{self, ListenConfig};
 use aether_connect::state::{self, DeviceRecord, Identity, Paths, PendingPair};
@@ -269,7 +269,6 @@ fn cmd_pair(id: &str) -> Result<i32, String> {
     let own_fingerprint = fingerprint(&own_public);
     let own = own_id(&own_fingerprint);
     let name = host_name();
-    let local_code = pairing_code(&session.handshake_hash, &own_public, &remote_public);
     session
         .send_text(&format!(
             "PAIR id={own} name={} kind=laptop os=linux fp={own_fingerprint}",
@@ -280,11 +279,11 @@ fn cmd_pair(id: &str) -> Result<i32, String> {
     if let Some(rest) = reply.trim().strip_prefix("ERROR ") {
         return Err(rest.to_string());
     }
-    let Some(peer_code) = reply.trim().strip_prefix("code=") else {
-        return Err("device did not return a pairing code".into());
-    };
-    if !constant_time_eq(peer_code, &local_code) {
-        return Err("pairing code did not match the other device".into());
+    // The other device generates the code and shows it on its own screen. It
+    // must not send the code here: the person using this device reads it there
+    // and enters it with `confirm --code`.
+    if reply.trim() != "pairing=started" {
+        return Err("device did not start pairing".into());
     }
     let pending = PendingPair {
         id: advert.id.clone(),
@@ -295,11 +294,11 @@ fn cmd_pair(id: &str) -> Result<i32, String> {
         port: advert.port,
         public_key: advert.public_key.clone(),
         fingerprint: advert.fingerprint.clone(),
-        code: local_code.clone(),
+        code: String::new(),
         attempts: 0,
     };
     state::save_pending(&paths, &pending).map_err(|error| error.to_string())?;
-    println!("code={local_code}");
+    println!("pairing=started");
     Ok(0)
 }
 
@@ -314,13 +313,9 @@ fn cmd_confirm(id: &str, code: &str) -> Result<i32, String> {
     if pending.id != id {
         return Err("no pairing in progress for that device".into());
     }
-    if !constant_time_eq(code, &pending.code) {
-        let remaining = state::record_failed_confirm(&paths).map_err(|error| error.to_string())?;
-        return Err(match remaining {
-            None => "pairing code cleared after too many attempts".into(),
-            Some(left) => format!("code did not match ({left} attempts left)"),
-        });
-    }
+    // The code is checked by the listening device, which generated it and
+    // never sent it here. A wrong code counts against the local attempt limit
+    // and the server's own limit.
     let identity = Identity::load_or_create(&paths).map_err(|error| error.to_string())?;
     let remote_public = decode_public_key(&pending.public_key)?;
     let private = identity.private_bytes().map_err(|error| error.to_string())?;
@@ -356,6 +351,7 @@ fn cmd_confirm(id: &str, code: &str) -> Result<i32, String> {
         .map_err(|error| error.to_string())?;
     let reply = session.recv_text().map_err(|error| error.to_string())?;
     if reply.trim() != "paired=1" {
+        let _ = state::record_failed_confirm(&paths);
         if let Some(rest) = reply.trim().strip_prefix("ERROR ") {
             return Err(rest.to_string());
         }

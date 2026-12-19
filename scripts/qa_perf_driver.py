@@ -30,7 +30,7 @@ import qa_install_driver as qa  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 LIVE_APPEND = (
-    "boot=live components username=aether user-password=aether hostname=aether "
+    "boot=live components username=aether hostname=aether "
     "console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1 "
     "amdgpu.dcdebugmask=0x10 i915.enable_psr=0"
 )
@@ -261,7 +261,7 @@ def profile_mode(args):
             record("boot_desktop_s", "%.2f" % desktop_s)
             record("desktop_detail", desktop_detail)
 
-        vm.login("aether", "aether", timeout=180, prompt_seen=True)
+        vm.login("aether", os.environ.get("AETHER_QA_PASSWORD", ""), timeout=180, prompt_seen=True)
 
         code, info = capture(
             vm,

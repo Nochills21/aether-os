@@ -33,7 +33,7 @@ fail() {
     {
         printf '\nAetherOS: %s\n\nLast lines of %s:\n' "$*" "$LOG"
         tail -n 20 "$LOG" 2>/dev/null || true
-        printf '\nPress Ctrl+Alt+F2 for a console. Log in as aether, password aether.\n'
+        printf '\nPress Ctrl+Alt+F2 for the recovery console.\n'
     } | sudo -n tee /dev/tty1 >/dev/null 2>&1 || true
     printf 'aether-session: %s\n' "$*" >&2
 
@@ -46,8 +46,10 @@ fail() {
     fi
 
     # Put the reason into /etc/issue too, for anything that prints it later.
-    printf '\nAetherOS: %s\nSee %s for the full log.\n' "$*" "$LOG" > /tmp/aether-fail.txt 2>/dev/null || true
-    sudo -n sh -c 'cat /tmp/aether-fail.txt >> /etc/issue' 2>/dev/null || true
+    # The text goes straight from this pipe to tee as root: no predictable
+    # /tmp file can be pre-created or replaced with a symlink before the read.
+    printf '\nAetherOS: %s\nSee %s for the full log.\n' "$*" "$LOG" \
+        | sudo -n tee -a /etc/issue >/dev/null 2>&1 || true
 
     # Move the visible console to VT2. greetd restarts the session as soon as
     # this process exits, and that restart takes VT1 back in a loop, so a user
@@ -92,7 +94,8 @@ fi
 if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-/nonexistent}" ]; then
     XDG_RUNTIME_DIR="/run/user/$(id -u)"
     export XDG_RUNTIME_DIR
-    mkdir -p -m 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+    mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+    chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 fi
 
 if command -v cosmic-session >/dev/null 2>&1; then

@@ -21,7 +21,8 @@ import zlib
 OVMF_CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 OVMF_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 USER = "alice"
-PASSWORD = "aethertest2026"
+PASSWORD = os.environ.get("AETHER_QA_INSTALL_PASSWORD", "aethertest2026")
+LIVE_PASSWORD = os.environ.get("AETHER_QA_PASSWORD", "")
 PASSPHRASE = "aethercrypt2026"
 HOSTNAME = "aether"
 
@@ -299,7 +300,7 @@ def live_vm(work, iso, name, disk=None, extra_append="", extra_drives=None):
         "-kernel", vmlinuz,
         "-initrd", initrd,
         "-append",
-        "boot=live components username=aether user-password=aether hostname=aether "
+        "boot=live components username=aether hostname=aether "
         "console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1 "
         "amdgpu.dcdebugmask=0x10 i915.enable_psr=0 " + extra_append,
     ]
@@ -337,7 +338,7 @@ def install_live(work, iso, results, tag, mode, encrypt=False):
     make_disk(disk)
     vm = live_vm(work, iso, f"install-{tag}", disk=disk)
     try:
-        vm.login("aether", "aether", timeout=420)
+        vm.login("aether", LIVE_PASSWORD, timeout=420)
         results.add(f"{tag}: live serial login as aether", True)
         vm.run(f"printf '%s' '{PASSWORD}' > /tmp/pw && chmod 600 /tmp/pw", "PW", 30)
         extra = ""
@@ -518,7 +519,7 @@ def stage_persistence(work, iso, results):
     make_persistence_disk(image)
     vm = boot_live_persistence(work, iso, "persistence-1", image)
     try:
-        vm.login("aether", "aether", timeout=420)
+        vm.login("aether", LIVE_PASSWORD, timeout=420)
         vm.send("grep ' / ' /proc/mounts | head -1; echo MOUNTLINE\n")
         try:
             line = vm.wait(r"(overlay[^\n]* / [^\n]*|/dev/[^\n]* / [^\n]*)\nMOUNTLINE", 20, "root mount")
@@ -552,7 +553,7 @@ def stage_persistence(work, iso, results):
         vm.stop()
     vm = boot_live_persistence(work, iso, "persistence-2", image)
     try:
-        vm.login("aether", "aether", timeout=420)
+        vm.login("aether", LIVE_PASSWORD, timeout=420)
         code = vm.run("grep -qx 'persisted-file-ok' /home/aether/persist-file.txt", "PCHECK", 30)
         results.add("persistence: saved file survives reboot", code == 0, f"exit {code}")
         if os.path.exists(image):

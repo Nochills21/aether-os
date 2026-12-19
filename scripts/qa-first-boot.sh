@@ -11,7 +11,9 @@ set -uo pipefail
 ISO="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/dist/aetheros-0.0.1-amd64.iso}"
 OUT="${QA_OUT:-/srv/aether-qa}"
 USER_NAME="aether"
-USER_PASS="aether"
+# The live image ships no password. Set AETHER_QA_PASSWORD only when booting a
+# separate test image that has a test account password.
+USER_PASS="${AETHER_QA_PASSWORD:-}"
 
 [ -r "$ISO" ] || { echo "qa: cannot read $ISO" >&2; exit 1; }
 for c in qemu-system-x86_64 socat; do
@@ -32,7 +34,7 @@ setsid qemu-system-x86_64 -machine q35,accel=kvm:tcg -cpu host -smp 4 -m 4096 \
     -device virtio-vga \
     -cdrom "$ISO" -boot d \
     -kernel "$OUT/vmlinuz" -initrd "$OUT/initrd.img" \
-    -append "boot=live components username=$USER_NAME user-password=$USER_PASS hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1" \
+    -append "boot=live components username=$USER_NAME hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1" \
     -chardev "socket,id=ser0,path=$OUT/serial.sock,server=on,wait=off,logfile=$OUT/serial.log" \
     -serial chardev:ser0 \
     -monitor "unix:$OUT/mon,server,nowait" -display none -no-reboot \
@@ -100,7 +102,7 @@ setsid qemu-system-x86_64 -machine q35,accel=kvm:tcg -cpu host -smp 4 -m 4096 \
     -device virtio-vga \
     -cdrom "$ISO" -boot d \
     -kernel "$OUT/vmlinuz" -initrd "$OUT/initrd.img" \
-    -append "boot=live components username=$USER_NAME user-password=$USER_PASS hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1 aether.rescue=1" \
+    -append "boot=live components username=$USER_NAME hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1 aether.rescue=1" \
     -chardev "socket,id=ser1,path=$RESCUE_OUT/serial.sock,server=on,wait=off,logfile=$RESCUE_OUT/serial.log" \
     -serial chardev:ser1 \
     -monitor "unix:$RESCUE_OUT/mon,server,nowait" -display none -no-reboot \

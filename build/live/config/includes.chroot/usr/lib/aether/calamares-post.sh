@@ -63,4 +63,10 @@ update-initramfs -u -k all >/dev/null 2>&1 || true
 if command -v update-grub >/dev/null 2>&1; then
     update-grub >/dev/null 2>&1 || true
 fi
+# Marker for the first-boot wizard: this is an installed system, so the
+# account was created by the installer and the wizard verifies it instead of
+# claiming to create or change it.
+install -d -m 0755 /etc/aether
+: > /etc/aether/installed
+chmod 0644 /etc/aether/installed
 exit 0

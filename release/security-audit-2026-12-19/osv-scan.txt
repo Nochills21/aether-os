@@ -1,0 +1,6 @@
+Warning: --output has been deprecated in favor of --output-file
+Scanning dir .
+Starting filesystem walk for root: /
+Scanned /mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/services/aether-connect/Cargo.lock file and found 76 packages
+Scanned /mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/shell/Cargo.lock file and found 389 packages
+End status: 418 dirs visited, 3740 inodes visited, 2 Extract calls, 3.001462583s elapsed, 3.001463735s wall time

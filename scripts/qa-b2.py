@@ -32,7 +32,7 @@ from pathlib import Path
 OVMF_CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 OVMF_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 BASE_APPEND = (
-    "boot=live components username=aether user-password=aether hostname=aether "
+    "boot=live components username=aether hostname=aether "
     "amdgpu.dcdebugmask=0x10 i915.enable_psr=0"
 )
 SERIAL_APPEND = "console=ttyS0,115200 systemd.show_status=0"
@@ -271,7 +271,14 @@ class Serial:
                 return after_begin.split(end, 1)[0]
         return self.buf[start:].decode("utf-8", "replace")
 
-    def login(self, user: str = "aether", password: str = "aether") -> bool:
+    def login(self, user: str | None = None, password: str | None = None) -> bool:
+        # The live image ships no password. A serial QA run against a test
+        # image supplies the test credential through AETHER_QA_PASSWORD; no
+        # default credential lives in this helper.
+        user = user or os.environ.get("AETHER_QA_USER", "aether")
+        password = password if password is not None else os.environ.get("AETHER_QA_PASSWORD", "")
+        if not password:
+            return False
         # The serial client may connect after getty already printed the login
         # prompt. A newline makes getty print it again.
         self.send("\n")

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::discovery::{udp_responder, Advert};
 use crate::naming::{
-    constant_time_eq, default_enabled, fingerprint, is_valid_id, pairing_code, parse_kv,
+    constant_time_eq, default_enabled, fingerprint, is_valid_id, new_pairing_code, parse_kv,
     percent_decode,
 };
 use crate::state::{self, DeviceRecord, Identity, Paths};
@@ -105,10 +105,16 @@ pub fn run_listener(paths: &Paths, config: &ListenConfig) -> io::Result<i32> {
         }
         match listener.accept() {
             Ok((stream, peer)) => {
+                if !crate::is_on_link(&peer.ip().to_string()) {
+                    if !config.quiet {
+                        eprintln!("aether-connect: rejected off-link peer {peer}");
+                    }
+                    continue;
+                }
                 let _ = stream.set_nonblocking(false);
                 let _ = stream.set_nodelay(true);
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-                if let Err(error) = handle_session(stream, peer, paths, &identity, &local_public, &mut pending, config) {
+                if let Err(error) = handle_session(stream, peer, paths, &identity, &mut pending, config) {
                     if !config.quiet {
                         eprintln!("aether-connect: session ended: {error}");
                     }
@@ -136,7 +142,6 @@ fn handle_session(
     peer: SocketAddr,
     paths: &Paths,
     identity: &Identity,
-    local_public: &[u8; 32],
     pending: &mut HashMap<String, PendingEntry>,
     config: &ListenConfig,
 ) -> io::Result<()> {
@@ -168,7 +173,10 @@ fn handle_session(
                 session.send_text("ERROR too many pairings in progress")?;
                 return Ok(());
             }
-            let code = pairing_code(&session.handshake_hash, &client_public, local_public);
+            // The code is random and stays on this device's terminal. It is
+            // never sent to the peer; the peer's user must read it and type it
+            // back, which proves a person on this device approved the pairing.
+            let code = new_pairing_code()?;
             pending.insert(
                 client_key.clone(),
                 PendingEntry {
@@ -182,9 +190,10 @@ fn handle_session(
                 },
             );
             if !config.quiet {
-                println!("pair id={id} code={code}");
+                println!("pairing started id={id}");
+                println!("pairing code for {id}: {code}");
             }
-            session.send_text(&format!("code={code}"))?;
+            session.send_text("pairing=started")?;
         }
         "CONFIRM" => {
             let code = fields.get("code").cloned().unwrap_or_default();

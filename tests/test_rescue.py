@@ -145,7 +145,7 @@ class RescueBoot(unittest.TestCase):
                 handle.write(
                     "label live-amd64\n\tmenu label ^Live system (amd64)\n\tmenu default\n"
                     "\tlinux /live/vmlinuz\n\tinitrd /live/initrd.img\n"
-                    "\tappend boot=live components username=aether user-password=aether hostname=aether\n"
+                    "\t	append boot=live components username=aether hostname=aether\n"
                 )
             with open(grub_cfg, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(

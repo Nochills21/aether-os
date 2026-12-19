@@ -168,10 +168,11 @@ fn service_runner() -> Arc<ScriptRunner> {
     runner.add("aether-connect --version", 0, "aether-connect 1.0\n");
     runner.add("aether-connect devices", 0, DEVICES);
     runner.add("ls -1 *", 0, OUTBOX);
-    runner.add("aether-connect pair --id tab", 0, "code=482913\n");
-    runner.add("aether-connect pair --id phone", 0, "code=771204\n");
+    runner.add("aether-connect pair --id tab", 0, "pairing=started\n");
+    runner.add("aether-connect pair --id phone", 0, "pairing=started\n");
     runner.add("aether-connect pair --id ipad", 0, "code=550011\n");
     runner.add("aether-connect pair --id tab2", 0, "code=303030\n");
+    runner.add("aether-connect confirm --id tab --code 000000", 1, "error the device did not accept the pairing code\n");
     runner.add("aether-connect confirm --id tab --code 482913", 0, "paired=1\n");
     runner.add("aether-connect confirm --id tab2 --code 303030", 0, "paired=1\n");
     runner.add("aether-connect confirm --id phone --code 771204", 0, "paired=1\n");
@@ -337,10 +338,10 @@ pub fn self_test() -> i32 {
         let mut connect = Connect::new(runner.clone());
         settle(&mut connect);
         checks.check("pairing starts", connect.begin_pair("tab"), "refused");
-        checks.check("a pairing code arrives", connect.pairing.as_ref().is_some_and(|pairing| pairing.code == "482913"), format!("{:?}", connect.pairing));
+        checks.check("pairing waits for the code shown on the other device", connect.pairing.as_ref().is_some_and(|pairing| pairing.code.is_empty()), format!("{:?}", connect.pairing));
         checks.check(
             "the code is explained",
-            connect.notice.as_deref().is_some_and(|notice| notice.contains("Compare the code")),
+            connect.notice.as_deref().is_some_and(|notice| notice.contains("shown on")),
             format!("{:?}", connect.notice),
         );
         checks.check("a wrong code is refused", !connect.confirm_pair("000000", true), "paired");
@@ -355,7 +356,7 @@ pub fn self_test() -> i32 {
         );
         checks.check(
             "pairing starts with only safe capabilities",
-            connect.device("tab").is_some_and(|device| device.cap_enabled(Capability::Files) && !device.cap_enabled(Capability::Messages)),
+            connect.device("tab").is_some_and(|device| device.cap_enabled(Capability::Battery) && !device.cap_enabled(Capability::Files) && !device.cap_enabled(Capability::Messages)),
             "unsafe defaults",
         );
         checks.check("pairing is recorded", connect.events.iter().any(|event| event.action == "paired" && event.ok), "no event");

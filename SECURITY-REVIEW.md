@@ -1,125 +1,92 @@
-# AetherOS Security Review (Batch B9)
+# Aether OS Security Review
 
-Date: 18 December 2026
+Date: 2026-12-19
+Run: `prj_e736bf0639a2f96fe0c6` (Convio security audit, stages 1-5)
 Branch: `mission/aether-os-2026-12`
-Scope: first-party root paths added in B4–B8 and released earlier — installer
-(partitioning, LUKS2, users, Calamares configuration), rescue environment,
-package installation and privilege prompts, firewall/AppArmor/telemetry
-defaults, and the `aether-connect` service (discovery, pairing keys, transfers).
+Baseline: `3cdd6c4` plus the uncommitted audit changes described below
 
-This review follows the Convio Security review stage and its
-`convio/web-security-review` skill: map the attack surface, scan secrets
-(`gitleaks git` + `gitleaks dir`), scan dependencies (`osv-scanner`), review the
-checklist, fix or record each finding with severity, owner and mitigation.
+This review covers the local repository, build scripts, live-image configuration, privileged scripts, Aether Connect, AI runtime, update/extension paths, dependency lock files and CI. It records every finding from Stage 4 with severity, evidence, impact and fix/status. Physical hardware, Secure Boot/MOK enrollment, a fresh ISO build and a second network device were **not** available; anything that needs them is marked **NOT TESTED**.
+
+Earlier B9 context is preserved in the repository history and `docs/THREAT_MODEL.md`. The Stage 1-4 artifacts are `docs/SECURITY_AUDIT_MAP.md`, `docs/SECURITY_AUDIT_SCANS.md` and `docs/SECURITY_AUDIT_MANUAL_REVIEW.md`.
 
 ## Result
 
-**No open critical or high finding.** Seven findings were fixed in this batch,
-two scanner findings are explained false positives, and the remaining open
-items are medium/low or informational with a named owner and mitigation. The
-Kiln/Klim exclusion check passes and the host gate is green.
+- **Critical: 1 found, 1 fixed at source.**
+- **High: 3 found, 3 fixed at source.**
+- **Medium: 4 found, 2 fixed, 1 partly fixed, 1 mostly fixed with one developer-bootstrap residual.**
+- **Low/Info: 4 found; 2 fixed, 2 accepted residuals.**
+- **Remaining dependency risk: medium (snow, CVSS 4.8) and informational (unmaintained crates); no High or Critical advisory remains in the lock files.**
 
-## Method and tools
+Source fixes are verified by the checks below, but the live and installed systems were **not rebuilt or booted** after these changes. The fixes are therefore **source-verified, runtime NOT TESTED** until a fresh ISO/QEMU run and hardware testing are done.
 
-| Check | Tool / version | Result |
-|---|---|---|
-| Secrets in history | `gitleaks git` 8.30.1, 48 commits | 6 findings before fixes (1 fixture token in test code, 2 kernel log lines); clean after fixes and allowlists |
-| Secrets in tree | `gitleaks dir` on `ai bench build design docs evidence release scripts services shell/src shell/tests tests` | 0 findings outside `tmp/` (untracked scratch) |
-| Dependencies | `osv-scanner` 2.8.0 (`scan source -r .`) | 10 packages, 11 advisories: 0 Critical, 2 High, 1 Medium, 0 Low, 8 Unknown; all classified below |
-| Shell scripts | `shellcheck` 0.12.0 via host gate | 0 warnings at severity warning |
-| Kiln/Klim exclusion | `tests/test_no_kiln_klim.py` (new), wired into `tests/run-all.sh` | PASS — no excluded name outside Markdown documentation |
-| Existing secrets gate | `tests/run-all.sh` section 6 | PASS |
-| Unit/integration | `cargo test` (shell + connect), `tests/test_*.py`, `aether-shell --test-security` | PASS (see MISSION_LOG Batch B9) |
+## Tools and evidence
 
-`cargo audit` and `semgrep` were not installed on this host; `osv-scanner`
-covers RustSec advisories for both `Cargo.lock` files, and the manual review
-below covers the static-analysis checklist. No fresh full live-build was run
-for B9, so the QEMU ISO evidence predates these source fixes.
+Stage 3 evidence is in `release/security-audit-2026-12-19/`; the after-fix OSV output is `release/security-audit-2026-12-19/osv-results-after-fix.json`.
+
+| Check | Command / tool | Result |
+| --- | --- | --- |
+| Secrets in history | `gitleaks git --redact -v .` (8.30.1) | 53 commits scanned, **no leaks found** |
+| Secrets in changed files | `gitleaks dir --redact -v` on a clean copy of all changed files and new vendor/docs files | **no leaks found** |
+| Working tree whole scan | Stage 3 raw scan flagged untracked `tmp/` VM dump only; it is not committed | local-only, out of repository; not included |
+| Dependencies before | OSV-Scanner 2.8.0 on both lock files | 8 advisories across both locks |
+| Dependencies after | `osv-scanner scan source -r .` | **9 package entries, 0 Critical, 0 High, 1 Medium, 8 Unknown**; `quick-xml 0.30.0` advisories are gone |
+| Shell scripts before | ShellCheck on 28 scripts (Stage 3) | 0 warnings/errors at warning severity |
+| Shell scripts changed | ShellCheck on changed hook/session/doctor/Calamares/installer/QA scripts | **0 findings** |
+| Semgrep before | 372 tracked files, `p/secrets` + `p/security-audit` | 3 warnings; all triaged in Stage 3 |
+| Semgrep after | Changed Python files (`fetch-runtime.py`, QA drivers) | **0 findings**; dynamic-urllib warnings are annotated after explicit HTTPS/host allowlist validation |
+| Trivy before | Clean tracked export, `vuln,misconfig,secret` | 0 dependency vulns, 0 misconfigs, 5 secret flags all triaged (expired public build-log URL and synthetic fixture) |
+| Shell syntax | `sh -n` on POSIX scripts; `bash -n` on bash scripts | pass |
+| Python syntax | `py_compile` on changed Python files | pass |
+
+Targeted behaviour checks after the fixes:
+
+- `cargo test --manifest-path services/aether-connect/Cargo.toml`: **24 unit tests + 2 loopback integration tests passed** (including new pairing flow and battery-only default).
+- `cargo test --quiet --manifest-path shell/Cargo.toml`: passed (exit 0).
+- `cargo check` and `cargo build --release` for the shell on the Windows host: passed.
+- `aether-shell --test-interactions`: **393 passed, 0 failed** (assertion count unchanged; includes the new 8-character password, confirmation-mismatch and valid-account tests).
+- `aether-shell --test-connect`: **130 passed, 0 failed**.
+- `bash scripts/check-boot-assets.sh`: **197 passed, 0 failed**.
+- `python -m unittest tests.test_install tests.test_rescue tests.test_connect`: **34 tests OK**.
+- `python -m unittest tests.test_state_persistence tests.test_blueprint`: **10 tests OK**.
+- `fetch-runtime.py` archive self-check: hash match true, byte size match true, safe extraction produced `llama-server.exe`.
+- Vendored `zbus_xml` crate: `cargo check --manifest-path vendor/zbus_xml/Cargo.toml` passed against `quick-xml 0.41`.
+- Linux-target compilation of the shell with the vendored crate was **not run** (the local Windows toolchain has no `x86_64-unknown-linux-gnu` Rust target). The vendored crate is platform-independent and was compiled on the host; CI is the first Linux compile check.
 
 ## Findings
 
-| ID | Severity | Location | Finding | Fix / status |
-|---|---|---|---|---|
-| F-01 | Medium (CVSS 4.8) | `services/aether-connect/Cargo.toml`, `Cargo.lock` | `snow` 0.10.0 RUSTSEC-2026-0626: handshake error rollback does not restore the cipher state — tampered unauthenticated input can cause a DoS; sealed public-key disclosure is possible only when encryption is re-attempted with chosen input (e.g. XX). | **Open — mitigated.** Fixed upstream in `snow` 0.10.2, which requires rustc 1.87; both hosts are 1.85.1 (WSL Debian 13.5 build host, the image toolchain). Mitigations: the service uses `Noise_IK_25519_ChaChaPoly_BLAKE2s` with one fresh `HandshakeState` per connection that is dropped on error (no retry with chosen input, so the disclosure precondition is absent); a code attempt needs a new handshake; listener is opt-in and short-lived; pairing entries now expire after 120 s and are capped at 32; each wrong code adds a 250 ms delay. Owner: build toolchain upgrade (rustc ≥ 1.87), then `snow = "=0.10.3"` (also moves `curve25519-dalek` to 5.1). Planned before release qualification. |
-| F-02 | High by CVSS (7.5), not reachable | `shell/Cargo.lock` (quick-xml 0.30.0 via `zbus_xml` ← `zbus-lockstep` / `zbus-lockstep-macros` ← `atspi-common` ← `accesskit_unix` ← `egui-winit` ← `eframe` 0.29.1) | RUSTSEC-2026-0194 (quadratic attribute-name checking) and RUSTSEC-2026-0195 (unbounded namespace allocation in `NsReader`) — CPU/memory DoS on hostile XML. | **Closed — not reachable at runtime.** `zbus_xml`/`quick-xml` is called only by the proc-macro `zbus-lockstep-macros::validate` at build time (parsing the crate's bundled AT-SPI XML files) and by `zbus-lockstep` inside `atspi-common`'s `#[cfg(test)]` unit tests. `atspi-common`, `atspi`, `atspi-proxies` and `accesskit_unix` contain no runtime `zbus_xml`/`Node::from_reader` call, so no attacker-supplied XML reaches `quick-xml` in the shipped shell. Upgrading `quick-xml` to 0.41.0 needs a newer egui/accesskit/atspi stack; tracked for B10. |
-| F-03 | Low (build-configuration dependent) | `services/aether-connect/Cargo.lock`, `shell/Cargo.lock` (curve25519-dalek 4.1.3) | RUSTSEC-2026-0620: AVX-512 backend arithmetic bug in `curve25519-dalek` 1.1.0–5.0.0, fixed in 5.1.0. For 4.0.0–4.1.3 the affected backend is compiled only with a nightly rustc and selected at run time on AVX-512 CPUs. | **Open — not affected in current builds.** Release and test builds use stable rustc (1.85.1 WSL, 1.100.1 Windows), where the AVX-512 backend is never compiled. A shell upgrade to `ed25519-dalek` 3.0.0 (dalek 5.1.0) was attempted and rejected because it requires `sha2` 0.11 (rustc 1.88), above the WSL build host's 1.85.1; the attempt was reverted. Owner: build toolchain upgrade (same as F-01). Never build release artefacts with nightly or `target-cpu=native` on AVX-512 hosts until fixed. |
-| F-04 | Medium | `services/aether-connect/src/discovery.rs` | A UDP beacon was accepted when its payload address was private, even if the packet came from an off-link source, allowing a routed/spoofed beacon to inject a device entry. | **Fixed.** `discover()` now drops beacons whose packet source address fails the local-link guard (`beacon_source_is_on_link`); test `only_on_link_sources_are_trusted_for_beacons` added. |
-| F-05 | Medium | `services/aether-connect/src/server.rs` | Pending pairings were kept in an unbounded map with no expiry, and wrong-code attempts had no cross-handshake throttle, so a local attacker could brute-force the six-digit code or exhaust memory. | **Fixed.** Pending entries expire after 120 s (pruned on each `PAIR`, rechecked on `CONFIRM`), at most 32 may exist at once, and every wrong `CONFIRM` waits 250 ms before replying. Tests `expired_pairing_entries_are_pruned` and `pending_constants_are_bounded` added. Residual: no per-IP ban; at 5 attempts per handshake and ≥ 250 ms per wrong code, guessing costs ≥ 1.25 s per handshake while the listener runs. Low residual, accepted. |
-| F-06 | Low | `services/aether-connect/src/transfer.rs` | `.part` files were opened with plain `OpenOptions`; a symlink pre-planted at `<name>.part` in the receive directory (same user only) could redirect the write. | **Fixed.** Both receive paths use `open_receive_file`, which sets `O_NOFOLLOW` on Unix (`custom_flags(0o400000)`); test `receive_file_refuses_a_symlink_at_the_part_path` added. Final rename replaces a symlink rather than following it. |
-| F-07 | Low | `services/aether-connect/src/link.rs` | `is_on_link` accepted any hostname starting with `aether-` as on-link. | **Fixed.** Only private/link-local/loopback IPs, `.local`/`.lan` names, and the `bluetooth:`/`qr:` transport prefixes are accepted; tests updated (`aether-peer` rejected). |
-| F-08 | False positive (scanner) | `shell/src/clipboard.rs`, `shell/src/devconsole.rs` (and history) | `gitleaks` reported a GitHub-PAT-shaped string (`ghp_…`) in redaction test fixtures. It is a synthetic fixture, not a credential. | **Closed.** Fixtures now build the string at run time so no token-shaped literal sits in the tree; the historical fixture value is allowlisted in `.gitleaks.toml` with its explanation. History was not rewritten. |
-| F-09 | False positive (scanner) | `evidence/qemu-*.log`, `evidence/qemu-*-serial-clean.txt`, `release/b2-2026-12-17/qa/failure/serial.log` | `gitleaks` flagged `autogenerated kernel key: …` lines in VM serial logs. This is the Linux kernel's boot-time keyring id, not a secret or credential. | **Closed.** Allowlisted in `.gitleaks.toml` for the evidence paths only. |
-| F-10 | Informational (unmaintained) | `shell/Cargo.lock` | RUSTSEC-2026-0543 `chrono` (direct shell dependency), RUSTSEC-2024-0436 `paste`, RUSTSEC-2026-0192 `ttf-parser`, RUSTSEC-2026-0371 `zbus_names`, RUSTSEC-2026-0370 `zvariant`, RUSTSEC-2026-0372 `zvariant_derive` (transitive via egui/accesskit/atspi). No known vulnerability, "unmaintained" warnings only. | **Open — informational.** Not exploitable by itself. Mitigation: `chrono` only formats timestamps in the shell; transitive crates come from the pinned egui/atspi stack and are not reachable with untrusted input. Owner: dependency refresh with the egui/accesskit stack in B10. |
-| F-11 | Low | `docs/THREAT_MODEL.md`, firewall/AppArmor defaults | `docs/THREAT_MODEL.md` did not describe the installer, rescue environment, package-install privilege prompts or B9 Connect hardening. The nftables hook comment referred to a non-existent `aether-firewall.service`. | **Fixed.** Threat model extended; hook comment corrected to describe the firewall UI toggle. |
-| F-12 | Low (residual) | image defaults | AppArmor service is enabled by the defaults hook when `/etc/apparmor.d` exists, but only base-system profiles plus the written-but-unloaded AI profile exist; no profile ships for `aether-connect`, `aether-rescue` or `aether-installer`. | **Recorded.** Those commands run as the user (connect) or as explicit short-lived root tools with fixed argv; AppArmor enforcement and the printing/firewall UI toggle were not exercised in a fresh guest. Owner: B10 release hardening. |
-| F-13 | Low (residual) | Connect listener | The listener handles one session at a time with 10 s handshake / 60 s read timeouts; a stalled client can block pairing while `listen` runs. | **Recorded.** Listener is short-lived and opt-in, never a daemon; timeouts bound each stall. Owner: connect maintainer if a persistent service is ever added. |
+| ID | Severity | Area | Evidence | Impact | Fix / status |
+| --- | --- | --- | --- | --- | --- |
+| M-01 | Critical | Live credentials | `build/live/auto/config` lines 35-36 had `user-password=aether`; `0100-aether-branding.hook.chroot` wrote a fixed SHA-512 hash of `aether` and `NOPASSWD: ALL`; `aether-session` printed the password; QA scripts repeated it | Anyone booting the ISO got a public password, desktop autologin and passwordless sudo; a shipped default credential and root-equivalent live control | **Fixed at source.** Removed the fixed hash and `user-password=` from both live and failsafe arguments. The live account is locked with `usermod -p '!'`. greetd still starts the desktop by `initial_session`; the VT2 recovery console gets an explicit `agetty --autologin aether` drop-in. Removed the password hint from `aether-session`. Removed hardcoded live passwords from QA helpers (they now require `AETHER_QA_PASSWORD` for a test image). Updated `check-boot-assets.sh`, `tests/test_rescue.py`, `docs/AETHER_CONNECT.md` and related tests. **Verified:** 197 boot-asset checks pass; Gitleaks clean. **NOT TESTED:** a fresh ISO boot; the live-only `NOPASSWD` sudo remains by design for the installer/doctor on the auto-logged-in live user, and is removed on install. |
+| M-02 | High | Aether Connect pairing | `server.rs` derived the code from public handshake data and sent `code=...` to the client; `naming.rs` enabled `files` by default; listener bound all interfaces | A LAN peer could self-pair and, with default `files`, push or replace files without a person at the listening device approving | **Fixed at source.** The listener now generates a random six-digit code from the OS RNG (`getrandom`), prints it only on the listener terminal and never sends it over the connection. `pair` returns `pairing=started`; the user reads the code on the listening device and types it into `confirm`. Off-link peers are rejected at accept time. Default capabilities are now `battery` only; file transfer needs separate opt-in on both sides. Shell UI/engine no longer display or auto-compare a client-supplied code. **Verified:** loopback test asserts no code in client output, wrong-code refusal, right-code pairing, battery-only default and explicit peer file enablement; 24 unit + 2 loopback + 130 self-test checks pass. **NOT TESTED:** real second device, phone, Bluetooth/mDNS, or an opened firewall port. |
+| M-03 | High | Shell dependencies (`quick-xml`) | OSV/RUSTSEC-2026-0194 and -0195, CVSS 7.5, `quick-xml 0.30.0` via `zbus_xml 4.0.0` / `zbus-lockstep` / `atspi-common` / `accesskit_unix` | High-severity XML parser DoS if hostile XML reaches the parser; B9 judged the runtime path unreachable, but the vulnerable version remained in the lock | **Fixed at source.** Vendored `vendor/zbus_xml` (MIT, source 4.0.0 unchanged except error enum addition) and changed its `quick-xml` dependency to 0.41; added `[patch.crates-io]` in `shell/Cargo.toml`. `shell/Cargo.lock` now contains only `quick-xml 0.41.0`; OSV reports no `quick-xml` advisory. **Verified:** vendored crate compiles; shell check/build passes on host; OSV after-fix scan has 0 High. **NOT TESTED:** full Linux-target build of the shell (target not installed locally; run CI/ISO build). |
+| M-04 | High | First-boot wizard account step | `welcome.rs` accepted 4-character passwords, had no confirmation field, and `apply_account` returned `Ok` without change on an installed system; completion stored `Prefs::default()`; privacy Accept did not record anything | Users could believe an account password was set or changed when nothing happened; a weak password could be accepted; social/UX false assurance | **Fixed for the security impact; product gaps remain.** Minimum password is 8 characters; added a Confirm password field with mismatch blocking; completion saves the loaded preferences rather than silently resetting them; privacy Accept records `privacy_accepted = true`. Installer and Calamares now write `/etc/aether/installed`. On an installed marked system the wizard requires the current account name and verifies the password through PAM (`auth::verify_account_password`) instead of claiming to change it; on live it still uses `sudo -n chpasswd` on stdin. `WelcomeState` starts with the real current account name. **Verified:** 393 interaction checks pass including short password, mismatch, valid advance; boot assets and install tests pass. **NOT TESTED:** PAM verification on a real installed system (no new ISO/VM run). **Remaining product gaps:** language, keyboard, Wi-Fi, privacy/AI and appearance choices are still not applied to system configuration; installed account creation is done by the installer, not the wizard. |
+| M-05 | Medium | Session logs and failure temp file | `tmpfiles.d` created logs mode `0666`; `aether-session` wrote `/tmp/aether-fail.txt` then root read and appended it to `/etc/issue`; `aether-doctor` ran `chmod 0666` | Any local user could tamper with/fill logs; predictable temp path could be pre-created/symlinked before the root append; diagnostic logs were world-readable/writable | **Fixed at source.** Logs are now `0660 root:aether` (only the live user group can write; installed users fall back to their XDG runtime log). The failure path pipes text directly to `sudo -n tee -a /etc/issue`; the `/tmp` file is gone. Doctor truncation no longer runs `chmod 0666`. **Verified:** shellcheck clean, boot assets pass, 197 checks; `sh -n` passes. **NOT TESTED:** live boot log permissions in a fresh guest. |
+| M-06 | Medium | AI runtime download | `ai/scripts/fetch-runtime.py` had no archive SHA-256/byte pin, called dynamic `urllib` URLs and `zipfile.extractall` | A compromised or redirected release asset, or a malicious archive member, could write outside the runtime directory | **Fixed at source.** One asset is pinned by name, byte size (`25,611,578`) and SHA-256 (computed from the existing local runtime archive); URLs must be HTTPS on `github.com` or `huggingface.co`; new `safe_extract` rejects absolute paths, `..`, backslashes, drive/colon names and symlinks, and checks each resolved target stays under the destination. **Verified:** local hash/byte check and extraction self-check pass; changed-file Semgrep 0; py_compile passes. **Note:** the hash is pinned from the local artifact; an independent fetch from GitHub was not re-run in this pass. |
+| M-07 | Medium | Aether Connect availability / receive directory | Single-threaded session loop; 16 GB per-file cap; paired device can replace a same-named verified file in `received/` without a per-transfer prompt | One stalled peer can block the listener until timeout; a paired file-enabled peer can consume disk up to the per-file cap or overwrite a same-named received file | **Partly fixed / accepted residual.** Off-link peers are rejected; file transfer is now opt-in on both sides (`battery` only by default), reducing the default exposed surface. The single-threaded listener and per-transfer prompt/disk quota remain open design residuals. **NOT TESTED:** DoS or disk-fill against a live listener. |
+| M-08 | Medium | CI and build supply chain | `.github/workflows/gate.yml` used mutable action tags; `bootstrap-debian.sh` fetches rustup via script without a checksum; `build-iso.sh` clones COSMIC repos at version tags | A moved tag/script could change what CI or an optional build path runs | **Mostly fixed.** Pinned `actions/checkout@11d5960a...` (v4), `actions/cache@0057852b...` (v4) and `dtolnay/rust-toolchain@e3de266d...` (stable branch commit) after resolving with `git ls-remote`. Confirmed `build-iso.sh` already uses version tags `epoch-1.12.0` and `1.12.0` (not moving branches); corrected the Stage 4 note. **Residual:** developer bootstrap still downloads `sh.rustup.rs` without a checksum; record as low/medium supply-chain residual for developer hosts, not the ISO build. |
+| M-09 | Low | AI local server and AppArmor | llama-server binds `127.0.0.1` with no local auth; `ai/packaging/apparmor/usr.bin.aether-ai` names `/usr/bin/aether` and is not installed by the live build | Any local process can consume local model CPU; AppArmor does not confine the AI daemon in the image | **Open / residual.** Loopback-only binding is the correct network boundary; no authentication added. AppArmor profile packaging/path mismatch remains **NOT TESTED** and effectively absent unless installed and fixed. |
+| M-10 | Low | QA test helpers | `qa-b2.py` line 274 default login and QA drivers repeated live credentials/boot arguments | Hardcoded live credentials lived in test scripts and were a true Semgrep secret warning; stale tests could mask the live credential fix | **Fixed at source.** Removed `user-password=aether` from QA boot arguments and hardcoded live passwords from drivers; QA helpers read `AETHER_QA_PASSWORD`/`AETHER_QA_USER` and return failure without a test image credential. **NOT TESTED:** QA scripts were not run; the new live image has no password, so serial-login QA scripts need rework or a separate test image before live QA can run again. |
+| M-11 | Low | Calamares shell process | `shellprocess.conf` expanded `${USER}` unquoted into a shell command string | Relied on Calamares username validation to prevent shell interpretation | **Fixed at source.** `shellprocess.conf` now passes `"${USER}"` quoted. **Verified:** `tests.test_install` passes (11 tests). |
+| M-12 | Info | Firewall/AppArmor management | Default nftables drops unsolicited inbound; mDNS allow set exists; shell has no firewall-rule UI; AppArmor only enabled if present | Operational gap, not a bypass: users cannot open/close a trusted port from Aether Settings, and app confinement is thin | **Open gap, recorded.** Firewall default-deny remains; no firewall UI or Aether AppArmor profile was added in this security pass. |
 
-## Manual checklist (verified controls)
+## Dependency advisories after fixes
 
-- **Fixed argument lists, no shell strings.** `aether-installer`,
-  `aether-rescue`, `calamares-post.sh`, `aether-installer-launcher`,
-  `shell/src/store.rs` (APT via `pkexec` with fixed argv), Welcome
-  `apply_account` (`sudo -n chpasswd`, password on stdin), and
-  `services/aether-connect` commands use `Command::new(program).args([...])`
-  with no string shell. The user-facing terminal and the fixed literal
-  `sh -c "command -v xdpyinfo …"` in capture-studio probing are the only `sh`
-  uses and take no untrusted input; scripted self-tests assert no action runs
-  through `sh -c`/`bash -c`.
-- **Path traversal.** Connect names must be one plain basename (`is_safe_name`),
-  device ids are validated (`is_valid_id`), fetch canonicalises and requires
-  `starts_with(outbox)`, rescue refuses mounted devices and validates its export
-  directory, installer refuses partitions/mounted/live/undersized disks.
-- **Permissions.** Connect identity, pending and device files are 0600 in 0700
-  directories (atomic temp-file writes, checked by test). Installer secret
-  files must be 0600; `/etc/crypttab` is 0600; the generated nftables config is
-  0644.
-- **No secrets in logs or process lists.** LUKS passphrase goes to
-  `cryptsetup --key-file -` on stdin; `chpasswd` reads stdin; installer/connect
-  never print passphrases; Connect prints the pairing code to stdout as the
-  documented UI channel, not to a log file; clipboard/devconsole redact
-  secrets; shell self-tests and AI privacy tests check logging policy.
-- **No telemetry.** No analytics, crash upload or usage ping exists in
-  first-party code; the AI package has no network client (AI tests); outbound
-  network actions are explicit user commands (`apt-get`, `curl` for signed
-  extension repositories, package downloads). `tests/run-all.sh` secrets scan
-  and `scripts/check-release-artifacts.sh` pass.
-- **Secure defaults.** Installed system: live passwordless sudoers file
-  `010-live-user` and any `NOPASSWD` files are removed and sudoers is checked
-  with `visudo -cf` before removal; live user is removed when a different user
-  is created; root is locked; Calamares users use the `sudo` group with no
-  autologin. Live media keeps passwordless sudo for the live user only, as
-  designed. nftables default-deny input/forward is written to
-  `/etc/nftables.conf` and `nftables.service` is enabled by the defaults hook;
-  the B7 guest probe saw its drop log for UDP 41337.
-- **Package verification.** APT uses signed `Release`/`InRelease` metadata; no
-  `trusted=yes`, `AllowUnauthenticated`, `allow-unauthenticated` or `apt-key`
-  is present in `build/`, `scripts/`, `docs/INSTALL.md` or
-  `docs/THREAT_MODEL.md`; the shell Store never passes insecure flags and
-  reports unauthenticated origins honestly.
-- **Kiln/Klim exclusion.** `tests/test_no_kiln_klim.py` scans tracked
-  non-Markdown files for `kiln` or `klim` (case-insensitive, whole words) and
-  is wired into `tests/run-all.sh`.
+From `osv-results-after-fix.json`: 9 package entries, 0 Critical, 0 High, 1 Medium, 8 Unknown.
 
-## Residual risks and what was not tested
+- `services/aether-connect`: `snow 0.10.0` RUSTSEC-2026-0626, CVSS 4.8 (fixed upstream 0.10.2). **Open medium, mitigated.** The service pins `=0.10.0`; the WSL ISO build host has rustc 1.85.1 and B9 recorded the fixed release requires rustc 1.87, so the pin was not bumped in this pass. Mitigations: one fresh Noise IK handshake per connection dropped on error (no chosen-input retry), listener is short-lived/opt-in, pending entries expire after 120 s and cap at 32, wrong codes are delayed and server-authoritative, pairing now requires the listener's random code, and file transfer is opt-in. Next step: upgrade the build toolchain and bump snow to 0.10.2/0.10.3 before release qualification.
+- `curve25519-dalek 4.1.3` RUSTSEC-2026-0620 (both lock files): AVX-512-only backend bug; current stable builds do not compile that backend, X25519 is unaffected. **Open low**; fixed only through the same toolchain/dependency refresh.
+- Unmaintained crates: `chrono 0.4.45`, `paste 1.0.15`, `ttf-parser 0.25.1`, `zbus_names 3.0.0`, `zvariant 4.2.0`, `zvariant_derive 4.2.0` (8 entries). **Open informational**; no known exploit, from the pinned egui/accesskit stack.
 
-- The B9 source changes (Connect hardening, fixture change, hook comment) are
-  not in the repacked `/srv/aether-b8/aetheros-b8.iso`; the WSL Linux build and
-  QEMU evidence predate them. The Connect crate tests pass on WSL Debian 13.5
-  (25 unit tests including the new symlink test + 2 loopback tests) and the
-  host gate runs them on Windows.
-- Firewall policy enforcement was observed indirectly in the B7 guest (drop
-  log); the printing/mDNS toggle UI, AppArmor enforcement and a fresh image
-  with B9 changes are TARGET-UNVERIFIED.
-- Secure Boot signing follow-up (19 December 2026): the vendor chain
-  (Microsoft-signed shim -> Debian-signed GRUB/kernel) is verified; the signed
-  ISO copy adds local AetherOS MOK signatures on GRUB/kernel/`efi.img` plus a
-  detached Ed25519 release signature. QEMU/KVM OVMF Secure Boot passed on both
-  the unsigned baseline and the signed copy. Physical Secure Boot, the MOK
-  enrolment screen, installed-system Secure Boot and production key custody
-  remain NOT TESTED; the unsigned baseline stays unsigned. Evidence:
-  `release/secure-boot-2026-12-19/REPORT.md`, `docs/SECURE_BOOT_SIGNING.md`.
-- No real second device, phone, avahi daemon or opened firewall port was
-  exercised for Connect; Bluetooth/mDNS/inter-machine behaviour is NOT TESTED.
-- The dependency advisories F-01, F-03 and F-10 stay open until the build
-  toolchain (rustc ≥ 1.87/1.88) and the egui/accesskit stack are refreshed;
-  none is critical or high in the shipped configuration.
+## What remains NOT TESTED or incomplete
+
+- No fresh ISO was built from these changes; no QEMU boot, installer run or first-boot PAM verification was run. M-01/M-04/M-05 live/installed behaviour is source- and unit-checked only.
+- No physical hardware, Secure Boot/MOK enrollment, suspend/resume, audio/network/GPU hardware, or production signing keys were tested.
+- Aether Connect real two-device, phone, Bluetooth, mDNS, firewall-opened-port and DoS behaviour remain **NOT TESTED**; only loopback and unit tests ran.
+- Linux-target shell compilation with the vendored `quick-xml 0.41` path was not run on this host; CI/ISO build must confirm it.
+- M-04 still has non-security functional gaps: wizard language/keyboard/Wi-Fi/privacy/AI/appearance choices are not applied to system configuration.
+- M-07, M-08 developer bootstrap checksum, M-09 AppArmor/AI local auth, and M-12 firewall UI remain residual or open.
+- Live media still auto-logs in the live user (desktop and VT2) with live-only passwordless sudo so installation/rescue work without a credential; the installed system removes the passwordless rule and locks root. This is the designed live-media trust model, not a shipped password, but it means physical access to a booted live ISO is root-equivalent.
+
+## Stage 5 done-when
+
+The report is delivered in this file and the final response. All Critical and High findings (M-01, M-02, M-03, M-04 security impact) have source fixes with regression checks and fresh scan evidence, with the explicit caveats above that no rebuilt image, Linux-target build, or hardware was available to test them end to end. No finding is marked verified beyond what the listed commands actually showed.

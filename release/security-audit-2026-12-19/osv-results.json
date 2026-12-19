@@ -1,0 +1,953 @@
+{
+  "results": [
+    {
+      "source": {
+        "path": "/mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/services/aether-connect/Cargo.lock",
+        "type": "lockfile"
+      },
+      "packages": [
+        {
+          "package": {
+            "name": "curve25519-dalek",
+            "version": "4.1.3",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/curve25519-dalek@4.1.3"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0620"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0620"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [
+                      "crypto-failure"
+                    ],
+                    "cvss": null,
+                    "informational": null,
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0620.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [
+                        "x86_64"
+                      ],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "curve25519-dalek",
+                    "purl": "pkg:cargo/curve25519-dalek"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "1.1.0"
+                        },
+                        {
+                          "fixed": "5.1.0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "## Summary\n\nAny user using the AVX-512 backend of `curve25519-dalek` could have produced incorrect outputs on computations involving a scalar multiplication on an attacker-chosen Edwards or Ristretto point. This affects all versions of `curve25519-dalek` in the range `1.1.0–5.0.0`, inclusive. No other backends are affected: `serial`, `fiat`, and `simd` (AVX2) are all fine.\n\n## Who Is Affected\n\nAnyone who used `curve25519-dalek` with the AVX-512 backend. Here is how that would happen, based on crate version:\n\n|Version|How AVX-512 backend is enabled|\n|-------|----------------------|\n|`5.0.0` | The crate must be compiled with `--cfg curve25519_dalek_backend=\"avx512\"` or built with `target_feature=+avx512ifma,+avx512vl` (or `-C target-cpu=native` on an AVX-512 target) on `rustc` ≥ 1.89 or nightly. In addition, the CPU it's being run on must have those features (runtime selection) |\n|`4.2.0–5.0.0-rc.1` | The crate must be compiled with `--cfg curve25519_dalek_backend=\"unstable_avx512\"` on nightly. |\n|`4.0.0–4.1.3` | The crate must be compiled with nightly and the CPU it's being run on must have `avx512ifma` and `avx512vl` (i.e., runtime backend selection). |\n|`1.1.0–3.2.1` | The nightly-only `simd_backend` feature must be set and the build must have `target_feature=+avx512ifma` |\n\n## Impact\n\nOn the AVX-512 backend, Edwards or Ristretto computations including scalar multiplication with an attacker-chosen point could be made to be incorrect. No other backends are affected. x-only multiplication used in `x25519-dalek` is unaffected. `ed25519-dalek` _may_ be affected, though, in the worst case, a valid signature under an attacker-chosen public key would appear as invalid.\n\n## Workaround\n\nThe workaround depends on the version you're using:\n\n|Version|Workaround|\n|-------|----------|\n|`5.0.0` | Do not compile with `--cfg curve25519_dalek_backend=\"avx512\"` and do not build with `target_feature=+avx512ifma,+avx512vl` or `-C target-cpu=native` on an AVX-512 target. You can set `--cfg curve25519_dalek_backend=\"simd\"` instead. |\n|`4.2.0–5.0.0-rc.1` | Do not set `--cfg curve25519_dalek_backend=\"unstable_avx512\"`. Or compile on stable. |\n|`4.0.0–4.1.3` | Override the backend to `--cfg curve25519_dalek_backend=\"serial\"`, or compile on stable. |\n|`1.1.0–3.2.1` | Do not set the `simd_backend` feature. Or do not set `target_feature=+avx512ifma` or `-C target-cpu=native` on an AVX-512 target in the build. |\n\n## More Details\n\nA more complete writeup can be found at https://github.com/dalek-cryptography/curve25519-dalek/issues/934",
+              "id": "RUSTSEC-2026-0620",
+              "modified": "2026-11-29T16:45:02.223195995Z",
+              "published": "2026-11-29T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/curve25519-dalek"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0620.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/dalek-cryptography/curve25519-dalek/issues/934"
+                }
+              ],
+              "schema_version": "1.9.2",
+              "summary": "Scalar Multiplication Arithmetic Bug in AVX-512 Backend"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "snow",
+            "version": "0.10.0",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/snow@0.10.0"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0626"
+              ],
+              "aliases": [
+                "GHSA-hxgq-9wwm-g797",
+                "RUSTSEC-2026-0626"
+              ],
+              "max_severity": "4.8"
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [
+                      "denial-of-service",
+                      "crypto-failure"
+                    ],
+                    "cvss": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:L",
+                    "informational": null,
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0626.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "snow",
+                    "purl": "pkg:cargo/snow"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        },
+                        {
+                          "fixed": "0.9.7"
+                        },
+                        {
+                          "introduced": "0.10.0-0"
+                        },
+                        {
+                          "fixed": "0.10.2"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "aliases": [
+                "GHSA-hxgq-9wwm-g797"
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "In `snow` there is a rollback mechanism during the handshake phase to handle\nrecovery from bad inputs, but it didn't cover the cipher key state, leading\nto a Denial of Service attack with tampered (but unauthenticated) input.\n\nIf the protocol had logic to re-attempt the encryption phase with known or\nchosen inputs, a limited disclosure of a sealed public key (in the `XX`\npattern, for example) was possible.",
+              "id": "RUSTSEC-2026-0626",
+              "modified": "2026-12-01T17:15:02.635820186Z",
+              "published": "2026-11-30T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/snow"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0626.html"
+                },
+                {
+                  "type": "WEB",
+                  "url": "https://github.com/mcginty/snow/commit/1727bba89f9b576d17db102811ad50da51ef6af2"
+                }
+              ],
+              "schema_version": "1.9.2",
+              "severity": [
+                {
+                  "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:L",
+                  "type": "CVSS_V3"
+                }
+              ],
+              "summary": "`HandshakeState` error rollback does not restore the `CipherState`, leading to unauthenticated DoS and potential encrypted public key leak"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": {
+        "path": "/mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/shell/Cargo.lock",
+        "type": "lockfile"
+      },
+      "packages": [
+        {
+          "package": {
+            "name": "chrono",
+            "version": "0.4.45",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/chrono@0.4.45"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0543"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0543"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [],
+                    "cvss": null,
+                    "informational": "unmaintained",
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0543.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "chrono",
+                    "purl": "pkg:cargo/chrono"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "The chrono crate is unmaintained; all versions are affected.\n\nRecommended alternatives:\n\n- [jiff](https://crates.io/crates/jiff)\n- [time](https://crates.io/crates/time)",
+              "id": "RUSTSEC-2026-0543",
+              "modified": "2026-11-17T10:15:02.344223779Z",
+              "published": "2026-09-14T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/chrono"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0543.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/chronotope/chrono/issues/1768"
+                }
+              ],
+              "schema_version": "1.9.2",
+              "summary": "chrono is unmaintained"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "curve25519-dalek",
+            "version": "4.1.3",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/curve25519-dalek@4.1.3"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0620"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0620"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [
+                      "crypto-failure"
+                    ],
+                    "cvss": null,
+                    "informational": null,
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0620.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [
+                        "x86_64"
+                      ],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "curve25519-dalek",
+                    "purl": "pkg:cargo/curve25519-dalek"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "1.1.0"
+                        },
+                        {
+                          "fixed": "5.1.0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "## Summary\n\nAny user using the AVX-512 backend of `curve25519-dalek` could have produced incorrect outputs on computations involving a scalar multiplication on an attacker-chosen Edwards or Ristretto point. This affects all versions of `curve25519-dalek` in the range `1.1.0–5.0.0`, inclusive. No other backends are affected: `serial`, `fiat`, and `simd` (AVX2) are all fine.\n\n## Who Is Affected\n\nAnyone who used `curve25519-dalek` with the AVX-512 backend. Here is how that would happen, based on crate version:\n\n|Version|How AVX-512 backend is enabled|\n|-------|----------------------|\n|`5.0.0` | The crate must be compiled with `--cfg curve25519_dalek_backend=\"avx512\"` or built with `target_feature=+avx512ifma,+avx512vl` (or `-C target-cpu=native` on an AVX-512 target) on `rustc` ≥ 1.89 or nightly. In addition, the CPU it's being run on must have those features (runtime selection) |\n|`4.2.0–5.0.0-rc.1` | The crate must be compiled with `--cfg curve25519_dalek_backend=\"unstable_avx512\"` on nightly. |\n|`4.0.0–4.1.3` | The crate must be compiled with nightly and the CPU it's being run on must have `avx512ifma` and `avx512vl` (i.e., runtime backend selection). |\n|`1.1.0–3.2.1` | The nightly-only `simd_backend` feature must be set and the build must have `target_feature=+avx512ifma` |\n\n## Impact\n\nOn the AVX-512 backend, Edwards or Ristretto computations including scalar multiplication with an attacker-chosen point could be made to be incorrect. No other backends are affected. x-only multiplication used in `x25519-dalek` is unaffected. `ed25519-dalek` _may_ be affected, though, in the worst case, a valid signature under an attacker-chosen public key would appear as invalid.\n\n## Workaround\n\nThe workaround depends on the version you're using:\n\n|Version|Workaround|\n|-------|----------|\n|`5.0.0` | Do not compile with `--cfg curve25519_dalek_backend=\"avx512\"` and do not build with `target_feature=+avx512ifma,+avx512vl` or `-C target-cpu=native` on an AVX-512 target. You can set `--cfg curve25519_dalek_backend=\"simd\"` instead. |\n|`4.2.0–5.0.0-rc.1` | Do not set `--cfg curve25519_dalek_backend=\"unstable_avx512\"`. Or compile on stable. |\n|`4.0.0–4.1.3` | Override the backend to `--cfg curve25519_dalek_backend=\"serial\"`, or compile on stable. |\n|`1.1.0–3.2.1` | Do not set the `simd_backend` feature. Or do not set `target_feature=+avx512ifma` or `-C target-cpu=native` on an AVX-512 target in the build. |\n\n## More Details\n\nA more complete writeup can be found at https://github.com/dalek-cryptography/curve25519-dalek/issues/934",
+              "id": "RUSTSEC-2026-0620",
+              "modified": "2026-11-29T16:45:02.223195995Z",
+              "published": "2026-11-29T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/curve25519-dalek"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0620.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/dalek-cryptography/curve25519-dalek/issues/934"
+                }
+              ],
+              "schema_version": "1.9.2",
+              "summary": "Scalar Multiplication Arithmetic Bug in AVX-512 Backend"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "paste",
+            "version": "1.0.15",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/paste@1.0.15"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2024-0436"
+              ],
+              "aliases": [
+                "RUSTSEC-2024-0436"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [],
+                    "cvss": null,
+                    "informational": "unmaintained",
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2024-0436.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "paste",
+                    "purl": "pkg:cargo/paste"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "The creator of the crate `paste` has stated in the [`README.md`](https://github.com/dtolnay/paste/blob/master/README.md) \nthat this project is not longer maintained as well as archived the repository\n\n## Possible Alternative(s)\n\n- [`pastey`]: a fork of paste and is aimed to be a drop-in replacement with additional features for paste crate\n- [`with_builtin_macros`]: crate providing a [superset of `paste`'s functionality including general `macro_rules!` eager expansions](https://docs.rs/with_builtin_macros/0.1.0/with_builtin_macros/macro.with_eager_expansions.html)  and `concat!`/`concat_idents!` macros\n\n[`pastey`]: https://crates.io/crates/pastey\n[`with_builtin_macros`]: https://crates.io/crates/with_builtin_macros",
+              "id": "RUSTSEC-2024-0436",
+              "modified": "2026-01-27T22:03:15.694766Z",
+              "published": "2024-10-07T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/paste"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2024-0436.html"
+                },
+                {
+                  "type": "WEB",
+                  "url": "https://github.com/dtolnay/paste"
+                }
+              ],
+              "schema_version": "1.7.3",
+              "summary": "paste - no longer maintained"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "quick-xml",
+            "version": "0.30.0",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/quick-xml@0.30.0"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0194"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0194"
+              ],
+              "max_severity": "7.5"
+            },
+            {
+              "ids": [
+                "RUSTSEC-2026-0195"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0195"
+              ],
+              "max_severity": "7.5"
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [
+                      "denial-of-service"
+                    ],
+                    "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+                    "informational": null,
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0194.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "quick-xml",
+                    "purl": "pkg:cargo/quick-xml"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        },
+                        {
+                          "fixed": "0.41.0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "`BytesStart::attributes()` returns an `Attributes` iterator which, by default\n(`with_checks(true)`), rejects a start tag that repeats an attribute name. For\neach attribute yielded, the iterator compared the new name against every name\nseen so far in the same tag using a linear scan, so a start tag with `N`\ndistinct attribute names cost `O(N²)` byte comparisons. There was no bound on\n`N` other than the size of the buffered start tag.\n\n## Impact\n\nAny code that parses untrusted XML and iterates a start tag's attributes with\nthe default duplicate check enabled can be made to spend CPU time quadratic in\nthe number of attributes on a single tag. Because the check is pure computation\nwith no `.await`/I/O, an I/O-based timeout on the consumer (for example a read\nor request timeout) cannot interrupt it while it runs.\n\nMeasured cost of a single start tag, release build:\n\n| Attributes on one tag | Time |\n|---|---|\n| 80,000  | ~6 s   |\n| 800,000 | ~10 min |\n\nThe cost grows with the square of the attribute count, so a start tag of a few\ntens of megabytes can stall a parsing thread for hours. No memory is exhausted\nand the parser does not crash; the effect is CPU exhaustion on the thread doing\nthe parsing: a single crafted start tag can pin a CPU core for minutes to hours,\ndenying service to that worker. A deployment that places a wall-clock bound on\nparsing, or confines it to a non-critical thread, may consider the availability\nimpact lower.\n\n## Affected code paths\n\n* `BytesStart::attributes()` / `Attributes` iterated with checks enabled (the\n  default), and `BytesStart::try_get_attribute`.\n* `NsReader`, which resolves namespaces by iterating a tag's attributes and so\n  reaches the same check internally.\n\nConsumers that iterate attributes with `.attributes().with_checks(false)` and do\nnot use `NsReader` are not affected.\n\nThis was reported as reachable by a remote, unauthenticated attacker in a\nreal-world RPKI relying party (NLnet Labs Routinator) via a crafted RRDP\n`snapshot.xml`.\n\n## Remediation\n\nUpgrade to `quick-xml \u003e= 0.41.0`, where the duplicate check keeps the linear\nscan for start tags with a small number of attributes and switches to an `O(1)`\nhash pre-filter above a threshold, making the whole tag `O(N)`. The reported\n`AttrError::Duplicated` positions are unchanged.\n\nIf upgrading is not possible and duplicate-name detection is not required,\ndisable it with `.attributes().with_checks(false)` (this does not help\n`NsReader` consumers, which have no equivalent opt-out before 0.41.0).",
+              "id": "RUSTSEC-2026-0194",
+              "modified": "2026-07-02T08:00:03.849273679Z",
+              "published": "2026-06-29T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/quick-xml"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0194.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/tafia/quick-xml/issues/969"
+                },
+                {
+                  "type": "WEB",
+                  "url": "https://github.com/tafia/quick-xml/pull/971"
+                },
+                {
+                  "type": "WEB",
+                  "url": "https://github.com/tafia/quick-xml/commit/07f3db8343cf152f5bc3483ef5b3164582489bea"
+                }
+              ],
+              "schema_version": "1.7.5",
+              "severity": [
+                {
+                  "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+                  "type": "CVSS_V3"
+                }
+              ],
+              "summary": "Quadratic run time when checking a start tag for duplicate attribute names"
+            },
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [
+                      "denial-of-service"
+                    ],
+                    "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+                    "informational": null,
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0195.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "quick-xml",
+                    "purl": "pkg:cargo/quick-xml"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        },
+                        {
+                          "fixed": "0.41.0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "`NsReader` resolves namespaces by calling `NamespaceResolver::push` for every\n`Start`/`Empty` event *before* the event is returned to the caller. `push`\niterated all `xmlns` / `xmlns:*` attributes on the start tag and, for each one,\nappended the prefix bytes to an internal buffer and pushed a `NamespaceBinding`\n(32 bytes on 64-bit) to an internal `Vec`, with no upper bound on the number of\ndeclarations.\n\n## Impact\n\nA start tag with `N` namespace declarations drove roughly `3×` the tag's byte\nsize in `NamespaceResolver` heap, allocated *inside* `quick-xml` before the\n`NsReader` consumer ever received the event and could inspect or reject it. A\nconsumer that bounds its *input* size therefore still cannot bound this\nallocation: an `M`-byte start tag yields on the order of `3 × M` bytes of\nresolver heap the caller never sees.\n\nOn untrusted XML this lets a remote, unauthenticated attacker force large heap\nallocations with a single start tag. With several `NsReader`s running\nconcurrently on independent inputs (a common server pattern), the allocations\nstack and can exhaust process memory, causing the operating system to kill the\nprocess (OOM). This was confirmed against a real-world RPKI relying party (NLnet\nLabs Routinator), where concurrent RRDP validation workers parsing a crafted\n`snapshot.xml` exceeded the memory limit and the process was OOM-killed.\n\n## Affected code paths\n\nConsumers using `NsReader` (which always calls `NamespaceResolver::push` before\nyielding `Start`/`Empty`), or calling `NamespaceResolver::push` directly. A plain\n`Reader` that does not perform namespace resolution is not affected.\n\n## Remediation\n\nUpgrade to `quick-xml \u003e= 0.41.0`. `NamespaceResolver::push` now rejects a start\ntag that declares more than `DEFAULT_MAX_DECLARATIONS_PER_ELEMENT` (256)\nnamespace bindings, returning the new `NamespaceError::TooManyDeclarations`\ninstead of allocating without limit. The limit is configurable via\n`NamespaceResolver::set_max_declarations_per_element` (use `usize::MAX` to\nrestore the previous unbounded behavior), and `NsReader::resolver_mut()` is\nprovided to reach it.\n\nThere is no clean workaround for `NsReader` consumers before 0.41.0, as the\nallocation happens inside the reader with no configuration knob to cap it.",
+              "id": "RUSTSEC-2026-0195",
+              "modified": "2026-07-02T09:00:04.037478193Z",
+              "published": "2026-06-29T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/quick-xml"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0195.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/tafia/quick-xml/issues/970"
+                },
+                {
+                  "type": "WEB",
+                  "url": "https://github.com/tafia/quick-xml/commit/7ca25266e94987210daa864889ab15c9332c8a2a"
+                }
+              ],
+              "schema_version": "1.7.5",
+              "severity": [
+                {
+                  "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+                  "type": "CVSS_V3"
+                }
+              ],
+              "summary": "Unbounded namespace-declaration allocation in `NsReader` enables memory-exhaustion denial of service"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "ttf-parser",
+            "version": "0.25.1",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/ttf-parser@0.25.1"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0192"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0192"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [],
+                    "cvss": null,
+                    "informational": "unmaintained",
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0192.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "ttf-parser",
+                    "purl": "pkg:cargo/ttf-parser"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "The author of `ttf-parser` has stated that the crate is unmaintained and will not receive further fixes (see the referenced issue).\n\n## Alternative(s)\n\n- [`skrifa`](https://crates.io/crates/skrifa), an actively maintained TrueType and OpenType font parsing crate, part of the Google Fonts \"oxidize\" (`fontations`) project.",
+              "id": "RUSTSEC-2026-0192",
+              "modified": "2026-06-29T21:15:04.384453633Z",
+              "published": "2026-06-28T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/ttf-parser"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0192.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/harfbuzz/ttf-parser/issues/217"
+                }
+              ],
+              "schema_version": "1.7.5",
+              "summary": "`ttf-parser` is unmaintained"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "zbus_names",
+            "version": "3.0.0",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/zbus_names@3.0.0"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0371"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0371"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [],
+                    "cvss": null,
+                    "informational": "unmaintained",
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0371.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "zbus_names",
+                    "purl": "pkg:cargo/zbus_names"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "The `zbus_names` crate is no longer maintained as a standalone crate.\n\nIt has been merged into [`zbus`](https://crates.io/crates/zbus) starting with version `6.0.0`, as its `names` module.\n\nUsers should migrate to [`zbus`](https://crates.io/crates/zbus), with its default features disabled if they only need the D-Bus name types.",
+              "id": "RUSTSEC-2026-0371",
+              "modified": "2026-10-17T15:30:02.407875527Z",
+              "published": "2026-10-16T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/zbus_names"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0371.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/z-galaxy/zbus/issues/2043"
+                }
+              ],
+              "schema_version": "1.9.0",
+              "summary": "`zbus_names` is unmaintained"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "zvariant",
+            "version": "4.2.0",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/zvariant@4.2.0"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0370"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0370"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [],
+                    "cvss": null,
+                    "informational": "unmaintained",
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0370.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "zvariant",
+                    "purl": "pkg:cargo/zvariant"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "The `zvariant` crate is no longer maintained as a standalone crate.\n\nIt has been merged into [`zbus`](https://crates.io/crates/zbus) starting with version `6.0.0`, as its `wire` module.\n\nUsers should migrate to [`zbus`](https://crates.io/crates/zbus), with its default features disabled if they only need the D-Bus wire format. Users of the GVariant format should migrate to [`zgvariant`](https://crates.io/crates/zgvariant).",
+              "id": "RUSTSEC-2026-0370",
+              "modified": "2026-10-17T15:30:02.390032532Z",
+              "published": "2026-10-16T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/zvariant"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0370.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/z-galaxy/zbus/issues/2043"
+                }
+              ],
+              "schema_version": "1.9.0",
+              "summary": "`zvariant` is unmaintained"
+            }
+          ]
+        },
+        {
+          "package": {
+            "name": "zvariant_derive",
+            "version": "4.2.0",
+            "ecosystem": "crates.io",
+            "purl": "pkg:cargo/zvariant_derive@4.2.0"
+          },
+          "groups": [
+            {
+              "ids": [
+                "RUSTSEC-2026-0372"
+              ],
+              "aliases": [
+                "RUSTSEC-2026-0372"
+              ],
+              "max_severity": ""
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "affected": [
+                {
+                  "database_specific": {
+                    "categories": [],
+                    "cvss": null,
+                    "informational": "unmaintained",
+                    "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0372.json"
+                  },
+                  "ecosystem_specific": {
+                    "affected_functions": null,
+                    "affects": {
+                      "arch": [],
+                      "functions": [],
+                      "os": []
+                    }
+                  },
+                  "package": {
+                    "ecosystem": "crates.io",
+                    "name": "zvariant_derive",
+                    "purl": "pkg:cargo/zvariant_derive"
+                  },
+                  "ranges": [
+                    {
+                      "events": [
+                        {
+                          "introduced": "0.0.0-0"
+                        }
+                      ],
+                      "type": "SEMVER"
+                    }
+                  ]
+                }
+              ],
+              "database_specific": {
+                "license": "CC0-1.0"
+              },
+              "details": "The `zvariant_derive` crate is no longer maintained as a standalone crate.\n\nIts derive macros are provided by [`zbus`](https://crates.io/crates/zbus) starting with version `6.0.0`.\n\nUsers should migrate to [`zbus`](https://crates.io/crates/zbus), with its default features disabled if they only need the D-Bus wire format.",
+              "id": "RUSTSEC-2026-0372",
+              "modified": "2026-10-17T15:30:02.394812511Z",
+              "published": "2026-10-16T12:00:00Z",
+              "references": [
+                {
+                  "type": "PACKAGE",
+                  "url": "https://crates.io/crates/zvariant_derive"
+                },
+                {
+                  "type": "ADVISORY",
+                  "url": "https://rustsec.org/advisories/RUSTSEC-2026-0372.html"
+                },
+                {
+                  "type": "REPORT",
+                  "url": "https://github.com/z-galaxy/zbus/issues/2043"
+                }
+              ],
+              "schema_version": "1.9.0",
+              "summary": "`zvariant_derive` is unmaintained"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "experimental_config": {
+    "licenses": {
+      "summary": false,
+      "allowlist": null
+    }
+  }
+}

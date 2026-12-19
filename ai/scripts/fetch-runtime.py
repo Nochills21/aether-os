@@ -22,12 +22,14 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".runtime"
@@ -38,11 +40,13 @@ MANIFEST = RUNTIME / "manifest.json"
 # --- pinned artefacts -------------------------------------------------------
 LLAMA_TAG = "b13004"
 LLAMA_REPO = "ggml-org/llama.cpp"
-# Preference order; the first asset present in the release wins.
-LLAMA_ASSET_PREFERENCE = (
-    f"llama-{LLAMA_TAG}-bin-win-avx2-x64.zip",
-    f"llama-{LLAMA_TAG}-bin-win-cpu-x64.zip",
-)
+# One asset, pinned by name, size and SHA-256. A release asset is not trusted
+# just because the tag is fixed: the archive must match these bytes before it
+# is unpacked.
+LLAMA_ASSET = f"llama-{LLAMA_TAG}-bin-win-cpu-x64.zip"
+LLAMA_SHA256 = "b77d931d78768aa0647e55a594d1fe3edb94f515d57c753e6e7e7c7d85820b94"
+LLAMA_BYTES = 25_611_578
+ALLOWED_DOWNLOAD_HOSTS = {"github.com", "huggingface.co"}
 
 MODEL_REPO = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
 MODEL_FILE = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
@@ -52,6 +56,13 @@ MODEL_BYTES = 1_117_320_736
 MODEL_LICENSE = "Apache-2.0"
 
 UA = {"User-Agent": "aetheros-fetch/1.0"}
+
+
+def check_download_url(url: str) -> None:
+    """Accept only HTTPS URLs on the two pinned release hosts."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_DOWNLOAD_HOSTS:
+        raise SystemExit(f"refusing download from unexpected URL: {url}")
 
 
 def sha256_file(path: Path) -> str:
@@ -64,10 +75,15 @@ def sha256_file(path: Path) -> str:
 
 def release_assets() -> dict[str, str]:
     url = f"https://api.github.com/repos/{LLAMA_REPO}/releases/tags/{LLAMA_TAG}"
+    check_download_url(url)
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    # check_download_url() pins HTTPS and the allowed hosts above.
+    with urllib.request.urlopen(req, timeout=60) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         data = json.load(resp)
-    return {a["name"]: a["browser_download_url"] for a in data["assets"]}
+    assets = {a["name"]: a["browser_download_url"] for a in data["assets"]}
+    for asset_url in assets.values():
+        check_download_url(asset_url)
+    return assets
 
 
 def _download_once(url: str, part: Path, expected_bytes: int | None) -> None:
@@ -79,8 +95,10 @@ def _download_once(url: str, part: Path, expected_bytes: int | None) -> None:
     if have:
         headers["Range"] = f"bytes={have}-"
         print(f"  resuming at {have / 2**20:.0f} MB")
+    check_download_url(url)
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=120) as resp:
+    # check_download_url() rejected non-HTTPS and non-allowlisted hosts above.
+    with urllib.request.urlopen(req, timeout=120) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         status = getattr(resp, "status", 200)
         if have and status != 206:
             # Server ignored the range; start over rather than append a duplicate.
@@ -107,6 +125,7 @@ def download(url: str, dest: Path, expected_bytes: int | None = None, attempts: 
     the truncated file hashed differently, so this loops until the byte count
     matches rather than renaming whatever arrived.
     """
+    check_download_url(url)
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + ".part")
     for attempt in range(1, attempts + 1):
@@ -147,26 +166,61 @@ def verify_model() -> bool:
     return ok
 
 
+def safe_extract(zip_path: Path, dest: Path) -> None:
+    """Extract a trusted archive member by member, refusing path escapes."""
+    dest = dest.resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as zf:
+        for info in zf.infolist():
+            raw = info.filename
+            name = PurePosixPath(raw)
+            if (
+                not raw
+                or name.is_absolute()
+                or ".." in name.parts
+                or "\\" in raw
+                or ":" in raw
+            ):
+                raise SystemExit(f"refusing unsafe archive path: {raw!r}")
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                raise SystemExit(f"refusing symlink in archive: {raw!r}")
+            target = (dest / Path(*name.parts)).resolve()
+            if target != dest and dest not in target.parents:
+                raise SystemExit(f"refusing archive path outside {dest}: {raw!r}")
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as source, target.open("wb") as output:
+                shutil.copyfileobj(source, output)
+
+
 def ensure_llama() -> bool:
     server = LLAMA_DIR / "llama-server.exe"
     if server.exists():
         print(f"llama.cpp present: {server}")
         return True
     assets = release_assets()
-    name = next((n for n in LLAMA_ASSET_PREFERENCE if n in assets), None)
-    if name is None:
-        print("no suitable Windows asset in release; available:")
+    if LLAMA_ASSET not in assets:
+        print("pinned Windows asset missing from release; available:")
         for n in sorted(assets):
             if "win" in n:
                 print("  ", n)
         return False
-    zip_path = RUNTIME / name
-    print(f"downloading {name} ...")
-    download(assets[name], zip_path)
+    zip_path = RUNTIME / LLAMA_ASSET
+    print(f"downloading {LLAMA_ASSET} ...")
+    download(assets[LLAMA_ASSET], zip_path, LLAMA_BYTES)
+    actual = sha256_file(zip_path)
+    print(f"archive sha256: {actual}")
+    if actual.lower() != LLAMA_SHA256.lower():
+        zip_path.unlink(missing_ok=True)
+        print(f"expected:      {LLAMA_SHA256}")
+        print("llama archive verify: FAIL (download removed)")
+        return False
+    print("llama archive verify: PASS")
     print(f"downloaded {zip_path.stat().st_size / 2**20:.1f} MB")
-    LLAMA_DIR.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(zip_path) as zf:
-        zf.extractall(LLAMA_DIR)
+    safe_extract(zip_path, LLAMA_DIR)
     # Some releases nest everything in a subdirectory.
     if not server.exists():
         for candidate in LLAMA_DIR.rglob("llama-server.exe"):
@@ -183,6 +237,8 @@ def write_manifest(llama_zip: str) -> None:
             "repo": LLAMA_REPO,
             "tag": LLAMA_TAG,
             "asset": llama_zip,
+            "sha256": LLAMA_SHA256,
+            "bytes": LLAMA_BYTES,
             "license": "MIT",
             "source": f"https://github.com/{LLAMA_REPO}/releases/tag/{LLAMA_TAG}",
         },
@@ -216,10 +272,7 @@ def main() -> int:
             download(MODEL_URL, model_path, MODEL_BYTES)
         ok = verify_model()
         if ok:
-            llama_asset = next(
-                (n for n in LLAMA_ASSET_PREFERENCE if (RUNTIME / n).exists()), f"{LLAMA_TAG}"
-            )
-            write_manifest(llama_asset)
+            write_manifest(LLAMA_ASSET if (RUNTIME / LLAMA_ASSET).exists() else f"{LLAMA_TAG}")
         return 0 if ok else 1
 
     ok = verify_model()

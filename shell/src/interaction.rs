@@ -1876,7 +1876,7 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     let name = welcome::field_rect(h.screen, 0);
     h.click(name.center());
     c.truth("clicking the user name field gives it keyboard focus", h.text_focus(), "no text focus");
-    c.eq("the account step starts with the live account name", h.core.welcome_state.name.clone(), "aether".to_string());
+    c.eq("the account step starts with the live account name", h.core.welcome_state.name.clone(), welcome::live_account());
 
     // The field starts with the live account name, so select-all replaces it.
     h.key(Key::A, ctrl(false));
@@ -1898,13 +1898,17 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     c.eq("the caret can be moved before typing", h.core.welcome_state.name.clone(), "aext".to_string());
 
     h.key(Key::Tab, Modifiers::NONE);
-    h.typed("secret1");
+    h.typed("secret12");
     h.settle(1);
-    c.eq("Tab moves focus to the password field", h.core.welcome_state.password.clone(), "secret1".to_string());
+    c.eq("Tab moves focus to the password field", h.core.welcome_state.password.clone(), "secret12".to_string());
     c.eq("the user name is unchanged by password typing", h.core.welcome_state.name.clone(), "aext".to_string());
+    h.key(Key::Tab, Modifiers::NONE);
+    h.typed("secret12");
+    h.settle(1);
 
     // A short password must keep the person on the step, keep the text, and
     // say why. Validation runs here, never while typing.
+    h.click(welcome::field_rect(h.screen, 1).center());
     h.key(Key::A, ctrl(false));
     h.typed("abc");
     h.settle(1);
@@ -1915,17 +1919,31 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     c.eq("a short password is kept in the field", h.core.welcome_state.password.clone(), "abc".to_string());
     c.truth("a short password sets a visible message", h.core.welcome_state.error.is_some(), "no error shown");
 
-    // Fix the password and continue.
+    // Fix the password. A mismatched confirmation must not advance.
     h.click(welcome::field_rect(h.screen, 1).center());
     h.key(Key::A, ctrl(false));
-    h.typed("secret1");
+    h.typed("secret12");
     h.settle(1);
     c.truth("typing clears the previous error", h.core.welcome_state.error.is_none(), "error still shown");
+    h.click(welcome::field_rect(h.screen, 2).center());
+    h.key(Key::A, ctrl(false));
+    h.typed("different");
+    h.settle(1);
+    h.click(welcome::next_button_rect(h.screen, 2).center());
+    h.settle(1);
+    c.truth("a mismatched confirmation does not advance", h.core.welcome_state.step == 2 && h.core.welcome_state.error.is_some(), "advanced anyway");
+    h.click(welcome::field_rect(h.screen, 2).center());
+    h.key(Key::A, ctrl(false));
+    h.typed("secret12");
+    h.settle(1);
     h.click(welcome::next_button_rect(h.screen, 2).center());
     h.settle(1);
     c.eq("valid input advances to the next step", h.core.welcome_state.step, 3);
-    c.eq("the user name survives the step change", h.core.welcome_state.name.clone(), "aext".to_string());
-    c.eq("the password survives the step change", h.core.welcome_state.password.clone(), "secret1".to_string());
+    c.truth(
+        "the user name and password survive the step change",
+        h.core.welcome_state.name == "aext" && h.core.welcome_state.password == "secret12",
+        "fields changed",
+    );
 
     // An empty name is refused, and Enter in a field continues the step.
     h.core.welcome_state.step = 2;

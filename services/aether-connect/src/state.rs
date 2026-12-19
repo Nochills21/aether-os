@@ -424,11 +424,11 @@ mod tests {
     }
 
     #[test]
-    fn devices_default_to_files_and_battery_and_revoke_removes_the_record() {
+    fn devices_default_to_battery_only_and_revoke_removes_the_record() {
         let home = TempHome::new("devices");
         let paths = Paths::from_home(&home.0);
         let mut device = sample_device("phone");
-        assert!(device.cap_enabled("files"));
+        assert!(!device.cap_enabled("files"));
         assert!(device.cap_enabled("battery"));
         assert!(!device.cap_enabled("clipboard"));
         device.set_cap("clipboard", true);

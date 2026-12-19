@@ -21,7 +21,7 @@ set -u
 # missing rule never hides the report.
 OUT="${AETHER_DOCTOR_LOG:-/run/aether-doctor.log}"
 if ! : >"$OUT" 2>/dev/null; then
-    if sudo -n sh -c ': > /run/aether-doctor.log && chmod 0666 /run/aether-doctor.log' 2>/dev/null; then
+    if sudo -n sh -c ': > /run/aether-doctor.log' 2>/dev/null; then
         OUT=/run/aether-doctor.log
     else
         OUT="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aether-doctor.log"
@@ -48,6 +48,9 @@ cap() {
     if [ "$(id -u)" -eq 0 ]; then
         "$@" >>"$OUT" 2>&1 || say "  (exit $?)"
     elif sudo -n true 2>/dev/null; then
+        # OUT is opened by this user (tmpfiles group write); keep the append
+        # as the user, not root.
+        # shellcheck disable=SC2024
         sudo -n "$@" >>"$OUT" 2>&1 || say "  (exit $?)"
     else
         "$@" >>"$OUT" 2>&1 || say "  (exit $?)"

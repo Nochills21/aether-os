@@ -36,14 +36,10 @@ EOF
 #   2. live-config only creates a user when the `user-setup` package is
 #      installed (0030-user-setup). It was not installed, so no account was
 #      created at all and every login failed.
-# Creating the account at build time makes the credentials that the boot
-# command line advertises the credentials that exist, and it lets greetd's
-# initial_session find its user no matter when live-config runs.
-LIVE_USER="aether"
-LIVE_UID="1000"
-# SHA-512 crypt of "aether". Regenerate with:
-#   openssl passwd -6 -salt aetheros0 aether
-LIVE_PASS_HASH='$6$aetheros0$L4VXd/LNa0nt8CQuGJ7KaBK4rN2nZw7k//Z9pHyHTbWIFZM4Nr4xmnyJLJlofwkmogfRjfcO8ApjVFK4hXAXS.'
+# Creating the account at build time lets greetd's initial_session find its
+# user no matter when live-config runs. The account has no password: no
+# credential ships in the image. greetd starts the desktop as this user without
+# a password prompt, and a getty drop-in below gives recovery a VT2 console.
 
 if ! getent group "$LIVE_USER" >/dev/null; then
     groupadd -g "$LIVE_UID" "$LIVE_USER"
@@ -62,7 +58,10 @@ if ! id "$LIVE_USER" >/dev/null 2>&1; then
         -d "/home/$LIVE_USER" -m -s /bin/bash \
         -c "AetherOS Live User" "$LIVE_USER"
 fi
-echo "$LIVE_USER:$LIVE_PASS_HASH" | chpasswd -e
+# Lock the password field. A locked password cannot be used to log in, while
+# systemd's agetty --autologin and greetd initial_session still start the
+# live session as this user.
+usermod -p '!' "$LIVE_USER"
 # live-config's 0040-sudo adds this at boot; write it now as well so the
 # account is an administrator even if live-config is skipped.
 install -d -m 0755 /etc/sudoers.d
@@ -94,9 +93,9 @@ EOF
 #
 # AetherOS boots without a login prompt. greetd runs the session itself as the
 # live user, for both the first start and any restart, so no greeter and no
-# password prompt ever appears. The account details are set in the Aether
-# welcome wizard after the desktop is up. A text console on VT2 stays
-# available for recovery; it also logs in automatically.
+# password prompt ever appears. The live account has no password. A text
+# console on VT2 stays available for recovery; it also logs in automatically
+# through the getty drop-in above.
 SESSION_CMD="/usr/bin/aether-session"
 
 # Both sections run the Aether session as the live user. initial_session starts
@@ -130,6 +129,14 @@ systemctl enable greetd.service
 # desktop. Keep getty off VT1, and keep a console on VT2 for recovery.
 systemctl disable getty@tty1.service >/dev/null 2>&1 || true
 systemctl enable getty@tty2.service >/dev/null 2>&1 || true
+# The live account has no password. The recovery console on VT2 therefore logs
+# in with agetty's explicit autologin, the same trust model as the desktop.
+install -d -m 0755 /etc/systemd/system/getty@tty2.service.d
+cat > /etc/systemd/system/getty@tty2.service.d/autologin.conf <<'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin aether --noclear %I $TERM
+EOF
 # Wait for live-config so the live user exists when greetd starts. The account
 # is built in, but this keeps the order correct if that ever changes.
 install -d -m 0755 /etc/systemd/system/greetd.service.d

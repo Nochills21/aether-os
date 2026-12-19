@@ -517,6 +517,13 @@ GRUB_CMDLINE_LINUX_DEFAULT="console=tty0 console=ttyS0,115200"
 GRUB_CMDLINE_LINUX=""
 EOF
 
+# Marker for the first-boot wizard: this is an installed system, so the
+# account was created here and the wizard verifies it instead of claiming to
+# create or change it.
+install -d -m 0755 "$TARGET/etc/aether"
+: > "$TARGET/etc/aether/installed"
+chmod 0644 "$TARGET/etc/aether/installed"
+
 rm -f "$TARGET/etc/machine-id" "$TARGET/var/lib/dbus/machine-id"
 chroot "$TARGET" systemd-machine-id-setup >/dev/null 2>&1 || true
 chroot "$TARGET" systemctl enable greetd.service >/dev/null 2>&1 || true

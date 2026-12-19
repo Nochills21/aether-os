@@ -66,3 +66,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 opt-level = 2
 lto = "thin"
 strip = true
+
+# zbus_xml 4.0.0 from crates.io requires quick-xml 0.30, which has two
+# high-severity advisories. The vendored copy keeps the same API and moves to
+# quick-xml 0.41.
+[patch.crates-io]
+zbus_xml = { path = "../vendor/zbus_xml" }

@@ -155,7 +155,7 @@ pub fn draw(
         painter.text(
             Pos2::new(banner.left() + 14.0, banner.center().y),
             Align2::LEFT_CENTER,
-            format!("Pairing {} · code {}", pairing.device_name, pairing.code),
+            format!("Pairing {} · enter the code shown on that device", pairing.device_name),
             ty.medium(ty.meta),
             theme.colors.text_primary(),
         );
@@ -367,9 +367,8 @@ fn devices(connect: &mut Connect, theme: &Theme, ty: &Type, ui: &mut Ui, content
             p.rect_stroke(pair, theme.radii().component("card"), Stroke::new(1.0, theme.colors.accent().gamma_multiply(0.6)));
             p.text(Pos2::new(pair.left() + 14.0, pair.top() + 10.0), Align2::LEFT_TOP, "PAIRING", ty.medium(ty.caption), theme.colors.text_tertiary());
             p.text(Pos2::new(pair.left() + 14.0, pair.top() + 28.0), Align2::LEFT_TOP, widgets::ellipsis(&p, &pairing.device_name, ty.medium(ty.body), pair.width() - 200.0), ty.medium(ty.body), theme.colors.text_primary());
-            p.text(Pos2::new(pair.left() + 14.0, pair.top() + 50.0), Align2::LEFT_TOP, "The same code must appear on the other device.", ty.regular(ty.caption), theme.colors.text_secondary());
-            p.text(Pos2::new(pair.left() + 14.0, pair.top() + 74.0), Align2::LEFT_TOP, &pairing.code, ty.semibold(theme.typ().display), theme.colors.accent());
-            p.text(Pos2::new(pair.left() + 140.0, pair.top() + 84.0), Align2::LEFT_TOP, if pairing.attempts > 0 { format!("{} wrong attempt(s)", pairing.attempts) } else { "waiting for your confirmation".into() }, ty.regular(ty.caption), if pairing.attempts > 0 { theme.colors.warning() } else { theme.colors.text_tertiary() });
+            p.text(Pos2::new(pair.left() + 14.0, pair.top() + 50.0), Align2::LEFT_TOP, "Type the six-digit code shown on the other device.", ty.regular(ty.caption), theme.colors.text_secondary());
+            p.text(Pos2::new(pair.left() + 14.0, pair.top() + 76.0), Align2::LEFT_TOP, if pairing.attempts > 0 { format!("{} wrong attempt(s)", pairing.attempts) } else { "waiting for the code from that device".into() }, ty.regular(ty.caption), if pairing.attempts > 0 { theme.colors.warning() } else { theme.colors.text_tertiary() });
             let field = Rect::from_min_size(Pos2::new(pair.right() - 300.0, pair.top() + 30.0), Vec2::new(120.0, 26.0));
             p.rect_filled(field, theme.radii().component("control"), theme.colors.surface(2));
             p.rect_stroke(field, theme.radii().component("control"), Stroke::new(1.0, theme.colors.border_subtle()));

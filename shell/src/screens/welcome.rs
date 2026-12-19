@@ -18,6 +18,7 @@ pub struct WelcomeState {
     pub keyboard: String,
     pub name: String,
     pub password: String,
+    pub password_confirm: String,
     pub wifi_ssid: String,
     pub wifi_password: String,
     pub privacy_accepted: bool,
@@ -37,10 +38,11 @@ impl Default for WelcomeState {
             step: 0,
             language: "English".into(),
             keyboard: "US QWERTY".into(),
-            // The live image signs in as this account already, so the form
-            // starts with the name that exists instead of a blank that fails.
-            name: "aether".into(),
+            // This session already runs as an account, so the form starts
+            // with the account name that exists instead of a blank that fails.
+            name: live_account(),
             password: String::new(),
+            password_confirm: String::new(),
             wifi_ssid: String::new(),
             wifi_password: String::new(),
             privacy_accepted: false,
@@ -61,7 +63,7 @@ fn step_title(step: usize, _theme: &Theme, _ty: &Type) -> String {
     match step {
         0 => "Welcome to AetherOS".into(),
         1 => "Language and Keyboard".into(),
-        2 => "Account Creation".into(),
+        2 => if installed_system() { "Account".into() } else { "Account Creation".into() },
         3 => "Wi-Fi Setup".into(),
         4 => "Privacy".into(),
         5 => "Personalization".into(),
@@ -73,7 +75,7 @@ fn step_description(step: usize) -> &'static str {
     match step {
         0 => "We'll guide you through setting up your new AetherOS desktop.",
         1 => "Select your preferred language and keyboard layout.",
-        2 => "Create an account to personalize your experience.",
+        2 => if installed_system() { "Confirm your account password to continue." } else { "Create an account to personalize your experience." },
         3 => "Connect to a Wi-Fi network to get online.",
         4 => "Review and accept our privacy terms.",
         5 => "Customize your desktop and start using AetherOS.",
@@ -92,7 +94,8 @@ pub fn card_rect(screen: Rect) -> Rect {
 
 fn fields_for_step(step: usize) -> usize {
     match step {
-        1 | 2 | 3 => 2,
+        2 => 3,
+        1 | 3 => 2,
         _ => 0,
     }
 }
@@ -126,7 +129,14 @@ pub fn next_button_rect(screen: Rect, step: usize) -> Rect {
 fn labels_for_step(step: usize) -> Vec<(&'static str, &'static str, bool)> {
     match step {
         1 => vec![("Language", "Language", false), ("Keyboard", "Layout", false)],
-        2 => vec![("User name", "aether", false), ("Password", "Choose a password", true)],
+        2 => {
+            let hint = if installed_system() { "Your account password" } else { "At least 8 characters" };
+            vec![
+                ("User name", "Account name", false),
+                ("Password", hint, true),
+                ("Confirm password", "Repeat the password", true),
+            ]
+        }
         3 => vec![("Wi-Fi Network", "Network name", false), ("Password", "Network password", true)],
         _ => Vec::new(),
     }
@@ -148,13 +158,35 @@ pub fn validate_account(name: &str, password: &str) -> Result<(), String> {
     {
         return Err("Use lower-case letters, digits, `_` or `-` in the account name.".into());
     }
-    if password.chars().count() < 4 {
-        return Err("Use at least 4 characters for the password.".into());
+    if password.chars().count() < 8 {
+        return Err("Use at least 8 characters for the password.".into());
     }
     if password.chars().count() > 64 {
         return Err("Keep the password under 64 characters.".into());
     }
     Ok(())
+}
+
+/// True when this process is running from the live image.
+pub fn is_live_system() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        if std::path::Path::new("/run/live/medium").exists()
+            || std::path::Path::new("/lib/live/mount/medium").exists()
+            || std::env::var("AETHER_LIVE").is_ok()
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// True on a system installed by the Aether installer or Calamares. The
+/// installed system writes `/etc/aether/installed` as its marker.
+pub fn installed_system() -> bool {
+    cfg!(target_os = "linux")
+        && !is_live_system()
+        && std::path::Path::new("/etc/aether/installed").exists()
 }
 
 /// The account this session already runs as. The live image creates it, so the
@@ -165,20 +197,30 @@ pub fn live_account() -> String {
         .unwrap_or_else(|_| "aether".into())
 }
 
-/// Give the live account the password typed in the wizard, so the lock screen
-/// accepts it. The password goes to `chpasswd` on stdin, never on a command
-/// line, so it does not appear in the process list.
+/// Apply the account step to the system.
+///
+/// Live image: set the password of the live account through `chpasswd` on
+/// stdin, never on a command line, so it does not appear in the process list.
+/// Installed system: the installer or Calamares already created the real
+/// account. The wizard must not claim to change it; it verifies the typed
+/// password through PAM for the current account. A developer copy of the
+/// shell returns without touching any account.
 #[cfg(target_os = "linux")]
 pub fn apply_account(name: &str, password: &str) -> Result<(), String> {
-    // Only the live image owns this account. A developer copy of the shell must
-    // never change the password of the machine it runs on.
-    let live = std::path::Path::new("/run/live/medium").exists()
-        || std::path::Path::new("/lib/live/mount/medium").exists()
-        || std::env::var("AETHER_LIVE").is_ok();
-    if !live {
+    let name = name.trim();
+    if installed_system() {
+        let current = live_account();
+        if name != current {
+            return Err(format!(
+                "This system signs in as `{current}`. Type that account name."
+            ));
+        }
+        return crate::auth::verify_account_password(password)
+            .map_err(|_| "That password does not match this account.".to_string());
+    }
+    if !is_live_system() {
         return Ok(());
     }
-    let name = name.trim();
     let current = live_account();
     if name != current {
         return Err(format!(
@@ -290,7 +332,7 @@ pub fn draw(
 
     let mut values: Vec<&mut String> = match step {
         1 => vec![&mut state.language, &mut state.keyboard],
-        2 => vec![&mut state.name, &mut state.password],
+        2 => vec![&mut state.name, &mut state.password, &mut state.password_confirm],
         3 => vec![&mut state.wifi_ssid, &mut state.wifi_password],
         _ => Vec::new(),
     };
@@ -383,8 +425,12 @@ pub fn draw(
         // Validate only when the person asks to continue. Typing is never
         // blocked, and the message replaces stale text on the next attempt.
         let blocked = if step == 2 {
-            let checked = validate_account(&state.name, &state.password)
-                .and_then(|()| apply_account(&state.name, &state.password));
+            let checked = validate_account(&state.name, &state.password).and_then(|()| {
+                if state.password != state.password_confirm {
+                    return Err("The two passwords do not match.".into());
+                }
+                apply_account(&state.name, &state.password)
+            });
             match checked {
                 Ok(()) => {
                     state.error = None;
@@ -400,10 +446,17 @@ pub fn draw(
             false
         };
         if !blocked {
+            if step == 4 {
+                // The Accept action records the privacy choice instead of
+                // advancing as a decorative button.
+                state.privacy_accepted = true;
+            }
             if step < 5 {
                 state.step += 1;
             } else {
-                let _ = crate::prefs::save(&crate::prefs::default_path(), &crate::prefs::Prefs::default());
+                let path = crate::prefs::default_path();
+                let prefs = crate::prefs::load(&path);
+                let _ = crate::prefs::save(&path, &prefs);
                 cmds.push(Cmd::Welcome);
             }
         }

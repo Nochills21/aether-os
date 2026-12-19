@@ -227,7 +227,9 @@ in `design/renders/live/connect-*.png`.
 commands and one listener mode, with no permanent daemon:
 
 - `aether-connect --version`, `devices`
-- `pair --id <id>` prints `code=NNNNNN`; `confirm --id <id> --code <code>`
+- `pair --id <id>` starts pairing and prints `pairing=started`; the listening
+  device prints its random six-digit code on its own terminal, and
+  `confirm --id <id> --code <code>` sends the code the user reads there.
 - `connect`, `disconnect`, `revoke`
 - `capability --id <id> --cap <name> --enable|--disable`
 - `send --id <id> --file <path> [--resume]`
@@ -253,11 +255,12 @@ and capability state. The outbox is
   devices. `AETHER_CONNECT_DISCOVERY_MS` bounds the wait.
 - **Pairing and transport.** A per-device key pair is created with `snow`
   (`Noise_IK_25519_ChaChaPoly_BLAKE2s`) and the handshake runs over TCP. The
-  six-digit code is derived on both sides from the finished handshake hash and
-  both static keys, so no code travels in the clear; `confirm` requires the
-  same code and clears it after success or five failed attempts. An
-  advertisement that reuses a paired id with a different key is ignored, not
-  trusted.
+  listening device generates a random six-digit code from the OS RNG and shows
+  it only on its own terminal; the code is never sent to the peer. The other
+  user types it into `confirm`, and the listening device clears the pending
+  entry after success or five failed attempts. Off-link peers are rejected at
+  accept time. An advertisement that reuses a paired id with a different key
+  is ignored, not trusted.
 - **Transfers** stream 16 KiB encrypted frames with `progress <done> <total>`;
   the receiver computes SHA-256 with `sha2` and reports it, the sender compares
   it and prints `sha256 <local> <remote>` and `done` only on a match. A mismatch
@@ -266,9 +269,9 @@ and capability state. The outbox is
   `.part` file for resume. Names must be one plain basename: separators, `..`,
   hidden names and long names are rejected. Received files are never marked
   executable and never run.
-- **Capabilities** default to `files` and `battery` only after pairing; each
-  switch is stored per device; `revoke` removes the key and every capability
-  on both sides.
+- **Capabilities** default to `battery` only after pairing; file transfer
+  needs a separate opt-in. Each switch is stored per device; `revoke` removes
+  the key and every capability on both sides.
 - **Firewall.** The nftables policy is default-deny inbound and opens no
   connect port by default (the QEMU guest probe showed its drop log for UDP
   41337). While pairing or transferring, the user allows TCP 41338 and UDP
@@ -278,7 +281,7 @@ and capability state. The outbox is
 ### Service tests
 
 `cargo test --manifest-path services/aether-connect/Cargo.toml` runs 24 unit
-tests (local-link filter, six-digit code derivation, path traversal, digest
+tests (local-link filter, random six-digit code generation, path traversal, digest
 comparison, protocol line output, key-store permissions, state and cancel;
 B9 adds beacon-source filtering, pairing expiry and the `.part` symlink
 refusal on Unix) and

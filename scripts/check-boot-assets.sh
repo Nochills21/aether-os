@@ -50,7 +50,11 @@ has "$CONFIG" '--initsystem systemd' 'boot: systemd init'
 has "$CONFIG" 'non-free-firmware' 'boot: non-free firmware archive enabled'
 has "$CONFIG" '--architectures amd64' 'boot: amd64 only'
 has "$CONFIG" 'username=aether' 'boot: live user is aether'
-has "$CONFIG" 'user-password=aether' 'boot: live password is set'
+if grep -Fq 'user-password=' "$CONFIG"; then
+    bad 'boot: live image must not set a password on the kernel command line'
+else
+    ok 'boot: live image ships no password on the kernel command line'
+fi
 has "$CONFIG" 'bootappend-live-failsafe' 'boot: failsafe entry exists'
 has "$CONFIG" 'amdgpu.dcdebugmask=0x10' 'boot: AMD panel self-refresh is off (black screen on AMD laptops)'
 has "$CONFIG" 'i915.enable_psr=0' 'boot: Intel panel self-refresh is off (black screen on Intel laptops)'
@@ -93,7 +97,7 @@ has "$BRAND" 'systemctl set-default graphical.target' 'session: graphical target
 has "$BRAND" '[initial_session]' 'session: live autologin entry present'
 has "$BRAND" 'user = "aether"' 'session: autologin targets the live user'
 has "$BRAND" 'useradd -u "$LIVE_UID" -g "$LIVE_USER"' 'login: live user is created in the image'
-has "$BRAND" 'chpasswd -e' 'login: live password hash is installed'
+has "$BRAND" "usermod -p '!'" 'login: live account has no password'
 has "$BRAND" 'systemctl disable getty@tty1.service' 'login: getty does not fight greetd for VT1'
 has "$BRAND" 'After=live-config.service' 'login: greetd waits for live-config'
 if [ -f "$AUTOSTART" ]; then
@@ -144,7 +148,7 @@ has "$SESSION" 'WLR_RENDERER=pixman' 'session: pixman renderer fallback exists'
 has "$SESSION" 'WLR_RENDERER_ALLOW_SOFTWARE=1' 'session: software rendering is allowed for pixman'
 has "$SESSION" 'WLR_DRM_DEVICES' 'session: each DRM card is tried before failing'
 has "$SESSION" 'XDG_RUNTIME_DIR' 'session: runtime directory is set for manual starts'
-has "$SESSION" '>> /etc/issue' 'session: a failed session writes its reason into the login prompt'
+has "$SESSION" 'tee -a /etc/issue' 'session: a failed session writes its reason into the login prompt'
 has "$SESSION" 'chvt 2' 'session: a failed session moves the console to VT2'
 has "$SESSION" 'sleep 3600' 'session: a failed session does not exit, so greetd cannot restart it in a loop'
 has "$SESSION" 'aether-doctor' 'session: the doctor runs before the session gives up'
@@ -339,7 +343,7 @@ else
 fi
 TMPFILES="$ROOT/build/live/config/includes.chroot/etc/tmpfiles.d/aether-session.conf"
 if [ -f "$TMPFILES" ]; then
-    has "$TMPFILES" 'f /run/aether-session.log 0666' 'session: log file is writable by the live user'
+    has "$TMPFILES" 'f /run/aether-session.log 0660 root aether' 'session: log file is writable only by the live user group'
 else
     bad 'session: tmpfiles rule for the session log is missing'
 fi

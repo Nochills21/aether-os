@@ -192,24 +192,21 @@ fn loopback_pair_connect_send_fetch_resume_cancel_revoke() {
     assert!(peer_line.contains("key="), "{peer_line}");
     assert!(peer_line.contains(&format!("pk={}", peer_line.split("pk=").nth(1).unwrap().trim())), "{peer_line}");
 
-    // Pair: both sides must derive the same six-digit code.
+    // Pair: the listener generates the code and shows it on its own terminal;
+    // the client never receives it and must send the code the user reads there.
     let pair = run_client(&client_home, udp_port, &["pair", "--id", "peer"]);
     assert!(pair.status.success(), "{}", fail_detail(&pair));
     let pair_out = stdout_of(&pair);
-    let code = pair_out
-        .trim()
-        .lines()
-        .find_map(|line| line.strip_prefix("code="))
-        .unwrap_or_else(|| panic!("no pairing code:\n{}", fail_detail(&pair)))
-        .to_string();
+    assert!(pair_out.contains("pairing=started"), "{pair_out}");
+    assert!(!pair_out.contains("code="), "the code must not travel to the client: {pair_out}");
+    let peer_code_line = wait_for_line(&lines, "pairing code for ", Duration::from_secs(3))
+        .unwrap_or_else(|| panic!("listener did not print the pairing code: {:?}", lines.lock().unwrap()));
+    let code = peer_code_line
+        .rsplit_once(": ")
+        .map(|(_, value)| value.trim().to_string())
+        .unwrap_or_default();
     assert_eq!(code.len(), 6, "code was {code}");
     assert!(code.chars().all(|c| c.is_ascii_digit()), "code was {code}");
-    let peer_pair_line = wait_for_line(&lines, "pair id=", Duration::from_secs(3))
-        .unwrap_or_else(|| panic!("listener did not log the pair request: {:?}", lines.lock().unwrap()));
-    assert!(
-        peer_pair_line.ends_with(&format!("code={code}")),
-        "peer derived a different code: {peer_pair_line} vs {code}"
-    );
     let pending_file = client_home.join(".config/aether/connect/pending.json");
     assert!(pending_file.exists(), "pending pairing should be stored");
     #[cfg(unix)]
@@ -226,7 +223,7 @@ fn loopback_pair_connect_send_fetch_resume_cancel_revoke() {
     assert!(device_dir(&client_home).join("peer.json").exists() == false, "no device should be stored");
     assert!(pending_file.exists(), "pending pairing stays for another attempt");
 
-    // The right code pairs and defaults to battery + files only.
+    // The right code pairs and defaults to battery only; files need opt-in.
     let confirm = run_client(&client_home, udp_port, &["confirm", "--id", "peer", "--code", &code]);
     assert!(confirm.status.success(), "{}", fail_detail(&confirm));
     assert!(stdout_of(&confirm).contains("paired=1"));
@@ -242,7 +239,8 @@ fn loopback_pair_connect_send_fetch_resume_cancel_revoke() {
     let devices = run_client(&client_home, udp_port, &["devices"]);
     let listing = stdout_of(&devices);
     assert!(listing.contains("device id=peer ") && listing.contains("paired=1"), "{listing}");
-    assert!(listing.contains("enabled=battery,files"), "defaults should be battery+files:\n{listing}");
+    assert!(listing.contains("enabled=battery "), "defaults should be battery only:\n{listing}");
+    assert!(!listing.contains("enabled=battery,files"), "files must not be enabled by default:\n{listing}");
 
     // Connect.
     let connect = run_client(&client_home, udp_port, &["connect", "--id", "peer"]);
@@ -261,6 +259,26 @@ fn loopback_pair_connect_send_fetch_resume_cancel_revoke() {
     assert!(!blocked.status.success(), "send must respect the files capability");
     let enable = run_client(&client_home, udp_port, &["capability", "--id", "peer", "--cap", "files", "--enable"]);
     assert!(enable.status.success(), "{}", fail_detail(&enable));
+    // File transfer is off by default on both sides. Enable it explicitly on
+    // the listening side as well, for the device it paired with.
+    let peer_device_id = fs::read_dir(device_dir(&peer_home))
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .find_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) == Some("json") {
+                path.file_stem().and_then(|value| value.to_str()).map(|value| value.to_string())
+            } else {
+                None
+            }
+        })
+        .expect("listener should store the paired client");
+    let enable_peer = Command::new(binary())
+        .args(["capability", "--id", &peer_device_id, "--cap", "files", "--enable"])
+        .env("HOME", &peer_home)
+        .output()
+        .expect("peer capability command should run");
+    assert!(enable_peer.status.success(), "{}", fail_detail(&enable_peer));
 
     // Send a file: progress, digest verified, file intact and not executable.
     let payload = sample_data(1024 * 1024, 7);
