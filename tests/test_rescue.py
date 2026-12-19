@@ -163,6 +163,8 @@ class RescueBoot(unittest.TestCase):
             self.assertIn("AetherOS Rescue", live)
             self.assertIn("aether.rescue=1", live)
             self.assertIn("live-config.noautologin", live)
+            self.assertNotIn("user-password=", live)
+            self.assertNotIn("user-password=", grub)
             self.assertIn("AetherOS Rescue", grub)
             self.assertIn("aether.rescue=1", grub)
             self.assertIn("live-config.noautologin", grub)

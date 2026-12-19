@@ -711,7 +711,10 @@ impl ShellCore {
             glass_mode,
             reduce_transparency,
             high_contrast,
-            welcome_open: args.state_path.is_none() || !std::path::Path::new(&crate::prefs::default_path()).exists(),
+            welcome_open: args
+                .state_path
+                .as_deref()
+                .map_or(true, |path| !path.exists()),
             backdrops: [None, None, None, None, None, None],
             state_path: args.state_path.clone(),
             dock_position: args.dock_position.unwrap_or(saved.dock_position),
@@ -2859,7 +2862,13 @@ impl ShellCore {
                 self.launcher_open = false;
             }
             Cmd::CloseMenu => self.menu = None,
-            Cmd::Welcome => self.welcome_open = false,
+            Cmd::Welcome => {
+                // Closing the first-run wizard writes the shell state, so the
+                // wizard stays closed on the next start. On a live medium the
+                // state survives only with a persistence volume or an install.
+                self.welcome_open = false;
+                self.save_state();
+            }
             Cmd::InstallAetherOS => {
                 self.handle(Cmd::Open(WindowId::Terminal));
                 self.terminal.active_mut().input = "sudo /usr/bin/aether-installer".into();

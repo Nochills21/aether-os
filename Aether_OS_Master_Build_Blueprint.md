@@ -115,7 +115,7 @@ Installed disk (B8)
 | Bootloader entry | Normal entry, failsafe (`nomodeset`) entry, `AetherOS Rescue (no desktop)` in GRUB and syslinux (B6), and the persistence entry (B8, `AetherOS (persistent)` / syslinux `aether-persistent`) | GRUB with the normal entry and `AetherOS Rescue (no desktop)` |
 | Kernel | Debian 6.12 LTS with initramfs | Same kernel and initramfs in the unencrypted 1 GiB `/boot` ext4 partition; `cryptsetup-initramfs` is included when LUKS2 is chosen |
 | Init | systemd | systemd |
-| User session | live-config auto-login user `aether` (password `aether`) | greetd + `agreety` on VT1 with the created user and password; the live passwordless sudo rule is removed and root is locked |
+| User session | greetd `initial_session` and an agetty VT2 autologin start the live user `aether`; its password is locked (no default credential) | greetd + `agreety` on VT1 with the created user and password; the live passwordless sudo rule is removed and root is locked |
 | Desktop | greetd -> `aether-session` -> cage + `aether-shell` | Same greetd -> `aether-session` chain |
 
 QEMU UEFI and BIOS firmware boots of the live image reached the desktop and
@@ -200,7 +200,7 @@ B6, B7 and B8 rows name their own evidence in `MISSION_LOG.md`.
   Power, Network, Display & Audio, Assistant, Connect, Organization, Builder,
   Gaming, Developer and Browser surfaces. Captures: 248 live captures in
   `design/renders/live/`.
-- Desktop behaviours covered by the 393-assertion interaction suite on Windows
+- Desktop behaviours covered by the 395-assertion interaction suite on Windows
   (392 on Linux): window move/resize/snap/tile, up to 8 virtual desktops, dock
   on four edges, notifications, calendar, OSD, Alt+Tab, lock screen, palette,
   terminal, clipboard history and session restore. These are **HOST-VERIFIED**.
@@ -500,7 +500,7 @@ and NOT TESTED.
   `release/secure-boot-2026-12-19/`.
 - **Host self-tests.** `aether-shell --test-connect`, `--test-hardware`,
   `--test-power`, `--test-store`, `--test-recovery`, `--test-organization`,
-  `--test-builder`, `--test-gaming`, `--test-dev`, `--test-security` and the 393 synthetic-input
+  `--test-builder`, `--test-gaming`, `--test-dev`, `--test-security` and the 395 synthetic-input
   assertions run on Windows: HOST-VERIFIED.
 - **Not covered or only partly covered.** Physical hardware, physical Secure
   Boot (MOK enrolment and installed-system boot included), COSMIC, Linux AI

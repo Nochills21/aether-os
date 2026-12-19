@@ -22,7 +22,6 @@ OVMF_CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 OVMF_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 USER = "alice"
 PASSWORD = os.environ.get("AETHER_QA_INSTALL_PASSWORD", "aethertest2026")
-LIVE_PASSWORD = os.environ.get("AETHER_QA_PASSWORD", "")
 PASSPHRASE = "aethercrypt2026"
 HOSTNAME = "aether"
 
@@ -164,6 +163,24 @@ class VM:
         if code != 0:
             raise VMError(f"login failed for {user}: {self.buf[-900:]}")
 
+    def login_autologin(self, user, timeout=420):
+        """Wait for the QA serial autologin shell (live boot, aether.qa=1)."""
+        deadline = time.time() + timeout
+        self.send("\n")
+        while time.time() < deadline:
+            self.read_once()
+            if "@" in self.buf and ("~$" in self.buf or "# " in self.buf):
+                try:
+                    if self.run("true", "QASHELL", 10) == 0:
+                        return
+                except VMError:
+                    pass
+            if self.proc.poll() is not None:
+                raise VMError(f"QEMU exited while waiting for QA serial shell: {self.buf[-1200:]}")
+            self.send("\n")
+            time.sleep(1.0)
+        raise VMError(f"QA serial autologin shell did not start; tail: {self.buf[-1200:]}")
+
     def hmp(self, commands):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(5)
@@ -300,7 +317,7 @@ def live_vm(work, iso, name, disk=None, extra_append="", extra_drives=None):
         "-kernel", vmlinuz,
         "-initrd", initrd,
         "-append",
-        "boot=live components username=aether hostname=aether "
+        "boot=live components username=aether hostname=aether aether.qa=1 "
         "console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1 "
         "amdgpu.dcdebugmask=0x10 i915.enable_psr=0 " + extra_append,
     ]
@@ -338,8 +355,8 @@ def install_live(work, iso, results, tag, mode, encrypt=False):
     make_disk(disk)
     vm = live_vm(work, iso, f"install-{tag}", disk=disk)
     try:
-        vm.login("aether", LIVE_PASSWORD, timeout=420)
-        results.add(f"{tag}: live serial login as aether", True)
+        vm.login_autologin("aether")
+        results.add(f"{tag}: live serial QA autologin as aether", True)
         vm.run(f"printf '%s' '{PASSWORD}' > /tmp/pw && chmod 600 /tmp/pw", "PW", 30)
         extra = ""
         if encrypt:
@@ -519,7 +536,7 @@ def stage_persistence(work, iso, results):
     make_persistence_disk(image)
     vm = boot_live_persistence(work, iso, "persistence-1", image)
     try:
-        vm.login("aether", LIVE_PASSWORD, timeout=420)
+        vm.login_autologin("aether")
         vm.send("grep ' / ' /proc/mounts | head -1; echo MOUNTLINE\n")
         try:
             line = vm.wait(r"(overlay[^\n]* / [^\n]*|/dev/[^\n]* / [^\n]*)\nMOUNTLINE", 20, "root mount")
@@ -553,7 +570,7 @@ def stage_persistence(work, iso, results):
         vm.stop()
     vm = boot_live_persistence(work, iso, "persistence-2", image)
     try:
-        vm.login("aether", LIVE_PASSWORD, timeout=420)
+        vm.login_autologin("aether")
         code = vm.run("grep -qx 'persisted-file-ok' /home/aether/persist-file.txt", "PCHECK", 30)
         results.add("persistence: saved file survives reboot", code == 0, f"exit {code}")
         if os.path.exists(image):

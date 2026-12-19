@@ -207,6 +207,8 @@ class PersistenceHook(unittest.TestCase):
         self.assertIn("persistence-label=persistence", live_cfg)
         self.assertIn("persistence-label=persistence", grub_cfg)
         self.assertIn("boot=live components username=aether", live_cfg)
+        self.assertNotIn("user-password=", live_cfg)
+        self.assertNotIn("user-password=", grub_cfg)
         self.assertIn("label live-amd64", live_cfg)
         self.assertNotIn("\\t", live_cfg, "syslinux entry contains a literal backslash-t")
         self.assertNotIn("\\t", grub_cfg, "GRUB entry contains a literal backslash-t")
@@ -225,6 +227,8 @@ class PersistenceHook(unittest.TestCase):
         self.assertIn("aether.rescue=1", live_cfg)
         self.assertIn("aether.rescue=1", grub_cfg)
         self.assertIn("live-config.noautologin", grub_cfg)
+        self.assertNotIn("user-password=", live_cfg)
+        self.assertNotIn("user-password=", grub_cfg)
 
 
 class QaInstallScript(unittest.TestCase):

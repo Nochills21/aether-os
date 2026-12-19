@@ -536,6 +536,12 @@ ln -sfn /usr/lib/systemd/system/greetd.service "$TARGET/etc/systemd/system/graph
 # Remove the live-only live-config dependency from greetd, fix unit-file
 # permissions copied from the image, and drop the live login banner/marker.
 rm -f "$TARGET/etc/systemd/system/greetd.service.d/50-aether.conf"
+# Remove live-only auto-login drop-ins: the installed system keeps a real
+# password login on serial and VT2, and no QA serial autologin.
+rm -f "$TARGET/etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf"
+rm -f "$TARGET/etc/systemd/system/getty@tty2.service.d/autologin.conf"
+rmdir "$TARGET/etc/systemd/system/serial-getty@ttyS0.service.d" 2>/dev/null || true
+rmdir "$TARGET/etc/systemd/system/getty@tty2.service.d" 2>/dev/null || true
 chmod 0644 "$TARGET"/etc/systemd/system/greetd.service.d/*.conf 2>/dev/null || true
 chmod 0644 "$TARGET/etc/systemd/system/aether-rescue.service" 2>/dev/null || true
 rm -f "$TARGET/etc/debian_chroot"

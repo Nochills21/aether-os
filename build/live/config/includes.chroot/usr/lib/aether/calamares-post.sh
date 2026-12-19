@@ -35,6 +35,14 @@ for rule in /etc/sudoers.d/*; do
 done
 passwd -l root >/dev/null 2>&1 || true
 
+# Remove live-only auto-login: the installed system keeps a real password
+# login on serial and VT2, and no QA serial autologin.
+rm -f /etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf
+rm -f /etc/systemd/system/getty@tty2.service.d/autologin.conf
+rmdir /etc/systemd/system/serial-getty@ttyS0.service.d 2>/dev/null || true
+rmdir /etc/systemd/system/getty@tty2.service.d 2>/dev/null || true
+printf 'AetherOS 0.0.1 \\n \\l\n\n' > /etc/issue
+
 # Installed GRUB gains the AetherOS Rescue entry (same rescue unit as live).
 if [ -n "$KVER" ] && [ -f "/boot/initrd.img-$KVER" ]; then
     ROOT_FS="$(grub-probe --target=fs_uuid / 2>/dev/null || true)"

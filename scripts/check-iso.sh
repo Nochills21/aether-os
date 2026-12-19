@@ -200,6 +200,54 @@ for f in "$ISO_MNT"/isolinux/live.cfg "$ISO_MNT"/boot/isolinux/live.cfg; do
 done
 [ "$syslinux_persist" -gt 0 ] || bad 'boot: no syslinux live.cfg found for the persistent entry'
 
+# The live image ships no password: inspect every ISO boot configuration.
+password_hits=0
+for f in "$ISO_MNT"/boot/grub/grub.cfg "$ISO_MNT"/isolinux/*.cfg "$ISO_MNT"/boot/isolinux/*.cfg; do
+    [ -f "$f" ] || continue
+    if grep -Fq 'user-password=' "$f"; then
+        bad "boot: ${f#"$ISO_MNT"/} sets a password on the kernel command line"
+        password_hits=$((password_hits + 1))
+    fi
+done
+[ "$password_hits" -eq 0 ] && ok 'boot: no boot entry sets a password on the kernel command line'
+
+# Branding: the login banner and console message are AetherOS, not Debian.
+for rel in etc/issue etc/issue.net etc/motd; do
+    f="$SQ/$rel"
+    if [ ! -f "$f" ]; then
+        bad "branding: $rel is missing from the image"
+    elif ! grep -Fq 'AetherOS' "$f"; then
+        bad "branding: $rel does not name AetherOS"
+    elif grep -Fq 'Debian GNU/Linux' "$f"; then
+        bad "branding: $rel shows the Debian GNU/Linux banner"
+    else
+        ok "branding: $rel is AetherOS text with no Debian banner"
+    fi
+done
+if grep -Fq 'PRETTY_NAME="AetherOS 0.0.1"' "$SQ/etc/os-release" 2>/dev/null; then
+    ok 'branding: /etc/os-release names AetherOS 0.0.1'
+else
+    bad 'branding: /etc/os-release does not name AetherOS 0.0.1'
+fi
+if grep -rIl 'Debian GNU/Linux' "$ISO_MNT/boot/grub" "$ISO_MNT/isolinux" >/dev/null 2>&1; then
+    bad 'branding: a bootloader configuration shows Debian GNU/Linux'
+else
+    ok 'branding: bootloader configurations show no Debian GNU/Linux text'
+fi
+
+# QA serial console drop-in, gated on aether.qa=1.
+QA_SERIAL_REL='etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf'
+if [ -f "$SQ/$QA_SERIAL_REL" ] && grep -Fq 'ConditionKernelCommandLine=aether.qa=1' "$SQ/$QA_SERIAL_REL" && grep -Fq -- '--autologin aether' "$SQ/$QA_SERIAL_REL"; then
+    ok 'qa: serial autologin is present and gated on aether.qa=1'
+else
+    bad 'qa: serial QA drop-in is missing or not gated'
+fi
+if [ -f "$SQ/usr/lib/aether/calamares-post.sh" ] && grep -Fq '10-aether-qa.conf' "$SQ/usr/lib/aether/calamares-post.sh" && grep -Fq '10-aether-qa.conf' "$SQ/usr/bin/aether-installer"; then
+    ok 'installer: the installed-system path removes the QA serial autologin'
+else
+    bad 'installer: the installed-system path does not remove the QA serial autologin'
+fi
+
 # Installer: text installer, Calamares and its AetherOS configuration.
 if [ -x "$SQ/usr/bin/aether-installer" ]; then
     ok 'installer: aether-installer is executable in the image'

@@ -12,12 +12,15 @@ to any disk or USB device.
 sudo bash scripts/qa-first-boot.sh dist/aetheros-0.0.1-amd64.iso
 ```
 
-It boots the ISO's kernel and initrd with a serial console, waits for
-`aether login:`, logs in as `aether` / `aether`, runs the checks below, takes
-screenshots and writes `/srv/aether-qa/serial.log` and `attach.log`. It then
-boots the same image again with `aether.rescue=1` and checks that
-`aether-rescue` is active, `greetd` is inactive, and `aether-rescue --summary`
-and `--collect` work; those logs go to `/srv/aether-qa/rescue/`.
+It boots the ISO's kernel and initrd with a serial console and `aether.qa=1`.
+The live image has no password; that kernel argument enables a gated serial
+autologin drop-in for QA only. It waits for the `aether@aether` shell, runs the
+checks below, takes screenshots and writes `/srv/aether-qa/serial.log` and
+`attach.log`. It then boots the same image again with `aether.rescue=1` and
+checks that `aether-rescue` is active, `greetd` is inactive, and
+`aether-rescue --summary` and `--collect` work; those logs go to
+`/srv/aether-qa/rescue/`. The installed-system finish scripts remove the QA
+drop-in and the live VT2 autologin.
 
 Pass criteria:
 
@@ -122,9 +125,9 @@ The image is built to explain itself.
 0. If the desktop does not start, reboot and choose **AetherOS Rescue (no
 desktop)** in the boot menu, or run `sudo aether-rescue` from a console.
 Option 1 prints the summary and option 2 exports the logs to a directory.
-1. Press **Ctrl+Alt+F2**. A console appears on VT2.
-2. Log in as `aether`, password `aether`.
-3. Read the session log: `cat /run/aether-session.log`.
+1. Press **Ctrl+Alt+F2**. A console appears on VT2 and logs in as `aether`
+   automatically on the live image.
+2. Read the session log: `cat /run/aether-session.log`.
 4. Read the boot log: `journalctl -b -p err`.
 5. Check the unit: `systemctl status greetd`.
 6. Report the last 30 lines of the session log, the output of `journalctl -b -p err`, and the point in the checklist where it failed.

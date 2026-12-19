@@ -20,6 +20,8 @@ AUTOSTART="$ROOT/build/live/config/includes.chroot/etc/xdg/autostart/aether-shel
 PAM="$ROOT/build/live/config/includes.chroot/etc/pam.d/aether-shell"
 APPDIR="$ROOT/build/live/config/includes.chroot/usr/share/applications/aether-shell.desktop"
 BUILD="$ROOT/scripts/build-iso.sh"
+RESCUE_HOOK="$ROOT/build/live/config/hooks/live/0300-aether-rescue.hook.binary"
+PERSIST_HOOK="$ROOT/build/live/config/hooks/live/0400-aether-persistence.hook.binary"
 
 passes=0
 fails=0
@@ -55,6 +57,14 @@ if grep -Fq 'user-password=' "$CONFIG"; then
 else
     ok 'boot: live image ships no password on the kernel command line'
 fi
+for hook in "$ROOT/build/live/config/hooks/live/0300-aether-rescue.hook.binary" \
+    "$ROOT/build/live/config/hooks/live/0400-aether-persistence.hook.binary"; do
+    if grep -Fq 'user-password=' "$hook"; then
+        bad "boot: ${hook##*/} must not set a password on the kernel command line"
+    else
+        ok "boot: ${hook##*/} ships no password on the kernel command line"
+    fi
+done
 has "$CONFIG" 'bootappend-live-failsafe' 'boot: failsafe entry exists'
 has "$CONFIG" 'amdgpu.dcdebugmask=0x10' 'boot: AMD panel self-refresh is off (black screen on AMD laptops)'
 has "$CONFIG" 'i915.enable_psr=0' 'boot: Intel panel self-refresh is off (black screen on Intel laptops)'
@@ -149,6 +159,21 @@ has "$SESSION" 'WLR_RENDERER_ALLOW_SOFTWARE=1' 'session: software rendering is a
 has "$SESSION" 'WLR_DRM_DEVICES' 'session: each DRM card is tried before failing'
 has "$SESSION" 'XDG_RUNTIME_DIR' 'session: runtime directory is set for manual starts'
 has "$SESSION" 'tee -a /etc/issue' 'session: a failed session writes its reason into the login prompt'
+has "$BRAND" 'cat > /etc/issue.net' 'branding: issue.net is overwritten with AetherOS text'
+has "$BRAND" 'cat > /etc/motd' 'branding: motd is overwritten with AetherOS text'
+has "$BRAND" 'Welcome to AetherOS 0.0.1.' 'branding: motd names AetherOS'
+if grep -Fq 'Debian GNU/Linux' "$BRAND"; then
+    bad 'branding: the boot branding hook must not write a Debian banner'
+else
+    ok 'branding: the boot branding hook writes no Debian banner'
+fi
+QA_SERIAL="$ROOT/build/live/config/includes.chroot/etc/systemd/system/serial-getty@ttyS0.service.d/10-aether-qa.conf"
+if [ -f "$QA_SERIAL" ]; then
+    has "$QA_SERIAL" 'ConditionKernelCommandLine=aether.qa=1' 'qa: serial autologin needs the aether.qa=1 kernel argument'
+    has "$QA_SERIAL" '--autologin aether' 'qa: serial autologin runs as the live user'
+else
+    bad 'qa: serial QA drop-in is missing'
+fi
 has "$SESSION" 'chvt 2' 'session: a failed session moves the console to VT2'
 has "$SESSION" 'sleep 3600' 'session: a failed session does not exit, so greetd cannot restart it in a loop'
 has "$SESSION" 'aether-doctor' 'session: the doctor runs before the session gives up'
@@ -231,6 +256,16 @@ else
     bad 'rescue: binary bootloader hook is missing'
 fi
 has "$BRAND" 'systemctl enable aether-rescue.service' 'rescue: unit is enabled in the image'
+if grep -Fq 'user-password=' "$RESCUE_HOOK"; then
+    bad 'rescue: boot entry must not set a password on the kernel command line'
+else
+    ok 'rescue: boot entry ships no password on the kernel command line'
+fi
+if grep -Fq 'user-password=' "$PERSIST_HOOK"; then
+    bad 'persistence: boot entry must not set a password on the kernel command line'
+else
+    ok 'persistence: boot entry ships no password on the kernel command line'
+fi
 has "$BRAND" 'chmod 0755 /usr/bin/aether-rescue' 'rescue: script is executable in the image'
 has "$BUILD" 'chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue"' 'build: rescue script stays executable in the work tree'
 has "$BUILD" 'usr/bin/aether-rescue' 'build: rescue script is required in the image'
@@ -300,6 +335,10 @@ if [ -f "$CAL_POST" ]; then
     has "$CAL_POST" 'agreety --cmd /usr/bin/aether-session' 'calamares: finish script installs the real login'
     has "$CAL_POST" 'AetherOS Rescue' 'calamares: finish script adds the rescue entry'
     has "$CAL_POST" '010-live-user' 'calamares: finish script removes the live passwordless rule'
+    has "$CAL_POST" '10-aether-qa.conf' 'calamares: finish script removes the QA serial autologin'
+    has "$CAL_POST" 'autologin.conf' 'calamares: finish script removes the live VT2 autologin'
+    has "$INSTALLER" '10-aether-qa.conf' 'installer: removes the QA serial autologin from the target'
+    has "$INSTALLER" 'getty@tty2.service.d/autologin.conf' 'installer: removes the live VT2 autologin from the target'
 else
     bad 'calamares: finish script is missing'
 fi

@@ -11,9 +11,8 @@ set -uo pipefail
 ISO="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/dist/aetheros-0.0.1-amd64.iso}"
 OUT="${QA_OUT:-/srv/aether-qa}"
 USER_NAME="aether"
-# The live image ships no password. Set AETHER_QA_PASSWORD only when booting a
-# separate test image that has a test account password.
-USER_PASS="${AETHER_QA_PASSWORD:-}"
+# The live image ships no password. aether.qa=1 enables a gated serial
+# autologin drop-in so this script can run guest checks without a credential.
 
 [ -r "$ISO" ] || { echo "qa: cannot read $ISO" >&2; exit 1; }
 for c in qemu-system-x86_64 socat; do
@@ -34,7 +33,7 @@ setsid qemu-system-x86_64 -machine q35,accel=kvm:tcg -cpu host -smp 4 -m 4096 \
     -device virtio-vga \
     -cdrom "$ISO" -boot d \
     -kernel "$OUT/vmlinuz" -initrd "$OUT/initrd.img" \
-    -append "boot=live components username=$USER_NAME hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1" \
+    -append "boot=live components username=$USER_NAME hostname=aether aether.qa=1 console=ttyS0,115200 systemd.journald.forward_to_console=1" \
     -chardev "socket,id=ser0,path=$OUT/serial.sock,server=on,wait=off,logfile=$OUT/serial.log" \
     -serial chardev:ser0 \
     -monitor "unix:$OUT/mon,server,nowait" -display none -no-reboot \
@@ -59,28 +58,21 @@ wait_for() {
 ( for t in 20 45 70 100 130 160; do sleep "$t"; snap "$t"; done ) &
 SHOTS=$!
 
-echo "qa: waiting for the login prompt"
-if ! wait_for "aether login:" 420; then
-    echo "qa: FAIL: no login prompt within 420 s" >&2
+echo "qa: waiting for the QA serial autologin shell"
+if ! wait_for "aether@aether" 420; then
+    echo "qa: FAIL: no serial autologin shell within 420 s" >&2
     snap timeout
     mon quit
     exit 1
 fi
-echo "qa: login prompt seen; logging in as $USER_NAME"
+echo "qa: serial autologin shell seen as $USER_NAME"
 {
-    printf '%s\n' "$USER_NAME"; sleep 3
-    printf '%s\n' "$USER_PASS"; sleep 5
+    sleep 2
     printf '%s\n' "echo QA_MARK; id; hostname; ls -l /dev/dri; systemctl is-active greetd; loginctl list-sessions --no-legend; echo QA_SESSION; cat /run/aether-session.log; echo QA_JOURNAL; journalctl -b -u greetd --no-pager | tail -25; echo QA_FAILED; systemctl --failed --no-pager; echo QA_END"
     sleep 15
 } | timeout 120 socat - UNIX-CONNECT:"$OUT/serial.sock" > "$OUT/attach.log" 2>&1
 snap desktop
 
-if grep -q "Login incorrect" "$OUT/attach.log"; then
-    echo "qa: FAIL: the live password was rejected" >&2
-    snap rejected
-    mon quit
-    exit 1
-fi
 if ! grep -q "QA_END" "$OUT/attach.log"; then
     echo "qa: WARN: the console checks did not finish" >&2
 fi
@@ -102,7 +94,7 @@ setsid qemu-system-x86_64 -machine q35,accel=kvm:tcg -cpu host -smp 4 -m 4096 \
     -device virtio-vga \
     -cdrom "$ISO" -boot d \
     -kernel "$OUT/vmlinuz" -initrd "$OUT/initrd.img" \
-    -append "boot=live components username=$USER_NAME hostname=aether console=ttyS0,115200 systemd.journald.forward_to_console=1 aether.rescue=1" \
+    -append "boot=live components username=$USER_NAME hostname=aether aether.qa=1 console=ttyS0,115200 systemd.journald.forward_to_console=1 aether.rescue=1" \
     -chardev "socket,id=ser1,path=$RESCUE_OUT/serial.sock,server=on,wait=off,logfile=$RESCUE_OUT/serial.log" \
     -serial chardev:ser1 \
     -monitor "unix:$RESCUE_OUT/mon,server,nowait" -display none -no-reboot \
@@ -118,15 +110,14 @@ rwait_for() {
     return 1
 }
 
-echo "qa: waiting for the rescue login prompt"
-if ! rwait_for "aether login:" 420; then
-    echo "qa: FAIL: no login prompt in rescue mode within 420 s" >&2
+echo "qa: waiting for the rescue serial autologin shell"
+if ! rwait_for "aether@aether" 420; then
+    echo "qa: FAIL: no serial autologin shell in rescue mode within 420 s" >&2
     printf 'quit\n' | socat - "UNIX-CONNECT:$RESCUE_OUT/mon" >/dev/null 2>&1
     exit 1
 fi
 {
-    printf '%s\n' "$USER_NAME"; sleep 3
-    printf '%s\n' "$USER_PASS"; sleep 5
+    sleep 2
     printf '%s\n' "echo RESCUE_MARK; systemctl is-active aether-rescue; systemctl is-active greetd; sudo aether-rescue --summary | head -20; sudo aether-rescue --collect /tmp/rescue-logs; ls /tmp/rescue-logs; echo RESCUE_END"
     sleep 20
 } | timeout 120 socat - UNIX-CONNECT:"$RESCUE_OUT/serial.sock" > "$RESCUE_OUT/attach.log" 2>&1

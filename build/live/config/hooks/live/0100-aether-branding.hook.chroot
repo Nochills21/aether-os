@@ -164,6 +164,18 @@ If the desktop does not start, press Ctrl+Alt+F2 for a console; it logs in
 as aether by itself. The session log is /run/aether-session.log.
 
 EOF
+# base-files installs Debian's issue.net and motd. A login shell on the
+# recovery console prints motd, so replace both with AetherOS text; no stock
+# distribution banner appears at login or on the boot console.
+cat > /etc/issue.net <<'EOF'
+AetherOS 0.0.1
+EOF
+cat > /etc/motd <<'EOF'
+Welcome to AetherOS 0.0.1.
+
+The desktop starts automatically. If it does not start, press Ctrl+Alt+F2 for
+a recovery console. The session log is /run/aether-session.log.
+EOF
 
 # Portals: route the file chooser to the GTK backend. The COSMIC backend
 # implements Access/FileChooser/ScreenCast/Screenshot/Settings but not

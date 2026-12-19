@@ -1973,6 +1973,19 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     h.settle(1);
     c.eq("the Wi-Fi password field takes its own text", h.core.welcome_state.wifi_password.clone(), "correct horse".to_string());
     c.eq("typing the password does not fill the network name", h.core.welcome_state.wifi_ssid.clone(), String::new());
+
+    // Closing the wizard records the completed first run. A later shell start
+    // with the same state file must not show the wizard again.
+    let saved = state_path("welcome");
+    h.core.handle(Cmd::Welcome);
+    c.truth("closing the welcome wizard writes the shell state", saved.exists(), "state file missing");
+    let mut next_start = Harness::new(args, theme, (1280.0, 800.0), 1.0, saved);
+    next_start.settle(2);
+    c.truth(
+        "the welcome wizard stays closed after the state is saved",
+        !next_start.core.welcome_open,
+        "wizard reopened",
+    );
 }
 
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
