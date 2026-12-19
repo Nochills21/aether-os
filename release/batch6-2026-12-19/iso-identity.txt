@@ -1,0 +1,3 @@
+iso=aetheros-0.0.1-amd64.iso
+size_bytes=1413529600
+179c912f6c86596af0594995ee87bf0bde8bce19562b06826cc1a8351b1b5fad  /srv/aether-batch6/src/dist/aetheros-0.0.1-amd64.iso

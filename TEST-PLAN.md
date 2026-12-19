@@ -6,7 +6,24 @@ the browser, Lighthouse, axe-core, responsive-width and linkinator items do not
 apply. The equivalent desktop evidence is the Rust shell interaction suite,
 design-token lint + contrast proofs, and QEMU/KVM guest runs. Every result is
 saved under `release/b2-2026-12-17/`, `release/b10-2026-12-18/`,
-`release/b11-2026-12-19/` or `release/secure-boot-2026-12-19/`.
+`release/b11-2026-12-19/`, `release/secure-boot-2026-12-19/` or
+`release/batch6-2026-12-19/`.
+
+## Batch 6 candidate (19 December 2026)
+
+- Candidate image: `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes,
+  SHA-256 `179c912f6c86596af0594995ee87bf0bde8bce19562b06826cc1a8351b1b5fad`,
+  built from clean clone commit `56dcb90` with `--no-cosmic`.
+- Evidence: `release/batch6-2026-12-19/`; checklist and blockers:
+  `docs/LAUNCH_CHECKLIST.md`.
+- Executed: UEFI OVMF/GRUB boot 3/0, live first-boot lifecycle + persistence
+  + reboot 20/0, check-iso all pass, boot assets 218/0, clean-clone build
+  exit 0. Installed disk creation partial; installed wizard/PAM path BLOCKED
+  at the installed text login (see checklist). Physical hardware, Secure Boot
+  MOK, COSMIC, Calamares GUI, LUKS2/BIOS regression and reproducibility remain
+  NOT TESTED / NOT MEASURED.
+- Earlier B11 and Secure Boot images below are historical evidence, not the
+  Batch 6 image.
 
 ## Scope and environments
 

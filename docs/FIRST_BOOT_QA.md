@@ -37,6 +37,30 @@ Then convert the screenshot:
 python3 tmp/ppm2png.py /srv/aether-qa/shot-desktop.ppm /tmp/desktop.png
 ```
 
+## 1a. Batch 6 lifecycle driver
+
+`scripts/qa_batch6.py` runs on the Debian/WSL KVM build host as root:
+
+```bash
+python3 scripts/qa_batch6.py uefi dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/qa/uefi
+python3 scripts/qa_batch6.py live dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/qa/live
+python3 scripts/qa_batch6.py installed dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/qa/installed --disk /srv/aether-batch6/install/disk-uefi.qcow2
+```
+
+- `uefi`: boots the real ISO under OVMF/GRUB, captures the boot menu, presses
+  Enter, waits for the 1280x800 desktop (an 800x600 menu cannot count), and
+  captures the VT2 console.
+- `live`: boots with a persistence volume and `aether.qa=1`, runs the serial
+  checks, completes the Welcome wizard with QMP input, checks the new hash and
+  saved state, then cold-reboots and checks that the wizard stays closed.
+- `installed`: boots an installed disk, logs in at the installed login, checks
+  the installed PAM wrong/right password path and reboot persistence. Batch 6
+  is **BLOCKED** at the installed text login (QMP input did not register); see
+  `docs/LAUNCH_CHECKLIST.md`.
+
+Results and screenshots are saved under the work directory. Batch 6 raw output
+is in `release/batch6-2026-12-19/`.
+
 ## 1b. Automated install and persistence check (Batch B8)
 
 `scripts/qa-install.sh ISO [WORK]` runs on a Linux KVM host (WSL Debian 13)
@@ -87,7 +111,7 @@ Firmware: Secure Boot off, USB boot on, Fast Boot off.
 | Choose the USB device | GRUB (UEFI) or syslinux (BIOS) menu | `[ ]` |
 | Choose `AetherOS Rescue (no desktop)` | Rescue menu appears on tty1; no desktop starts | `[ ]` |
 | Press 0 to exit rescue, then reboot into the live entry | Desktop starts as before | `[ ]` |
-| Press Enter on `Live system (amd64)` | Kernel messages, then a short wait | `[ ]` |
+| Press Enter on `AetherOS Live (amd64)` | Kernel messages, then a short wait | `[ ]` |
 | Wait for the desktop | Aether panel, dock, wallpaper, "Welcome to AetherOS" | `[ ]` |
 | No login prompt appears | Session starts as `aether` automatically | `[ ]` |
 | Keyboard | Letters appear, shortcuts work | `[ ]` |

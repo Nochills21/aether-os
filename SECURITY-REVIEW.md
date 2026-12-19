@@ -17,7 +17,7 @@ Earlier B9 context is preserved in the repository history and `docs/THREAT_MODEL
 - **Low/Info: 4 found; 2 fixed, 2 accepted residuals.**
 - **Remaining dependency risk: medium (snow, CVSS 4.8) and informational (unmaintained crates); no High or Critical advisory remains in the lock files.**
 
-Source fixes are verified by the checks below, but the live and installed systems were **not rebuilt or booted** after these changes. The fixes are therefore **source-verified, runtime NOT TESTED** until a fresh ISO/QEMU run and hardware testing are done.
+Source fixes are verified by the checks below. **Batch 6 update (19 December 2026):** a fresh ISO was built from the committed tree and booted in QEMU/KVM. Live and UEFI runtime checks passed; the installed wizard/PAM runtime path is **BLOCKED** at the installed text login. See `docs/LAUNCH_CHECKLIST.md` and `release/batch6-2026-12-19/`. Hardware remains NOT TESTED.
 
 ## Tools and evidence
 
@@ -45,7 +45,7 @@ Targeted behaviour checks after the fixes:
 - `cargo check` and `cargo build --release` for the shell on the Windows host: passed.
 - `aether-shell --test-interactions`: **393 passed, 0 failed** (assertion count unchanged; includes the new 8-character password, confirmation-mismatch and valid-account tests).
 - `aether-shell --test-connect`: **130 passed, 0 failed**.
-- `bash scripts/check-boot-assets.sh`: **197 passed, 0 failed**.
+- `bash scripts/check-boot-assets.sh`: **197 passed, 0 failed** at audit time; **218 passed, 0 failed** after Batch 6 boot-branding and QA-serial checks.
 - `python -m unittest tests.test_install tests.test_rescue tests.test_connect`: **34 tests OK**.
 - `python -m unittest tests.test_state_persistence tests.test_blueprint`: **10 tests OK**.
 - `fetch-runtime.py` archive self-check: hash match true, byte size match true, safe extraction produced `llama-server.exe`.
@@ -77,9 +77,39 @@ From `osv-results-after-fix.json`: 9 package entries, 0 Critical, 0 High, 1 Medi
 - `curve25519-dalek 4.1.3` RUSTSEC-2026-0620 (both lock files): AVX-512-only backend bug; current stable builds do not compile that backend, X25519 is unaffected. **Open low**; fixed only through the same toolchain/dependency refresh.
 - Unmaintained crates: `chrono 0.4.45`, `paste 1.0.15`, `ttf-parser 0.25.1`, `zbus_names 3.0.0`, `zvariant 4.2.0`, `zvariant_derive 4.2.0` (8 entries). **Open informational**; no known exploit, from the pinned egui/accesskit stack.
 
+## Batch 6 runtime verification (19 December 2026)
+
+- Fresh image: `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes, SHA-256
+  `179c912f6c86596af0594995ee87bf0bde8bce19562b06826cc1a8351b1b5fad`.
+- **M-01 live credential:** `check-iso` confirms no `user-password=` in boot
+  entries; live QA shows account locked (`aether L`) before the wizard, greetd
+  active, wizard sets a yescrypt hash, and the password persists after reboot.
+- **M-03 Linux target:** shell and Aether Connect built in WSL with vendored
+  `quick-xml 0.41`; clean-clone gate passed 31/0/1; OSV still has no
+  `quick-xml` advisory.
+- **M-04 live wizard:** six steps complete through QMP input; state saved;
+  wizard stays closed after reboot. **Installed PAM path is BLOCKED:** the
+  installed text login appeared, but QMP keys did not register in two input
+  configurations; installed PAM wrong/right feedback and reboot state were not
+  verified. `qa-install.sh --only uefi` reached `greetd is active` after
+  installing and booting the disk (14 checks passed) before the wrapper
+  stopped with no exit code and NUL-corrupted log tail.
+- **Branding and boot:** Debian boot splash/labels were replaced with AetherOS
+  artwork (`config/bootloaders/splash.svg` plus
+  `0500-aether-boot-branding.hook.binary`); UEFI boot menu and desktop are
+  AetherOS. VT2 recovery console still shows the kernel's Debian packager
+  suffix in the login line.
+- **QA-only serial autologin:** gated on `aether.qa=1`; needs the working VT2
+  agetty shape (no login option override) because the locked live account
+  rejects `login -f` after the stock override. Installed finish scripts remove
+  it; runtime removal was not completed because installed QA is blocked.
+- **Residual dependency risk is unchanged:** `snow 0.10.0` RUSTSEC-2026-0626
+  (medium; rustc 1.85.1), `curve25519-dalek` low and unmaintained crates.
+- M-05 runtime log permissions were not separately measured in Batch 6.
+
 ## What remains NOT TESTED or incomplete
 
-- No fresh ISO was built from these changes; no QEMU boot, installer run or first-boot PAM verification was run. M-01/M-04/M-05 live/installed behaviour is source- and unit-checked only.
+- Batch 6 verified the live and UEFI desktop paths; the installed wizard/PAM path is BLOCKED and installed cleanup/state runtime checks were not completed. M-05 live/installed log-permission behaviour is source- and unit-checked only.
 - No physical hardware, Secure Boot/MOK enrollment, suspend/resume, audio/network/GPU hardware, or production signing keys were tested.
 - Aether Connect real two-device, phone, Bluetooth, mDNS, firewall-opened-port and DoS behaviour remain **NOT TESTED**; only loopback and unit tests ran.
 - Linux-target shell compilation with the vendored `quick-xml 0.41` path was not run on this host; CI/ISO build must confirm it.

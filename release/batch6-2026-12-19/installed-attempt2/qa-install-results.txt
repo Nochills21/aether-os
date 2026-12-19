@@ -1,0 +1,14 @@
+PASS  uefi: live serial QA autologin as aether
+PASS  uefi: aether-installer --auto --erase-disk (--efi)
+PASS  uefi: installed disk boots under OVMF UEFI without ISO
+PASS  uefi: login as alice on installed disk
+PASS  uefi: passwordless sudo is refused -- exit 1
+PASS  uefi: sudo accepts the user password -- exit 0
+PASS  uefi: root account is locked -- exit 0
+PASS  uefi: live user aether is removed -- exit 1
+PASS  uefi: hostname is aether -- HOSTVAL_aether
+PASS  uefi: UEFI fallback loader BOOTX64.EFI exists
+PASS  uefi: installed GRUB has AetherOS Rescue (no desktop)
+PASS  uefi: no NOPASSWD sudoers rule remains
+PASS  uefi: fstab has / and /boot/efi -- exit 0
+PASS  uefi: greetd is active -- exit 0

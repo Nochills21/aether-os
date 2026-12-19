@@ -1,7 +1,35 @@
 # TEST-REPORT — AetherOS final handoff (Batch B11)
 
 Date: 19 December 2026. Branch: `mission/aether-os-2026-12`.
-Test plan: `TEST-PLAN.md`. Candidate image:
+Test plan: `TEST-PLAN.md`.
+
+## Batch 6 fresh-image verification (19 December 2026)
+
+Candidate image: `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes,
+SHA-256 `179c912f6c86596af0594995ee87bf0bde8bce19562b06826cc1a8351b1b5fad`.
+Built from a clean clone at commit `56dcb90`; the later QA-script and docs
+commits do not change image inputs. Checklist: `docs/LAUNCH_CHECKLIST.md`.
+Raw outputs: `release/batch6-2026-12-19/`.
+
+| Check | Result | Raw output |
+|---|---|---|
+| Clean-clone ISO build (`--no-cosmic`) | exit 0; gate 31 passed, 0 failed, 1 skipped; boot assets 218 passed; `check-iso` all checks passed | `build-summary.txt`, `clean-clone-gate.log`, `check-iso.log`, `boot-assets.log` |
+| UEFI OVMF/GRUB real ISO boot + branding screenshots | **3 passed, 0 failed**: AetherOS boot menu at 800x600, desktop with Welcome wizard at 1280x800, VT2 console | `uefi/` |
+| Live first-boot lifecycle + persistence + reboot | **20 passed, 0 failed**: locked account before wizard; wizard completes; yescrypt hash; saved state; wizard stays closed after cold reboot | `live/` |
+| Installed disk creation (UEFI, text installer) | **PARTIAL**: installer and disk boot passed 14 checks through `greetd is active`; wrapper stopped during desktop login with no exit code | `installed-attempt1/qa-install.log`, `installed-attempt2/qa-install-results.txt` |
+| Installed wizard / PAM path | **BLOCKED**: installed text login captured, QMP keys did not register in two input configurations; no desktop/wizard | `installed-attempt1/`, `installed-attempt2/` |
+| Focused unit tests | 30 OK (`test_install`, `test_rescue`, `test_blueprint`) | local run |
+
+Open blockers: installed wizard/PAM verification blocked; `snow 0.10.0`
+RUSTSEC-2026-0626 open medium with rustc 1.85.1; physical hardware, Secure
+Boot/MOK, COSMIC, Calamares GUI, LUKS2/BIOS regression, reproducibility and
+Connect two-device pairing untested. VT2 still shows the kernel's Debian
+packager suffix. See `docs/LAUNCH_CHECKLIST.md` for the full named blocker list
+and exact blocker evidence (`blockers-evidence.txt`).
+
+## Earlier B11 candidate (historical)
+
+Candidate image:
 `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes, SHA-256
 `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
 (unchanged since Batch B10; B11 changes docs and evidence only). The Secure

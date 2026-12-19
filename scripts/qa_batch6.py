@@ -235,7 +235,13 @@ def start_qemu(
     for p in (qmp_sock, ser_sock):
         if p.exists():
             p.unlink()
-    machine = "q35,accel=kvm,i8042=off,vmport=off"
+    # Live uses the USB keyboard with i8042 off. The installed text login
+    # takes input from the PS/2 keyboard, so installed mode keeps i8042 on and
+    # omits usb-kbd; the USB tablet stays for pointer clicks.
+    if mode == "installed":
+        machine = "q35,accel=kvm,vmport=off"
+    else:
+        machine = "q35,accel=kvm,i8042=off,vmport=off"
     args = [
         "qemu-system-x86_64",
         "-machine", machine,
@@ -244,7 +250,10 @@ def start_qemu(
         "-m", "4096",
         "-vga", "std",
         "-device", "qemu-xhci",
-        "-device", "usb-kbd,id=kbd",
+    ]
+    if mode != "installed":
+        args += ["-device", "usb-kbd,id=kbd"]
+    args += [
         "-device", "usb-tablet,id=tablet",
         "-device", "virtio-rng-pci",
         "-device", "virtio-net-pci,netdev=n0",

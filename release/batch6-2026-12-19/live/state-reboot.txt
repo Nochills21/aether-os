@@ -1,0 +1,12 @@
+
+# AetherOS shell state. Written by the shell when desktop settings change.
+schema = 1
+glass = "lightweight"
+reduce-transparency = false
+high-contrast = false
+dock-position = "bottom"
+dock-style = "floating"
+dock-size = "expanded"
+wallpaper = "flow"
+show-shortcuts = true
+clock-widget = false

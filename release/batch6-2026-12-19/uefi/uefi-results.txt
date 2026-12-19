@@ -1,0 +1,3 @@
+PASS  uefi: real ISO boot through OVMF/GRUB reaches the Aether desktop -- uefi-desktop.ppm 1280x800
+PASS  uefi: VT2 recovery console screenshot captured
+PASS  uefi: GRUB boot menu frame saved for branding review -- uefi-desktop-boot-menu.png

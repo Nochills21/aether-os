@@ -1,0 +1,16 @@
+== preflight
+== design + static gates
+boot-assets: 218 passed, 0 failed
+== Aether shell
+== Aether Connect service
+== full test gate
+run-all: 31 passed, 0 failed, 1 skipped
+== COSMIC (only when built)
+== AetherOS design + AI assets into the image
+== image contents check
+== live-build
+== artefacts
+check-iso: all checks passed
+== release signing
+ISO:      ./dist/aetheros-0.0.1-amd64.iso
+checksum: 179c912f6c86596af0594995ee87bf0bde8bce19562b06826cc1a8351b1b5fad  aetheros-0.0.1-amd64.iso

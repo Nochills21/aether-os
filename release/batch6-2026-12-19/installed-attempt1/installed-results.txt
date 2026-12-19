@@ -1,0 +1,1 @@
+FAIL  installed lifecycle completed -- installed-first-boot-desktop: desktop did not appear within 300s (nonblack=0.0010)

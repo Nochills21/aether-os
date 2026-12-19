@@ -1,0 +1,24 @@
+PASS  live: QA serial autologin reaches the live user without a password -- uid=1000(aether) gid=1000(aether) groups=1000(aether),4(adm),27(sudo),29(audio),44(video),46(plugdev),100(users),101(netdev),992(render),996(input),999(systemd-journal)
+PASS  live: live account is locked before the wizard -- aether L 2026-12-19 0 99999 7 -1
+PASS  live: persistence volume provides an overlay root -- overlay / overlay rw,noatime,lowerdir=/run/live/rootfs/filesystem.squashfs/,upperdir=/run/live/persistence/vda/rw,workdir=/run/live/persistence/vda/work,redirect_dir=on,uuid=on 0 0
+PASS  live: first-boot state does not exist before the wizard completes -- 1
+PASS  branding: /etc/os-release names AetherOS
+PASS  branding: issue names AetherOS
+PASS  branding: issue.net has no Debian banner
+PASS  branding: motd is AetherOS with no Debian banner
+PASS  guest: no failed systemd units -- [4m [0m[4m [0m[4mUNIT[0m[4m [0m[4mLOAD[0m[4m [0m[4mACTIVE[0m[4m [0m[4mSUB[0m[4m [0m[4mDESCRIPTION[
+PASS  guest: greetd is active -- active
+PASS  guest: one graphical session exists -- 1 1000 aether seat0 1178 user    tty1  no [0;38:5:245m-[0m[m
+2 1000 aether [0;38:5:245m-    [0m 1193 manager [0;38:5:245m-    [0m no [0;38:5:245m-[0m[
+PASS  guest: aether-shell session is running -- Errors from xkbcomp are not fatal to the X server
+PASS  wizard: opens on first start without a login prompt
+PASS  live wizard: account step completes with the new password
+PASS  wizard: Close returns to the desktop
+PASS  live: wizard unlocked the account and changed its /etc/shadow hash -- aether P 2026-12-19 0 99999 7 -1
+SHADOW
+[   67.986557] sudo[1589]: [0;1;39m  aether : TTY=ttyS0 ; PWD=/home/aether ; USER=root ; COMMAND=/usr/bin/grep ^aether: /etc/shadow[0m
+[   67.987781] sudo[1589]: pam_unix(sudo
+PASS  state: closing the wizard saved /home/<user>/.config/aether/shell.toml -- # AetherOS shell state. Written by the shell when desktop settings change. schema = 1 glass = "lightweight" reduce-transparency = false high-contrast = fals
+PASS  state: closing the wizard saved /home/<user>/.config/aether/shell.toml -- # AetherOS shell state. Written by the shell when desktop settings change. schema = 1 glass = "lightweight" reduce-transparency = false high-contrast = fals
+PASS  reboot: live account password persists -- aether P 2026-12-19 0 99999 7 -1
+PASS  reboot: the first-boot wizard does not open again -- diff vs wizard 0.4438, vs desktop 0.0191

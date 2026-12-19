@@ -1,0 +1,13 @@
+AetherOS 0.0.1 \n \l
+
+The desktop starts automatically. No password is needed at boot.
+If the desktop does not start, press Ctrl+Alt+F2 for a console; it logs in
+as aether by itself. The session log is /run/aether-session.log.
+
+ISSUE_NET
+AetherOS 0.0.1
+MOTD
+Welcome to AetherOS 0.0.1.
+
+The desktop starts automatically. If it does not start, press Ctrl+Alt+F2 for
+a recovery console. The session log is /run/aether-session.log.
