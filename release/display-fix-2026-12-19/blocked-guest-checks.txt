@@ -1,0 +1,166 @@
+===== cmdline =====
+
+boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=tty0 console=ttyS0,115200 aether.qa=1 modprobe.blacklist=bochs
+
+===== dri =====
+
+ls: cannot access '/dev/dri': No such file or directory
+version
+
+===== session_log =====
+
+aether-session: start 2026-12-19T12:54:21Z user=aether tty=/dev/tty1
+aether-session: kernel: 6.12.117+deb13-amd64; user: aether (1000); groups: aether adm sudo audio video plugdev users netdev render input systemd-journal
+aether-session: drm nodes: 
+aether-session: waiting for a display (KMS) device
+display: kernel 6.12.117+deb13-amd64
+display: command line: boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=tty0 console=ttyS0,115200 aether.qa=1 modprobe.blacklist=bochs
+display: kms devices: 
+display: /dev/dri: 
+display: pci 0000:00:01.0 class 0x030000 id 1234:1111 boot_vga=1 driver=none kernel-modules=[bochs] drm=[none]
+display: problem: driver bochs for 1234:1111 is blocked on the kernel command line
+display: kernel: [   70.184908] localhost.localdomain kernel: Command line: boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=tty0 console=ttyS0,115200 aether.qa=1 modprobe.blacklist=bochs
+display: kernel: [   70.186490] localhost.localdomain kernel: ACPI: RSDP 0x00000000000F5290 000014 (v00 BOCHS )
+display: kernel: [   70.186507] localhost.localdomain kernel: ACPI: RSDT 0x000000007FFE242E 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.186524] localhost.localdomain kernel: ACPI: FACP 0x000000007FFE220E 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.186556] localhost.localdomain kernel: ACPI: DSDT 0x000000007FFE0040 0021CE (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.186598] localhost.localdomain kernel: ACPI: APIC 0x000000007FFE2302 000090 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.186616] localhost.localdomain kernel: ACPI: HPET 0x000000007FFE2392 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.186634] localhost.localdomain kernel: ACPI: MCFG 0x000000007FFE23CA 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.186668] localhost.localdomain kernel: ACPI: WAET 0x000000007FFE2406 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+display: kernel: [   70.187803] localhost.localdomain kernel: Kernel command line: boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=tty0 console=ttyS0,115200 aether.qa=1 modprobe.blacklist=bochs
+display: kernel: [   70.188851] localhost.localdomain kernel: Spectre V2 : Enabling Restricted Speculation for firmware calls
+display: kernel: [   70.263645] localhost.localdomain systemd[1]: Starting modprobe@drm.service - Load Kernel Module drm...
+display: kernel: [   70.263684] localhost.localdomain kernel: ACPI: bus type drm_connector registered
+display: kernel: [   70.263745] localhost.localdomain systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+seat: XDG_SESSION_ID=1 XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_TYPE=tty
+seat: VTNr=1
+seat: Seat=seat0
+seat: TTY=tty1
+seat: Remote=no
+seat: Type=tty
+seat: Class=user
+seat: Active=yes
+seat: State=active
+seat: ls: cannot access '/dev/dri': No such file or directory
+aether-session: no display device for the compositor: driver bochs for 1234:1111 is blocked on the kernel command line
+aether-session: running aether-doctor
+== AetherOS doctor 2026-12-19T12:54:54Z
+== report: /run/aether-doctor.log
+
+== who and what
+$ id
+$ uname -r
+$ cat /etc/os-release
+$ cat /etc/greetd/config.toml
+$ cat /proc/cmdline
+
+== graphics devices
+$ ls -l /dev/dri
+  (exit 2)
+$ sh -c for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done
+$ sh -c for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done
+
+== display device check (does a KMS device exist, and if not, why)
+display verdict: driver bochs for 1234:1111 is blocked on the kernel command line
+
+== graphics stack in this image
+$ sh -c ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"
+$ sh -c ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"
+$ sh -c ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo
+$ sh -c ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null
+$ sh -c ls /usr/share/vulkan/icd.d/ 2>/dev/null
+
+== kernel: graphics and firmware
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10
+
+== session and seat
+$ sh -c loginctl list-sessions 2>&1
+$ sh -c loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20
+$ systemctl status greetd --no-pager --lines=15
+
+== the session log
+$ sh -c tail -n 40 /run/aether-session.log 2>&1
+
+== renderer matrix and cage tests skipped: there is no KMS display device
+== end. Send /run/aether-doctor.log for analysis.
+aether-session: the console is on VT2; the session stays alive so greetd does not restart it
+
+===== doctor_tail =====
+
+== AetherOS doctor 2026-12-19T12:54:54Z
+== report: /run/aether-doctor.log
+
+== who and what
+$ id
+$ uname -r
+$ cat /etc/os-release
+$ cat /etc/greetd/config.toml
+$ cat /proc/cmdline
+
+== graphics devices
+$ ls -l /dev/dri
+  (exit 2)
+$ sh -c for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done
+$ sh -c for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done
+
+== display device check (does a KMS device exist, and if not, why)
+display verdict: driver bochs for 1234:1111 is blocked on the kernel command line
+
+== graphics stack in this image
+$ sh -c ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"
+$ sh -c ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"
+$ sh -c ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo
+$ sh -c ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null
+$ sh -c ls /usr/share/vulkan/icd.d/ 2>/dev/null
+
+== kernel: graphics and firmware
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10
+
+== session and seat
+$ sh -c loginctl list-sessions 2>&1
+$ sh -c loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20
+$ systemctl status greetd --no-pager --lines=15
+
+== the session log
+$ sh -c tail -n 40 /run/aether-session.log 2>&1
+
+== renderer matrix and cage tests skipped: there is no KMS display device
+== end. Send /run/aether-doctor.log for analysis.
+
+===== attempts =====
+
+0
+
+===== starts =====
+
+1
+
+===== vt =====
+
+tty2
+
+===== procs =====
+
+    975       1      47 greetd
+    977     975      47 /usr/sbin/greetd --session-worker 11
+   1017     977      42 /bin/sh /usr/bin/aether-session
+
+===== failed =====
+
+0
+active
+active
+
+===== timing =====
+
+aether-session: start 2026-12-19T12:54:21Z user=aether tty=/dev/tty1
+aether-session: waiting for a display (KMS) device
+aether-session: no display device for the compositor: driver bochs for 1234:1111 is blocked on the kernel command line
+77:aether-session: the console is on VT2; the session stays alive so greetd does not restart it
+
+===== starts after 20 s more =====
+
+1

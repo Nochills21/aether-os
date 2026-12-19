@@ -1,0 +1,18 @@
+{
+  "case": "working",
+  "append_extra": "",
+  "vga": "-vga std",
+  "desktop": "1280x800",
+  "attempts": [
+    "1"
+  ],
+  "starts": [
+    "1"
+  ],
+  "vt": "tty1",
+  "failed_units": [
+    "0"
+  ],
+  "reason": "",
+  "pass": true
+}

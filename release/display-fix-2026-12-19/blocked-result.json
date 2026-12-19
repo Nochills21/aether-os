@@ -1,0 +1,17 @@
+{
+  "case": "blocked",
+  "append_extra": "modprobe.blacklist=bochs",
+  "vga": "-vga std",
+  "attempts": [
+    "0"
+  ],
+  "starts": [
+    "1"
+  ],
+  "vt": "tty2",
+  "failed_units": [
+    "0"
+  ],
+  "reason": "aether-session: no display device for the compositor: driver bochs for 1234:1111 is blocked on the kernel command line",
+  "pass": true
+}

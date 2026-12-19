@@ -1,0 +1,8 @@
+cage	0.2.0-2
+firmware-amd-graphics	20261019-1~bpo13+1
+libwlroots-0.18:amd64	0.18.2-3
+linux-image-7.3.4+deb13-amd64	7.3.4-1~bpo13+1
+linux-image-amd64	7.3.4-1~bpo13+1
+mesa-libgallium:amd64	25.0.7-2+deb13u1
+d2ba0390739e77fef85b865d890a3383c2ef715b15e00c172b9d1d094fba3226  aetheros-0.0.1-amd64.iso
+ebbf6fa Keep the display check clean under shellcheck -S warning

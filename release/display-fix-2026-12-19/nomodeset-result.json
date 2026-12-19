@@ -1,0 +1,17 @@
+{
+  "case": "nomodeset",
+  "append_extra": "nomodeset",
+  "vga": "-vga std",
+  "attempts": [
+    "0"
+  ],
+  "starts": [
+    "1"
+  ],
+  "vt": "tty2",
+  "failed_units": [
+    "0"
+  ],
+  "reason": "aether-session: no display device for the compositor: the kernel was started with nomodeset (fail-safe boot entry), which stops the 1234:1111 GPU driver (bochs) from loading",
+  "pass": true
+}

@@ -1,0 +1,184 @@
+===== cmdline =====
+
+boot=live components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=tty0 console=ttyS0,115200 aether.qa=1 nomodeset
+
+===== dri =====
+
+ls: cannot access '/dev/dri': No such file or directory
+version
+
+===== session_log =====
+
+aether-session: start 2026-12-19T12:37:23Z user=aether tty=/dev/tty1
+aether-session: kernel: 6.12.117+deb13-amd64; user: aether (1000); groups: aether adm sudo audio video plugdev users netdev render input systemd-journal
+aether-session: drm nodes: 
+aether-session: attempt: hardware-gles2 (WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.209 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.209 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.229 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-gles2)
+aether-session: attempt: hardware-gles2-no-modifiers (WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.062 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.062 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.086 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-gles2-no-modifiers)
+aether-session: attempt: hardware-gles2-no-atomic (WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.058 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.058 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.088 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-gles2-no-atomic)
+aether-session: attempt: hardware-vulkan (WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.168 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.168 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.193 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (hardware-vulkan)
+aether-session: attempt: software-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.064 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.064 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.124 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (software-llvmpipe)
+aether-session: attempt: pixman (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.163 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.164 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.194 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (pixman)
+aether-session: attempt: no-input-devices (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_LIBINPUT_NO_DEVICES=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.074 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.074 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.113 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+aether-session: cage exited with status 1 (no-input-devices)
+aether-session: the desktop session could not start (last cage status 1)
+aether-session: running aether-doctor
+== AetherOS doctor 2026-12-19T12:38:35Z
+== report: /run/aether-doctor.log
+
+== who and what
+$ id
+$ uname -r
+$ cat /etc/os-release
+$ cat /etc/greetd/config.toml
+$ cat /proc/cmdline
+
+== graphics devices
+$ ls -l /dev/dri
+  (exit 2)
+$ sh -c for d in /sys/class/drm/card*/device; do [ -e "$d" ] || continue; printf "%s driver=%s vendor=%s device=%s\n" "$d" "$(basename "$(readlink -f "$d/driver")" 2>/dev/null)" "$(cat "$d/vendor" 2>/dev/null)" "$(cat "$d/device" 2>/dev/null)"; done
+$ sh -c for d in /sys/class/drm/card*/device; do [ -r "$d/uevent" ] || continue; echo "$d"; grep -iE "DRIVER|PCI_ID|MODALIAS" "$d/uevent"; done
+
+== graphics stack in this image
+$ sh -c ls /lib/firmware/amdgpu 2>/dev/null | head -n 5; echo "amdgpu firmware files: $(ls /lib/firmware/amdgpu 2>/dev/null | wc -l)"
+$ sh -c ls /lib/firmware/i915 2>/dev/null | head -n 5; echo "i915 firmware files: $(ls /lib/firmware/i915 2>/dev/null | wc -l)"
+$ sh -c ls /usr/lib/x86_64-linux-gnu/dri/ 2>/dev/null | tr "\n" " "; echo
+$ sh -c ls /usr/lib/x86_64-linux-gnu/libgallium*.so /usr/lib/x86_64-linux-gnu/libvulkan_*.so 2>/dev/null
+$ sh -c ls /usr/share/vulkan/icd.d/ 2>/dev/null
+
+== kernel: graphics and firmware
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|nouveau|nvidia|radeon|firmware|failed" | tail -n 40
+$ sh -c journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10
+
+== session and seat
+$ sh -c loginctl list-sessions 2>&1
+$ sh -c loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20
+$ systemctl status greetd --no-pager --lines=15
+
+== the session log
+$ sh -c tail -n 40 /run/aether-session.log 2>&1
+
+== renderer matrix (cage with /bin/true; status=0 means this renderer works)
+-- hardware-gles2 (WLR_RENDERER=gles2 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- hardware-gles2-no-modifiers (WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- hardware-gles2-no-atomic (WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- hardware-vulkan (WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- software-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+-- pixman (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+   status=1
+
+== compositor alone (expect status 0)
+$ sh -c timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"
+
+== compositor with the shell (expect status 0)
+$ sh -c timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"
+
+== end. Send /run/aether-doctor.log for analysis.
+aether-session: the console is on VT2; the session stays alive so greetd does not restart it
+
+===== doctor_tail =====
+
+00:00:10.062 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.099 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- hardware-gles2-no-modifiers (WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.069 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.070 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.106 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- hardware-gles2-no-atomic (WLR_RENDERER=gles2 WLR_DRM_NO_ATOMIC=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.076 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.086 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.127 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- hardware-vulkan (WLR_RENDERER=vulkan WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.152 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.153 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.188 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- software-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.079 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.079 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.112 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+-- pixman (WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:10.074 [ERROR] [backend/backend.c:253] Found 0 GPUs, cannot create backend
+00:00:10.074 [ERROR] [backend/backend.c:428] Failed to open any DRM device
+00:00:10.097 [ERROR] [../cage.c:318] Unable to create the wlroots backend
+   status=1
+
+== compositor alone (expect status 0)
+$ sh -c timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"
+00:00:00.000 [ERROR] [../cage.c:299] XDG_RUNTIME_DIR is not set in the environment
+cage-with-true status=1
+
+== compositor with the shell (expect status 0)
+$ sh -c timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"
+00:00:00.000 [ERROR] [../cage.c:299] XDG_RUNTIME_DIR is not set in the environment
+cage-with-shell status=1
+
+== end. Send /run/aether-doctor.log for analysis.
+
+===== attempts =====
+
+7
+
+===== starts =====
+
+1
+
+===== vt =====
+
+tty2
+
+===== procs =====
+
+    976       1     143 greetd
+    978     976     142 /usr/sbin/greetd --session-worker 11
+   1020     978     139 /bin/sh /usr/bin/aether-session
+
+===== failed =====
+
+0
+active
+active
+
+===== timing =====
+
+aether-session: start 2026-12-19T12:37:23Z user=aether tty=/dev/tty1
+97:aether-session: the console is on VT2; the session stays alive so greetd does not restart it
+
+===== starts after 20 s more =====
+
+1

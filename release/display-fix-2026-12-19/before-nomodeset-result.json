@@ -1,0 +1,17 @@
+{
+  "case": "nomodeset",
+  "append_extra": "nomodeset",
+  "vga": "-vga std",
+  "attempts": [
+    "7"
+  ],
+  "starts": [
+    "1"
+  ],
+  "vt": "tty2",
+  "failed_units": [
+    "0"
+  ],
+  "reason": "",
+  "pass": false
+}

@@ -1,0 +1,3 @@
+check-iso: all checks passed
+== release signing
+elapsed 2864s rc=0

@@ -1,0 +1,86 @@
+===== cmdline =====
+
+[?2004h(live)aether@aether:~$ [  182.325742] aether-input-drop: IN=enp0s2 OUT= MAC= SRC=10.0.2.15 DST=255.255.255.255 LEN=53 TOS=0x00 PREC=0x00 TTL=64 ID=47228 DF PROTO=UDP SPT=34609 DPT=41337 LEN=33 
+[  182.863770] Bluetooth: Core ver 2.22
+[  182.865970] NET: Registered PFrotocol family
+[  190.992707] clocksource: Long readout interval, skipping watchdog check: cs_nsec: 7720342993 wd_nsec: 7720343199
+[  191.526562] Bluetooth: HCI device and connection manager initialized
+[  191.541829] Bluetooth: HCI socket layer initialized
+echo __QAD_CMDLINE_"BEGIN__"; cat /proc/cmdline; echo __QAD_CMDLINE_"END__"
+[?2004l__QAD_CMDLINE_BE[  191.569243] Bluetooth: L2CAP socket layer initialized
+GIN__
+boot=live[  191.572959] Bluetooth: SCO socket layer initialized
+ components username=aether hostname=aether amdgpu.dcdebugmask=0x10 i915.enable_psr=0 console=tty0 console=ttyS0,115200 aether.qa=1
+__QAD_CMDLINE_END__
+[?2004h(live)aether@aether:~$ 
+===== dri =====
+
+total 0
+drwxr-xr-x  2 root root      60 Dec 19 13:18 [0m[01;34mby-path[0m
+crw-rw----+ 1 root video 226, 0 Dec 19 13:18 [40;33;01mcard0[0m
+[0m[01;36mcard0[0m  [01;36mcard0-Virtual-1[0m  version
+
+===== session_log =====
+
+aether-session: start 2026-12-19T13:18:39Z user=aether tty=/dev/tty1
+aether-session: kernel: 6.12.117+deb13-amd64; user: aether (1000); groups: aether adm sudo audio video plugdev users netdev render input systemd-journal
+aether-session: drm nodes: by-path card0 
+aether-session: gpu card0: driver bochs-drm vendor 0x1234 device 0x1111
+aether-session: waiting for a display (KMS) device
+aether-session: display devices: card0 
+aether-session: virtual GPU detected: software OpenGL first (it cannot import client buffers)
+aether-session: attempt: virtual-gpu-llvmpipe (LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=llvmpipe GALLIUM_DRIVER=llvmpipe WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1 WLR_NO_HARDWARE_CURSORS=1)
+00:00:04.606 [ERROR] [EGL] command: eglQueryDeviceStringEXT, error: EGL_BAD_PARAMETER (0x300c), message: "eglQueryDeviceStringEXT"
+00:00:04.606 [ERROR] [EGL] command: eglQueryDeviceStringEXT, error: EGL_BAD_PARAMETER (0x300c), message: "eglQueryDeviceStringEXT"
+kmsro: driver missing
+kmsro: driver missing
+aether-shell 0.1.0 tokens=/etc/aether/theme.toml version=1.1.0 mode=dark screen=desktop size=1280x800
+Main linux-dmabuf device has no render node
+EGL setup failed, disabling glamor
+Failed to initialize glamor, falling back to sw
+The XKEYBOARD keymap compiler (xkbcomp) reports:
+> Warning:          Unsupported maximum keycode 708, clipping.
+>                   X11 cannot support keycodes above 255.
+> Warning:          Could not resolve keysym XF86KbdInputAssistPrevgrou
+> Warning:          Could not resolve keysym XF86KbdInputAssistNextgrou
+Errors from xkbcomp are not fatal to the X server
+
+===== doctor_tail =====
+
+
+===== attempts =====
+
+1
+
+===== starts =====
+
+1
+
+===== vt =====
+
+tty1
+
+===== load =====
+
+ 13:20:34 up 4 min,  3 users,  load average: 0.94, 0.90, 0.40
+4
+
+===== procs =====
+
+    975       1     119  0.1 greetd
+    977     975     119  0.1 /usr/sbin/greetd --session-worker 11
+   1019     977     115  0.0 /bin/sh /usr/bin/aether-session
+   1063    1019     114 10.5 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+   1118    1063     106 12.4 /usr/bin/aether-shell --tokens /etc/aether/theme.toml
+
+===== failed =====
+
+0
+active
+active
+
+===== timing =====
+
+aether-session: start 2026-12-19T13:18:39Z user=aether tty=/dev/tty1
+aether-session: waiting for a display (KMS) device
+aether-session: display devices: card0 
