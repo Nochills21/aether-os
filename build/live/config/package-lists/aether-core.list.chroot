@@ -54,6 +54,11 @@ zstd
 
 # --- networking ----------------------------------------------------------
 network-manager
+# NetworkManager drives Wi-Fi through wpa_supplicant over D-Bus. It is only a
+# Recommends of network-manager, and the image installs no Recommends, so the
+# Zenbook live boot logged "Failed to D-Bus activate wpa_supplicant service"
+# and had no Wi-Fi.
+wpasupplicant
 network-manager-gnome
 wireless-regdb
 iw

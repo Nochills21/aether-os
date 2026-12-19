@@ -36,6 +36,17 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-/nonexistent}" ];
     export XDG_RUNTIME_DIR
 fi
 
+# Each compositor test gets a fresh private runtime directory. On the Zenbook
+# (19 December 2026) the pixman test ran right after the llvmpipe test crashed
+# (status 139) and died with "Unable to open Wayland socket: Invalid argument",
+# so it never tested pixman at all. A crashed run must not decide the next one,
+# and `sudo aether-doctor` has no /run/user/0 of its own either.
+fresh_runtime() {
+    _rt=$(mktemp -d /tmp/aether-doctor-rt.XXXXXX 2>/dev/null) || _rt=""
+    [ -n "$_rt" ] && chmod 0700 "$_rt"
+    printf '%s' "${_rt:-$XDG_RUNTIME_DIR}"
+}
+
 say() {
     printf '%s\n' "$*" 2>/dev/null || true
     printf '%s\n' "$*" >>"$OUT" 2>/dev/null || true
@@ -123,9 +134,11 @@ matrix() {
     label=$1
     shift
     say "-- $label${*:+ ($*)}"
+    rt=$(fresh_runtime)
     # shellcheck disable=SC2086
-    env $CLEAR "$@" timeout 12 cage -s -- /bin/true >>"$OUT" 2>&1
+    env $CLEAR XDG_RUNTIME_DIR="$rt" "$@" timeout 12 cage -s -- /bin/true >>"$OUT" 2>&1
     say "   status=$?"
+    case "$rt" in /tmp/aether-doctor-rt.*) rm -rf "$rt" ;; esac
 }
 
 # Without a KMS device every cage run below fails with "Found 0 GPUs" after
@@ -151,11 +164,11 @@ matrix "pixman" WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 \
 
 say ""
 say "== compositor alone (expect status 0)"
-cap sh -c 'timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"'
+cap env XDG_RUNTIME_DIR="$(fresh_runtime)" sh -c 'timeout 20 cage -s -- /bin/true; echo "cage-with-true status=$?"'
 
 say ""
 say "== compositor with the shell (expect status 0)"
-cap sh -c 'timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"'
+cap env XDG_RUNTIME_DIR="$(fresh_runtime)" sh -c 'timeout 25 cage -s -- /usr/bin/aether-shell --tokens /etc/aether/theme.toml; echo "cage-with-shell status=$?"'
 
 say ""
 say "== end. Send $OUT for analysis."

@@ -333,6 +333,15 @@ ls "$SQ_MNT"/usr/lib/firmware/amdgpu/gc_11_5_3_me.bin* >/dev/null 2>&1 ||
     die "AMD GC 11.5.3 firmware is missing inside $ISO_NAME"
 ls "$SQ_MNT"/usr/lib/firmware/amdgpu/dcn_3_6_dmcub.bin* >/dev/null 2>&1 ||
     die "AMD DCN 3.6 display firmware is missing inside $ISO_NAME"
+# Mesa before 26 compiles radeonsi shaders with LLVM 19, which rejects gfx1153
+# (Radeon 840M): no OpenGL, no shell, a black screen. Mesa 26 uses ACO.
+mesa_ver=$(dpkg-query --admindir="$SQ_MNT/var/lib/dpkg" -W -f='${Version}' mesa-libgallium 2>/dev/null || true)
+case "$mesa_ver" in
+    2[6-9].*|[3-9][0-9].*) ;;
+    *) die "Mesa '$mesa_ver' inside $ISO_NAME is older than 26: radeonsi cannot drive the Radeon 840M (gfx1153)" ;;
+esac
+# NetworkManager has no Wi-Fi without wpa_supplicant.
+[ -x "$SQ_MNT/usr/sbin/wpa_supplicant" ] || die "wpa_supplicant is missing inside $ISO_NAME"
 [ -x "$SQ_MNT/usr/bin/aether-rescue" ] || die "aether-rescue is missing or not executable inside $ISO_NAME"
 [ "$(sha256sum "$SQ_MNT/usr/bin/aether-rescue" | cut -d' ' -f1)" = \
   "$(sha256sum "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" | cut -d' ' -f1)" ] ||

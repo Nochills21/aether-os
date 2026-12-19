@@ -22,3 +22,14 @@ Pin-Priority: 990
 Package: firmware-*
 Pin: release n=trixie-backports
 Pin-Priority: 990
+
+# Mesa follows the kernel. Found on the Zenbook on 19 December 2026: trixie
+# Mesa 25.0 builds radeonsi shaders with LLVM 19, which rejects the 840M
+# ("'gfx1153' is not a recognized processor"), so OpenGL never worked, the
+# Aether shell could not draw, and cage showed a black screen. Mesa 26 compiles
+# radeonsi shaders with ACO by default and does not need LLVM to know the GPU.
+# Resolves against trixie with no other package from backports (checked with
+# apt-get -s in the built chroot: six Mesa packages, nothing else).
+Package: mesa-* libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libosmesa6 libxatracker2 libd3dadapter9-mesa
+Pin: release n=trixie-backports
+Pin-Priority: 990

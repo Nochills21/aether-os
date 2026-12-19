@@ -154,7 +154,27 @@ try_cage() {
     log "attempt: $label${*:+ ($*)}"
     before=$(wc -l <"$LOG" 2>/dev/null || echo 0)
     # shellcheck disable=SC2086
-    env $CLEAR_ENV "$@" cage -s -- "$SHELL_BIN" --tokens "$THEME" >>"$LOG" 2>&1
+    env $CLEAR_ENV "$@" cage -s -- "$SHELL_BIN" --tokens "$THEME" >>"$LOG" 2>&1 &
+    cage_pid=$!
+    # Watch the first minute. A compositor that keeps running while it cannot
+    # import a single buffer from the shell shows a black screen forever and
+    # never exits, so the next attempt never runs. On the Zenbook (Radeon 840M,
+    # 19 December 2026) the Vulkan attempt did exactly that, logging
+    # "Format XR24 ... can't be used with modifier INVALID" every few seconds.
+    # Five such errors end this attempt with a named reason.
+    waited=0
+    while [ "$waited" -lt 60 ] && kill -0 "$cage_pid" 2>/dev/null; do
+        sleep 2
+        waited=$((waited + 2))
+        imports=$(tail -n "+$((before + 1))" "$LOG" 2>/dev/null \
+            | grep -cE "can't be used with modifier|[Ff]ailed to import (DMA-BUF|dmabuf)|[Ff]ailed to create texture|wlr_texture_from_dmabuf failed")
+        if [ "${imports:-0}" -ge 5 ]; then
+            log "the compositor cannot import the shell's buffers ($imports import errors in ${waited}s); stopping this attempt ($label)"
+            kill "$cage_pid" 2>/dev/null
+            break
+        fi
+    done
+    wait "$cage_pid"
     status=$?
     if [ "$status" -eq 0 ]; then
         log "session ended normally ($label)"

@@ -55,6 +55,8 @@ KPREF="$ROOT/build/live/config/archives/aether-backports-kernel.pref"
 has "$KPREF" 'Package: linux-image-amd64' 'boot: the kernel is pinned to trixie-backports (AMD GC 11.5.3 support)'
 has "$KPREF" 'Package: firmware-*' 'boot: device firmware is pinned to trixie-backports (gc_11_5_3, dcn_3_6)'
 has "$KPREF" 'Pin: release n=trixie-backports' 'boot: the pin names the backports suite'
+has "$KPREF" 'Package: mesa-* libgl1-mesa-dri' 'graphics: Mesa is pinned to backports (ACO radeonsi for gfx1153)'
+has "$ROOT/build/live/config/package-lists/aether-core.list.chroot" 'wpasupplicant' 'network: wpa_supplicant is installed for NetworkManager Wi-Fi'
 has "$CONFIG" '--initsystem systemd' 'boot: systemd init'
 has "$CONFIG" 'non-free-firmware' 'boot: non-free firmware archive enabled'
 has "$CONFIG" '--architectures amd64' 'boot: amd64 only'
@@ -214,6 +216,7 @@ has "$DISPLAY_CHECK" '_aether_modprobe -R' 'display: the driver each GPU needs i
 has "$DISPLAY_CHECK" 'loginctl show-session' 'display: the seat state is recorded'
 has "$SESSION" 'aether_wait_for_kms' 'session: cage is not started without a KMS device'
 has "$SESSION" 'Found 0 GPUs' 'session: a backend failure stops the renderer attempts'
+has "$SESSION" "can't be used with modifier" 'session: an attempt that cannot import the shell buffers is stopped, not left black'
 DOCTOR="$ROOT/build/live/config/includes.chroot/usr/bin/aether-doctor"
 if [ -f "$DOCTOR" ]; then
     ok 'doctor: aether-doctor is installed'
