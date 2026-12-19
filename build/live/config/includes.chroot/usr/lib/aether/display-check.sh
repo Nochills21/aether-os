@@ -155,11 +155,13 @@ aether_display_report() {
     fi
 
     # Kernel lines for the drivers this machine needs, plus DRM and firmware.
-    _pat='drm|firmware|fb0|efifb|vesafb|simplefb'
-    for _m in $_mods_all; do _pat="$_pat|$_m"; done
+    # Case-sensitive on purpose: driver messages start with the lower-case
+    # module name ("amdgpu 0000:c4:00.0: ..."), firmware vendor strings do not.
+    _pat='\[drm|drm:|Direct firmware load|firmware: failed|fb0: |efifb|vesafb|simplefb|nomodeset'
+    for _m in $_mods_all; do _pat="$_pat| $_m[ :]|^$_m[ :]"; done
     if command -v journalctl >/dev/null 2>&1; then
         journalctl -k -b -o short-monotonic --no-pager 2>/dev/null \
-            | grep -iE "$_pat" | tail -n 25 | sed 's/^/display: kernel: /'
+            | grep -E "$_pat" | tail -n 25 | sed 's/^/display: kernel: /'
     fi
 
     if [ -z "$AETHER_DISPLAY_REASON" ] && [ -z "$(aether_kms_cards)" ]; then
