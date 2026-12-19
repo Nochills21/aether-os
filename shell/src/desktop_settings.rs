@@ -44,17 +44,8 @@ pub enum DesktopCmd {
     A11y(&'static str),
 }
 
-/// Accent colours offered in Settings. Copper is the token file's own.
-pub const ACCENTS: [(&str, &str); 8] = [
-    ("Copper", "#D18F5F"),
-    ("Amber", "#E0A33A"),
-    ("Moss", "#7FA65A"),
-    ("Teal", "#3FA69B"),
-    ("Sky", "#4C9BE8"),
-    ("Iris", "#8C7AE6"),
-    ("Rose", "#D9668C"),
-    ("Graphite", "#9AA0A6"),
-];
+/// Accent colours offered in Settings and the first-run wizard.
+pub use crate::branding::DESKTOP_ACCENTS as ACCENTS;
 
 impl ShellCore {
     /// Called once at startup, after every saved file is read.

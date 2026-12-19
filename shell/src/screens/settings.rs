@@ -414,11 +414,11 @@ fn appearance(state: &mut SettingsState, v: &View, ui: &mut Ui, focus: &mut Focu
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (name, hex) in ACCENTS.iter().rev() {
-                    let [r, g, b] = crate::prefs::parse_hex(hex).unwrap_or([128, 128, 128]);
+                    let fill = crate::tokens::parse_hex(hex).unwrap_or(v.theme.colors.border_strong());
                     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
                     let focused = focus.register(resp.id, rect);
                     let painter = ui.painter();
-                    painter.circle_filled(rect.center(), 11.0, Color32::from_rgb(r, g, b));
+                    painter.circle_filled(rect.center(), 11.0, fill);
                     if current.eq_ignore_ascii_case(hex) {
                         painter.circle_stroke(rect.center(), 13.5, Stroke::new(2.0, v.theme.colors.text_primary()));
                     } else if resp.hovered() {

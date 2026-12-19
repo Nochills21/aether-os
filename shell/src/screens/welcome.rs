@@ -293,11 +293,12 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
             painter.text(Pos2::new(left, row(1)), Align2::LEFT_TOP, "Accent colour", ty.medium(ty.meta), theme.colors.text_secondary());
             let current = theme.accent;
             for (i, (name, hex)) in ACCENTS.iter().enumerate() {
-                let rgb = crate::prefs::parse_hex(hex).unwrap_or([128, 128, 128]);
+                let rgb = crate::prefs::parse_hex(hex).unwrap_or([0, 0, 0]);
+                let fill = crate::tokens::parse_hex(hex).unwrap_or(theme.colors.border_strong());
                 let rect = Rect::from_min_size(Pos2::new(left + i as f32 * 38.0, row(1) + 22.0), Vec2::splat(32.0));
                 let resp = ui.interact(rect, egui::Id::new(("welcome-accent", i)), Sense::click());
                 let focused = focus.register(resp.id, rect);
-                painter.circle_filled(rect.center(), 12.0, Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+                painter.circle_filled(rect.center(), 12.0, fill);
                 let chosen = current == Some(rgb) || (current.is_none() && i == 0);
                 if chosen {
                     painter.circle_stroke(rect.center(), 15.0, Stroke::new(2.0, theme.colors.text_primary()));

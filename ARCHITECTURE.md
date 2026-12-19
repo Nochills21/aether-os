@@ -5,6 +5,44 @@ figure is marked ESTIMATE and the benchmark harness that replaces estimates with
 numbers is `bench/`, which has not been run because this host cannot run Linux
 (see `docs/HOST_INSPECTION.md`).
 
+## Desktop session as built (December 2026)
+
+The layer diagram below is the original COSMIC plan. The image that ships
+today (`--no-cosmic` builds) runs this session instead:
+
+```
+greetd (autologin aether)
+  -> /usr/bin/aether-session        picks the GPU path, logs to /run/aether-session.log
+     -> labwc -S /usr/lib/aether/shell-loop      primary compositor (wlroots)
+        |  rc.xml from /etc/xdg/labwc, user copy in ~/.config/labwc
+        |  windowRule: aether-shell always below, no decorations, not in Alt+Tab
+        |  <margin> keeps other windows clear of the panel and dock
+        -> shell-loop -> aether-shell (egui, fullscreen, app_id aether-shell)
+                         restarts the shell after a crash, gives up after 5 fast crashes
+     -> cage -s -- shell-loop       fallback when labwc cannot start
+```
+
+Why labwc: cage shows one fullscreen client, so every other program (Firefox,
+a terminal, a text editor) covered the shell and could not be moved, resized or
+switched. cage also has no runtime input settings, so pointer speed and
+touchpad options could not be changed. labwc is a small stacking compositor in
+Debian 13 (0.8.3) with libinput options in rc.xml, `labwc --reconfigure`,
+xdg-shell windows with server decorations, Alt+Tab and wlr-output-management
+(changed through `wlr-randr`).
+
+How the shell talks to the session:
+
+| Need | Mechanism |
+| --- | --- |
+| Pointer speed, acceleration, natural scroll, tap, left-handed, cursor size | `shell/src/compositor.rs` writes `~/.config/labwc/rc.xml` and `environment`, then runs `labwc --reconfigure` |
+| Scale, resolution, refresh, rotation | `wlr-randr --output … --scale/--mode/--transform`; scale defaults to the screen density (`auto_scale`) unless the user picks one |
+| Super opens the launcher, Super+L locks | labwc keybind focuses the shell and runs `aether-shell --request launcher|lock`, which writes to `$XDG_RUNTIME_DIR/aether-shell.sock` (`shell/src/shell_ipc.rs`) |
+| Starting apps | `shell/src/apps.rs` reads `.desktop` files from the XDG data dirs, runs Exec without a shell, and records launches for "Recent" |
+| Settings | `~/.config/aether/shell.toml`, schema 2; unknown or malformed keys fall back to defaults one by one (`shell/src/prefs.rs`) |
+
+Under cage the shell still runs, but pointer settings and other app windows
+are limited; Settings says so on the Mouse page.
+
 ## What this is
 
 A Debian 13 derivative: a minimal Debian base, the COSMIC Wayland desktop built

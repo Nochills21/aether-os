@@ -141,9 +141,18 @@ impl AudioCenter {
         }
         self.last_scan_ms = now_ms();
         // The level and the mute are the system's, not a stored guess.
-        if let Ok(system) = platform::read() {
-            self.master = system.level;
-            self.muted = system.muted;
+        match platform::read() {
+            Ok(system) => {
+                self.master = system.level;
+                self.muted = system.muted;
+            }
+            // Devices without a readable output level: say so instead of
+            // showing the last stored level as if it were the system's.
+            Err(why) => {
+                if self.error.is_none() {
+                    self.error = Some(format!("The output level could not be read: {why}"));
+                }
+            }
         }
         self.devices.len()
     }

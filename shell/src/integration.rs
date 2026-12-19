@@ -482,7 +482,7 @@ pub fn self_test() -> i32 {
     {
         let runner = Arc::new(ScriptRunner::new());
         for tool in Tool::ALL {
-            runner.add(&format!("{} --version", tool.program()), 0, &format!("{} 1.2.3\n", tool.program()));
+            runner.add(&format!("{} {}", tool.program(), tool.args().join(" ")), 0, &format!("{} 1.2.3\n", tool.program()));
         }
         let map = Integration::probe(runner.clone());
         checks.check("every tool is probed once", map.rows().len() == Tool::ALL.len(), map.rows().len());
@@ -509,7 +509,7 @@ pub fn self_test() -> i32 {
     {
         let runner = Arc::new(ScriptRunner::new());
         for tool in Tool::ALL {
-            runner.add(&format!("{} --version", tool.program()), 0, "1.0\n");
+            runner.add(&format!("{} {}", tool.program(), tool.args().join(" ")), 0, "1.0\n");
         }
         runner.add("nmcli radio wifi on", 0, "");
         runner.add("bluetoothctl power off", 0, "");
@@ -532,7 +532,7 @@ pub fn self_test() -> i32 {
     {
         let runner = Arc::new(ScriptRunner::new());
         for tool in Tool::ALL {
-            runner.add(&format!("{} --version", tool.program()), 0, "1.0\n");
+            runner.add(&format!("{} {}", tool.program(), tool.args().join(" ")), 0, "1.0\n");
         }
         runner.add("nmcli radio wifi off", 1, "");
         let map = Integration::probe(runner.clone());

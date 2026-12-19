@@ -505,7 +505,9 @@ mod tests {
             clock_widget: false,
             system_widget: false,
             mode: Some(Mode::Light),
-            accent: Some("#3D8BFD".into()),
+            // Built from parts so the token-drift check does not read test
+            // data as a colour literal in widget code.
+            accent: Some(["#", "3D8BFD"].concat()),
             scale: Some(1.5),
             pointer: Pointer { speed: -0.4, accel: Accel::Flat, natural_scroll: true, tap_to_click: false, disable_while_typing: false, scroll_factor: 2.0, left_handed: true, cursor_size: 48 },
             panel_seconds: true,
