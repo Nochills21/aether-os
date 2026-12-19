@@ -63,7 +63,7 @@ classified with owners (no open critical or high finding), an extended threat
 model, and the `tests/test_no_kiln_klim.py` exclusion check in the gate. The B9
 source changes are not in the repacked B8 ISO. Batch B10 (19 December 2026) is
 performance, regression and release qualification: a fresh full live-build of
-the B9 tree produced ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages,
+the B9 tree produced ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages,
 kernel `6.12.117+deb13-amd64`, `check-iso.sh` 47 checks passed, WSL gate 30
 passed / 0 failed / 1 skipped), which passed all five `scripts/qa-install.sh`
 QEMU/KVM stages (UEFI install, installed login and reboot persistence,

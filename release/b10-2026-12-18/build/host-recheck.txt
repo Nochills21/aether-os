@@ -1,0 +1,34 @@
+# Batch B10 host re-check (raw output, recorded 2026-12-19 after the build)
+recorded_utc=2026-12-19T03:03:00Z
+--- uname ---
+Linux 6.18.58.1-microsoft-standard-WSL2 x86_64
+--- /etc/debian_version ---
+13.5
+--- /etc/os-release ---
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+VERSION_ID="13"
+VERSION_CODENAME=trixie
+--- windows ver ---
+Microsoft Windows [Version 10.0.26300.10251]
+--- nproc ---
+12
+--- cpu model ---
+model name	: AMD Ryzen AI 7 445 w/ Radeon 840M
+--- MemTotal ---
+MemTotal:        7951124 kB
+--- df -BG /srv ---
+Filesystem     1G-blocks  Used Available Use% Mounted on
+/dev/sdd           1007G  109G      847G  12% /
+--- qemu ---
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+--- toolchain/tools ---
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo 1.85.1 (d73d2caf9 2024-12-31)
+debootstrap 1.0.141
+live-build 1:20250505+deb13u1
+ovmf 2025.02-8+deb13u1
+squashfs-tools 1:4.6.1-1
+xorriso 1.5.6-1.2+b1
+--- OVMF hash ---
+ovmf_file=/usr/share/OVMF/OVMF_CODE_4M.fd
+624e06de18b4fa535e90db7160d00d3d07d206422b89999bf1e27d920264e4e0  /usr/share/OVMF/OVMF_CODE_4M.fd

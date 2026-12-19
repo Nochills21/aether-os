@@ -21,7 +21,7 @@
 | Package lists | `build/live/config/package-lists/aether-core.list.chroot` and `build/live/config/package-lists/aether-desktop.list.chroot` |
 | live-build config | `build/live/auto/config` (`--mode debian --distribution trixie --binary-images iso-hybrid --bootloader syslinux grub-efi --bootappend-live ... --no-cosmic` path) |
 | Hooks / includes | `build/live/config/hooks/live/` and `build/live/config/includes.chroot/` |
-| Installed packages in the live root | 1087 |
+| Installed packages in the live root | 1093 (raw check: `release/b10-2026-12-18/build/iso-verification.txt`) |
 | Shell binary | `aether-shell` SHA-256 `b6ae2b7583b9a72eabf3ace365c2649e855d15ffa568ef08cd52ea3b0277972e` (built by cargo 1.85.1 with the tree's `shell/Cargo.lock`) |
 | Connect binary | `aether-connect` SHA-256 `16b8f8edfe4982161f9a02a98ffa12f7280379b8653550541ded6c4304269109` |
 | OVMF (test only) | `ovmf 2025.02-8+deb13u1`; `OVMF_CODE_4M.fd` SHA-256 `624e06de18b4fa535e90db7160d00d3d07d206422b89999bf1e27d920264e4e0` |
@@ -58,7 +58,8 @@ WORK_DIR=/srv/aether-b10/work LIVE_WORK=/srv/aether-b10/live \
 | ISO | `dist/aetheros-0.0.1-amd64.iso` (not committed; `.gitignore` excludes `dist/` and `release/**/*.iso`) |
 | Size | 1,413,529,600 bytes |
 | SHA-256 | `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f` |
-| Sidecar | `dist/aetheros-0.0.1-amd64.iso.sha256`; copy in `release/b10-2026-12-18/aetheros-0.0.1-amd64.iso.sha256`; verified with `sha256sum -c` |
+| Sidecar | `dist/aetheros-0.0.1-amd64.iso.sha256`; copy in `release/b10-2026-12-18/aetheros-0.0.1-amd64.iso.sha256`; verified with `sha256sum -c` (raw output: `build/iso-verification.txt`) |
+| ISO identity raw check | `build/iso-verification.txt` (size, SHA-256, sidecar OK, extracted `vmlinuz`/`initrd.img` hashes, 1093 package entries) |
 | Previous ISO | The 15 December image (`fcb04757…`) was moved to `dist/previous-build-20261219T011909Z/` by the build script; the tracked copy in `release/aetheros-0.0.1/` is unchanged |
 
 ## Reproducibility claim

@@ -17,10 +17,11 @@ host, not hardware claims.
 | Sidecar | `dist/aetheros-0.0.1-amd64.iso.sha256` → `sha256sum -c` OK; copy in `aetheros-0.0.1-amd64.iso.sha256`; `SHA256SUMS` matches |
 | Build | Fresh full live-build (`scripts/build-iso.sh --no-cosmic --clean`) from the B9 tree; log `build/build.log`, exit 0 (`build/build.rc`) |
 | Kernel | `6.12.117+deb13-amd64`; `vmlinuz` SHA-256 `14159c607ad9762133db41e479dafecde1d6a5fe715a8d65d292a3262e4b6bed`; `initrd` SHA-256 `a0b8906979fd32bdf8b5c238a80369a1841bb6e62ba23abb4b26f6bbd8e4158d` |
-| Installed packages | 1087 |
+| Installed packages | 1093 (`package_entries=1093`, `status_install_ok_installed=1093` in `build/iso-verification.txt`) |
+| Identity raw check | `build/iso-verification.txt` (ISO size/SHA-256, sidecar `OK`, extracted `vmlinuz`/`initrd.img` hashes, 1093 package entries) |
 | First-party binaries | `aether-shell` SHA-256 `b6ae2b7583b9a72eabf3ace365c2649e855d15ffa568ef08cd52ea3b0277972e`; `aether-connect` SHA-256 `16b8f8edfe4982161f9a02a98ffa12f7280379b8653550541ded6c4304269109` |
-| Build-time checks | `scripts/check-iso.sh` 47 PASS, 0 failed; `scripts/check-boot-assets.sh` 197 passed, 0 failed; `scripts/lint-design.sh` 195 checks, 0 warnings; WSL build gate `run-all: 30 passed, 0 failed, 1 skipped` (AI real-runtime runtime not fetched) |
-| Host | Windows 11 + WSL2 Debian 13.5 trixie, kernel `6.18.58.1-microsoft-standard-WSL2`, 12 CPUs (AMD Ryzen AI 7 445), 7764 MiB RAM, QEMU 10.0.13 with KVM; full list in `build/host-info.txt` |
+| Build-time checks | `scripts/check-iso.sh` 47 PASS, 0 failed; `scripts/check-boot-assets.sh` 197 passed, 0 failed; `scripts/lint-design.sh` 195 checks, 0 warnings; WSL build gate `run-all: 30 passed, 0 failed, 1 skipped` (real-runtime AI tests skipped; fetched runtime not present) |
+| Host | Windows host `10.0.26300.10251` + WSL2 Debian 13.5 trixie, kernel `6.18.58.1-microsoft-standard-WSL2`, 12 CPUs (AMD Ryzen AI 7 445), 7764 MiB RAM, QEMU 10.0.13 with KVM; full lists in `build/host-info.txt` and `build/host-recheck.txt` |
 
 Details and the package list source are in `BUILD_MANIFEST.md` and
 `REPRODUCIBILITY.md`.
@@ -73,13 +74,14 @@ firmware/GRUB time excluded), read-only bench media ISO on `/dev/vda`,
 | AI daemon resident while idle | 0 MB (no daemon installed) | 0 MB |
 
 Top PSS (4 GB): `aether-shell` 112.4 MB, `cage` 82.4 MB, `Xwayland` 51.2 MB,
-`NetworkManager` 10.3 MB, `wireplumber` 7.8 MB, `udisksd` 6.6 MB; 8 GB is
-within about 2 MB.
+`NetworkManager` 10.3 MB, `wireplumber` 7.8 MB, `udisksd` 6.6 MB; 8 GB values
+differ by at most 2.4 MB (Xwayland 48.9 MB vs 51.2 MB).
 
 **Session renderer fallback (observed in both profiles).** Under QEMU
 `virtio-vga`, the first session attempt (`virtual-gpu-llvmpipe`) segfaults:
 `libEGL warning ...`, `Segmentation fault`, `cage exited with status 139`,
-kernel log `segfault ... in libgallium-25.0.7-2+deb13u1.so`. `aether-session`
+kernel log `segfault ... in libgallium-25.0.7-2+deb13u1.so` (raw serial logs
+`b10-4gb/serial.log`, `b10-8gb/serial.log`, `b10-login/serial.log`). `aether-session`
 then attempts `hardware-gles2`; Mesa prints `NEEDS EXTENSION: falling back to
 kms_swrast` and `cage` + `aether-shell` paint the desktop (1280x800, 94
 colours, dark 0.78). The boot-to-desktop wall clock includes the failed first
@@ -116,7 +118,8 @@ Caveats: one boot, first greeter login; password/username typed with QMP
 
 Command: `bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso
 /srv/aether-b10/regression` (QEMU/KVM on the WSL host). Result:
-**exit 0, 35 PASS, 0 FAIL, 0 BEST-EFFORT-FAIL** (stage summaries all `OK`).
+**exit 0, 35 PASS, 0 FAIL, 0 BEST-EFFORT-FAIL**; the log lists all five stages
+and ends with `qa-install: OK`.
 Full output: `regression/qa-results.txt`; driver log
 `regression/regression-run.log`; check-iso log `regression/check-iso.log`;
 screenshots `regression/uefi-desktop.png` and `regression/live-desktop.png`.
@@ -146,8 +149,10 @@ the scripted cold reboot.
   131 paths); `python tests/check_counts.py` PASS (46 claims over 16 files);
   `python tests/test_blueprint.py` OK; `python tests/test_no_kiln_klim.py` OK;
   `python tests/test_tracked_assets.py` OK; `bash
-  scripts/check-release-artifacts.sh` OK (see `host/gate.log`).
-- **Boot assets / design lint:** 197 passed, 0 failed; 195 checks, 0 warnings.
+  scripts/check-release-artifacts.sh` OK (raw outputs in `host/docs-checks.txt`
+  and `host/gate.log`).
+- **Boot assets / design lint:** 197 passed, 0 failed; 195 checks, 0 warnings
+  (raw output in `build/build.log`).
 
 ## 7. Release artefacts in this folder
 
@@ -160,10 +165,10 @@ the scripted cold reboot.
 | `KNOWN_LIMITATIONS.md` | Known limitations including the QEMU renderer fallback, idle RAM PARTIAL, unmeasured window cycles/GUI launch, unsigned image |
 | `INSTALL_AND_RECOVERY_GUIDE.md` | How to write USB, boot, install (text installer), recover (Rescue/Recovery snapshot) |
 | `aetheros-0.0.1-amd64.iso.sha256`, `SHA256SUMS` | SHA-256 `c9ce2080…` matching `dist/aetheros-0.0.1-amd64.iso` and its sidecar |
-| `build/` | `build.log`, `build.rc`, `host-info.txt` |
+| `build/` | `build.log`, `build.rc`, `host-info.txt`, `host-recheck.txt`, `iso-verification.txt` |
 | `perf/` | `run.log`, `login-results.txt`, raw `4gb/` and `8gb/` outputs |
 | `regression/` | `qa-results.txt`, `regression-run.log`, `check-iso.log`, desktop screenshots |
-| `host/` | `gate.log`, `gate.rc` |
+| `host/` | `gate.log`, `gate.rc`, `docs-checks.txt` |
 
 ## 8. Open items after B10
 

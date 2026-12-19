@@ -419,9 +419,9 @@ hardware targets. **Physical hardware was not tested.**
 | Disk activity during idle window | 82 KiB read, 0 KiB written (`sr0` 76, `vda` 6) | — | No physical target | MEASURED IN QEMU ONLY |
 | First-party command launch | `aether-shell --dump-theme` 10–16 ms; `aether-connect --version` 8–18 ms | — | No physical target | MEASURED IN QEMU ONLY; GUI window launch NOT MEASURED |
 | Window cycles | NOT MEASURED: `bench/window-cycles.sh` exits 2 (`cosmic-term not found`; image has no COSMIC) | — | Stable latency, ≤ 5 % PSS growth over 100 cycles | NOT MEASURED (needs COSMIC or a shell-view input harness) |
-| AI control plane memory | idle AI daemon 0 MB (no daemon installed) | 26.7 MB working set (gate: `ai/scripts/measure-control-plane.py`) | Under 50 MB control plane; model memory reported separately | HOST-VERIFIED; Linux daemon NOT TESTED |
+| AI control plane memory | idle AI daemon 0 MB (no daemon installed) | 26.8 MB working set (gate: `ai/scripts/measure-control-plane.py`; `release/b10-2026-12-18/host/gate.log`) | Under 50 MB control plane; model memory reported separately | HOST-VERIFIED; Linux daemon NOT TESTED |
 | Frame pacing and GPU | NOT MEASURED; QEMU used software `kms_swrast` after the first llvmpipe attempt segfaulted | tools and tables in `design/renders/perf/FRAME_PACING.md` and `design/renders/perf/GPU.md` | Responsive compositor at 60 Hz on reference hardware | Host measurements only; physical NOT TESTED |
-| QEMU functional run | 4 vCPU, 4096/8192 MiB RAM, KVM, `virtio-vga`; 0 failed units | — | Boots to desktop with 0 failed units | VERIFIED in QEMU (fresh B10 ISO) |
+| QEMU functional run | 4 vCPU, 4096/8192 MiB RAM, KVM, `virtio-vga`; painted desktop 1280x800 in both profiles; both profiles exit 0 | — | Boots to a painted desktop | VERIFIED in QEMU (fresh B10 ISO) |
 
 Budget changes in B10: the 550 MB idle-RAM target and 3 % idle-CPU target
 stay as stated in `bench/README.md`; the measured 577/603 MB is recorded as
@@ -455,8 +455,8 @@ and NOT TESTED.
    not been run on the B2 host.
 7. Batch B10 repeated a full fresh build from the B9 tree
    (`scripts/build-iso.sh --no-cosmic --clean`) and produced ISO `c9ce2080…`
-   (1,413,529,600 bytes, 1087 packages, kernel `6.12.117+deb13-amd64`); the
-   log and record are in `release/b10-2026-12-18/`.
+   (1,413,529,600 bytes, 1093 packages, kernel `6.12.117+deb13-amd64`); the
+   log, raw verification and record are in `release/b10-2026-12-18/`.
 
 ## Quality assurance
 

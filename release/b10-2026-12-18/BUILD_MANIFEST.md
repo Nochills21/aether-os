@@ -14,7 +14,7 @@ the old image and its documents stay in `release/aetheros-0.0.1/` unchanged.
 | Sidecar | `aetheros-0.0.1-amd64.iso.sha256` (copy in this folder and in `dist/`); `sha256sum -c` → OK |
 | Format | hybrid ISO 9660, BIOS El Torito (isolinux) + UEFI El Torito (GRUB EFI) + hybrid MBR |
 | Filesystem inside | squashfs (`live/filesystem.squashfs`), read-only |
-| Installed packages in live root | **1087** |
+| Installed packages in live root | **1093** (`release/b10-2026-12-18/build/iso-verification.txt`: `package_entries=1093`, `status_install_ok_installed=1093`) |
 | Kernel | `6.12.117+deb13-amd64` (`linux-image-6.12.117+deb13-amd64 6.12.117-1`) |
 | Initramfs | `live/initrd.img-6.12.117+deb13-amd64` (copied to `live/initrd.img`); SHA-256 `a0b8906979fd32bdf8b5c238a80369a1841bb6e62ba23abb4b26f6bbd8e4158d` |
 | Kernel image | `live/vmlinuz-6.12.117+deb13-amd64` (copied to `live/vmlinuz`); SHA-256 `14159c607ad9762133db41e479dafecde1d6a5fe715a8d65d292a3262e4b6bed` |

@@ -1,0 +1,34 @@
+# Batch B10 ISO verification (raw output)
+recorded_utc=2026-12-19T03:02:03Z
+iso=dist/aetheros-0.0.1-amd64.iso
+--- ls -l ISO ---
+-rwxrwxrwx 1 root root 1413529600 Dec 19 04:19 /mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/dist/aetheros-0.0.1-amd64.iso
+--- sha256sum ISO ---
+c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f  /mnt/c/Users/zaidt/.config/freebuff-desktop/local-projects/a0767f72-1ca6-42fd-837e-6499f8706038/dist/aetheros-0.0.1-amd64.iso
+--- sidecar ---
+c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f  aetheros-0.0.1-amd64.iso
+--- sha256sum -c sidecar ---
+aetheros-0.0.1-amd64.iso: OK
+--- release SHA256SUMS ---
+c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f  aetheros-0.0.1-amd64.iso
+--- xorriso extraction ---
+xorriso_rc=0
+--- xorriso /live listing ---
+'filesystem.packages'
+'filesystem.squashfs'
+'initrd.img'
+'initrd.img-6.12.117+deb13-amd64'
+'vmlinuz'
+'vmlinuz-6.12.117+deb13-amd64'
+--- extracted /live files from ISO ---
+-r--r--r-- 1 root root 1274269696 Dec 19 04:11 /srv/aether-b10/verify-iso/filesystem.squashfs
+-r--r--r-- 1 root root  112051475 Dec 19 04:11 /srv/aether-b10/verify-iso/initrd.img
+-r--r--r-- 1 root root   12171200 Nov 12 12:30 /srv/aether-b10/verify-iso/vmlinuz
+14159c607ad9762133db41e479dafecde1d6a5fe715a8d65d292a3262e4b6bed  /srv/aether-b10/verify-iso/vmlinuz
+a0b8906979fd32bdf8b5c238a80369a1841bb6e62ba23abb4b26f6bbd8e4158d  /srv/aether-b10/verify-iso/initrd.img
+5cca5dc6d140c2e732a3931ec0b6d20d31b93aaef31001de68873749e0ec1bcf  /srv/aether-b10/verify-iso/filesystem.squashfs
+--- packages in ISO filesystem.squashfs var/lib/dpkg/status ---
+package_entries=1093
+status_install_ok_installed=1093
+--- build package list count (/srv/aether-b10/live/binary/live/filesystem.packages) ---
+1093 /srv/aether-b10/live/binary/live/filesystem.packages

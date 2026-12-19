@@ -21,9 +21,9 @@ the B9 tree:
 | `KNOWN_LIMITATIONS.md` | Known limitations and unverified areas |
 | `INSTALL_AND_RECOVERY_GUIDE.md` | Write USB, boot, install and recover instructions |
 | `aetheros-0.0.1-amd64.iso.sha256`, `SHA256SUMS` | SHA-256 of the ISO |
-| `build/` | Build log, exit code and host/tool versions |
+| `build/` | Build log, exit code, host/tool versions, host re-check and ISO verification raw output |
 | `perf/` | Performance run log, login results and raw 4 GB/8 GB outputs |
 | `regression/` | Five-stage installer regression results, log, check-iso log and screenshots |
-| `host/` | Windows host gate log and exit code |
+| `host/` | Windows host gate log, exit code and docs-checks raw output |
 
 The preserved 15 December image stays in `release/aetheros-0.0.1/`.

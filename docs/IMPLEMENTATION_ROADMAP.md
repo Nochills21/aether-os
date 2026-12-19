@@ -326,7 +326,7 @@ results refreshed 17 December 2026 after B1.
 | `python tests/test_linux_integration.py` | 7 tests pass (B4): self-tests, fixtures, integration map, Control Centre/Settings reasons and probe script |
 | `scripts/qa-linux-integration.sh` on WSL Debian 13.5 | 0 failed (B4): real `cpu_percent=4.4`, `memory_percent=6.9`, `loadavg=8.08,6.35,3.39`, `gpu=card0 driver=faux_driver`, `battery=BAT1 percent=67 status=Discharging`, `network=eth0 state=up`; `wpctl`/`nmcli` absent and reported; `boot_total_ms`/`smart` unavailable on WSL |
 | `ls design/renders/live` | **249** files: 248 compiled captures plus `CONTRAST.md`; 22 of them Image Builder |
-| `bash scripts/check-iso.sh` on the fresh B10 ISO | 47 PASS, 0 failed on ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages, kernel `6.12.117+deb13-amd64`); build log in `release/b10-2026-12-18/build/build.log` |
+| `bash scripts/check-iso.sh` on the fresh B10 ISO | 47 PASS, 0 failed on ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages, kernel `6.12.117+deb13-amd64`); build log in `release/b10-2026-12-18/build/build.log` |
 | `bash tests/run-all.sh` in the WSL build gate of B10 | 30 passed, 0 failed, 1 skipped (AI real-runtime runtime not fetched); build log in `release/b10-2026-12-18/build/build.log` |
 | `bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso` on the fresh B10 ISO (QEMU/KVM) | All five stages pass (uefi, persistence, encrypted, bios best effort, live); results: `release/b10-2026-12-18/regression/qa-results.txt` |
 | `bash scripts/qa-perf.sh` 4 GB and 8 GB profiles (QEMU/KVM, 4 vCPU, virtio-vga) | Boot to desktop 46.00 s / 46.51 s; idle RAM 577 MB / 603 MB (PARTIAL: target 550 MB, gate 1024 MB); idle CPU 1.81 % / 1.93 % (PASS over 300 s); disk 82 KiB read, 0 written; command launch shell 10–16 ms, connect 8–18 ms; window-cycles exits 2 (`cosmic-term not found`); raw files under design/renders/perf/b10-4gb/ and design/renders/perf/b10-8gb/ and design/renders/perf/LINUX_BASELINE.md |
@@ -482,7 +482,7 @@ Batch B10, recorded 19 December 2026 on the Windows host and the WSL Debian
 13.5 host with QEMU 10.0.13/KVM: a fresh full live-build from the B9 tree
 (`scripts/build-iso.sh --no-cosmic --clean`) produced ISO `c9ce2080…`
 (1,413,529,600 bytes, SHA-256
-`c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`, 1087
+`c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`, 1093
 packages, kernel `6.12.117+deb13-amd64`); `scripts/check-iso.sh` passed 47
 checks and the WSL gate reported 30 passed, 0 failed, 1 skipped (AI
 real-runtime not fetched). `scripts/qa-install.sh` passed all five stages on
@@ -548,7 +548,7 @@ path checks in QEMU, and the G4 verifier boundary is implemented and tested.
 Updated 18 December 2026 after Batch B8: the repacked ISO `c6376d7f…` passed
 the QEMU install, installed-boot, live persistence, LUKS2 and live-desktop
 stages (see `MISSION_LOG.md` Batch B8). Updated 19 December 2026 after Batch
-B10: the fresh ISO `c9ce2080…` (1,413,529,600 bytes, 1087 packages) was built
+B10: the fresh ISO `c9ce2080…` (1,413,529,600 bytes, 1093 packages) was built
 from the B9 tree, passed `check-iso.sh` (47 checks) and all five
 `scripts/qa-install.sh` stages in QEMU/KVM, and both QEMU performance
 profiles plus installed-disk login were measured (QEMU only). Still absent:

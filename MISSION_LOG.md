@@ -2108,14 +2108,14 @@ persistent (8A–8D) without regressing the live boot.
   scripts/build-iso.sh --no-cosmic --clean`) completed exit 0. ISO
   `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes, SHA-256
   `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`;
-  sidecar `sha256sum -c` OK; kernel `6.12.117+deb13-amd64`; 1087 installed
-  packages; `aether-shell` SHA-256 `b6ae2b7583b9a72eabf3ace365c2649e855d15ffa568ef08cd52ea3b0277972e`;
+  sidecar `sha256sum -c` OK; kernel `6.12.117+deb13-amd64`; 1093 installed
+  packages (`release/b10-2026-12-18/build/iso-verification.txt`); `aether-shell` SHA-256 `b6ae2b7583b9a72eabf3ace365c2649e855d15ffa568ef08cd52ea3b0277972e`;
   `aether-connect` SHA-256
   `16b8f8edfe4982161f9a02a98ffa12f7280379b8653550541ded6c4304269109`.
   Build-time checks: `check-iso.sh` 47 PASS; `check-boot-assets.sh` 197
   passed, 0 failed; `lint-design.sh` 195 checks, 0 warnings; WSL gate
-  `run-all: 30 passed, 0 failed, 1 skipped` (AI real-runtime runtime not
-  fetched). Log: `release/b10-2026-12-18/build/build.log`.
+  `run-all: 30 passed, 0 failed, 1 skipped` (real-runtime AI tests skipped;
+  fetched runtime not present). Log: `release/b10-2026-12-18/build/build.log`.
 - **Changes.** `scripts/qa_perf_driver.py` and `scripts/qa-perf.sh` (new;
   profile mode with serial draining, bench media, idle/disk/launch/window
   measurements; installed-disk login mode via QMP `sendkey`);
@@ -2181,7 +2181,7 @@ persistent (8A–8D) without regressing the live boot.
 - **Verification (observed).** `python scripts/check-roadmap.py`: PASS (23
   specifications, 131 paths); `python tests/check_counts.py`: PASS (46 claims
   over 16 files); `python tests/test_blueprint.py`: Ran 6 tests OK;
-  `python tests/test_no_kiln_klim.py`: ok (410 tracked files);
+  `python tests/test_no_kiln_klim.py`: ok;
   `python tests/test_tracked_assets.py`: OK; Windows host gate
   `bash tests/run-all.sh`: 30 passed, 0 failed, 0 skipped after the B10
   changes and with the Windows Cargo caches restored (log

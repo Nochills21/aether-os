@@ -15,20 +15,22 @@ QEMU runs were functional checks only.
 | SHA-256 | `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f` |
 | Sidecar check | `sha256sum -c dist/aetheros-0.0.1-amd64.iso.sha256` → OK |
 | Kernel | `6.12.117+deb13-amd64` |
-| Installed packages | 1087 |
+| Installed packages | 1093 (`package_entries` and `status_install_ok_installed` in `release/b10-2026-12-18/build/iso-verification.txt`) |
+| Identity raw check | `release/b10-2026-12-18/build/iso-verification.txt`: ISO size 1,413,529,600 bytes, SHA-256 `c9ce2080…`, sidecar `OK`, extracted `vmlinuz`/`initrd.img` hashes, 1093 packages |
 | Shell binary | `aether-shell` SHA-256 `b6ae2b7583b9a72eabf3ace365c2649e855d15ffa568ef08cd52ea3b0277972e` |
 | Built from | base commit `4432d61` image inputs; build command and full record in `release/b10-2026-12-18/REPRODUCIBILITY.md` |
 | Build log | `release/b10-2026-12-18/build/build.log` (exit 0; gate 30 passed, 0 failed, 1 skipped) |
 
 ## 2. Host and VM method
 
-Host (recorded in `release/b10-2026-12-18/build/host-info.txt`):
+Host (recorded in `release/b10-2026-12-18/build/host-info.txt`; host re-check in
+`release/b10-2026-12-18/build/host-recheck.txt`):
 
 | Item | Value |
 |---|---|
-| Host OS | Windows 11, WSL2 Debian GNU/Linux 13.5 (trixie) |
+| Host OS | Windows host `10.0.26300.10251`, WSL2 Debian GNU/Linux 13.5 (trixie) |
 | Host kernel | `6.18.58.1-microsoft-standard-WSL2` x86_64 |
-| CPUs / RAM | 12 CPUs (AMD Ryzen AI 7 445), 7764 MiB RAM, 874 GiB free on `/srv` |
+| CPUs / RAM | 12 CPUs (AMD Ryzen AI 7 445), 7764 MiB RAM (host-info), 847 GiB free on `/srv` (host-recheck) |
 | QEMU | 10.0.13 (Debian `1:10.0.13+ds-0+deb13u1`) with KVM |
 | OVMF (installed-disk test) | 2025.02 (`OVMF_CODE_4M.fd` SHA-256 `624e06de…`) |
 | Date | 19 December 2026 (UTC), evidence folder `release/b10-2026-12-18/` |
@@ -64,7 +66,8 @@ The session log (raw in `b10-4gb/system-info.txt`) shows:
 1. `virtual-gpu-llvmpipe` attempt: `libEGL warning: Not allowed to force
    software rendering when API explicitly selects a hardware device.` then
    `Segmentation fault`; `cage exited with status 139`; the kernel log records
-   `cage[...]: segfault at 8 ... in libgallium-25.0.7-2+deb13u1.so`.
+   `cage[...]: segfault at 8 ... in libgallium-25.0.7-2+deb13u1.so` (raw
+   serial logs: `b10-4gb/serial.log`, `b10-8gb/serial.log`).
 2. `hardware-gles2` attempt: `libEGL warning: egl: failed to create dri2
    screen` then `NEEDS EXTENSION: falling back to kms_swrast`; `cage` +
    `aether-shell` start and the desktop paints (1280x800).
@@ -86,8 +89,9 @@ Wall clock is from QEMU process start; `systemd-analyze` is from the guest.
 | `graphical.target` reached (userspace) | 17.760 s | 18.028 s |
 
 Raw `systemd-analyze` output (blame and critical chain): `b10-4gb/systemd-analyze.txt`
-and `b10-8gb/systemd-analyze.txt`. Largest blame item in both: `ldconfig.service`
-10.154 s (4 GB) / ~10 s (8 GB); `live-config.service` 3.889 s.
+and `b10-8gb/systemd-analyze.txt`. Largest blame items in the raw output:
+`ldconfig.service` 10.210 s (4 GB) / 10.204 s (8 GB); `live-config.service`
+3.851 s (4 GB) / 3.839 s (8 GB).
 
 Caveats: direct kernel boot excludes firmware and bootloader time. The desktop
 wall clock includes the failed first renderer attempt and the fallback; the
@@ -112,7 +116,8 @@ intact).
 | Average CPU over 300 s | **1.81 %** | **1.93 %** | target ≤ 3 % / gate < 10 % → **PASS** |
 | AI daemon resident while idle | 0 MB | 0 MB | expected 0 (no AI daemon is installed) |
 
-Top processes by PSS, 4 GB profile (8 GB is within ~2 MB): `aether-shell`
+Top processes by PSS, 4 GB profile (8 GB values differ by at most 2.4 MB;
+Xwayland is 48.9 MB at 8 GB vs 51.2 MB at 4 GB): `aether-shell`
 112.4 MB (RSS 159.3), `cage` 82.4 MB (RSS 129.6), `Xwayland` 51.2 MB (RSS 88.4),
 then `NetworkManager` 10.3, `wireplumber` 7.8, `udisksd` 6.6, `systemd` 6.0,
 `pipewire` 5.5, `systemd` 4.3, `systemd-journal` 4.1 MB. Raw tables:

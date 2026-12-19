@@ -1,0 +1,37 @@
+qa-perf: profile 4gb (4096 MiB, 4 vCPU, KVM)
+perf[4gb]: boot_login_prompt_s=29.49
+perf[4gb]: boot_desktop_s=46.00
+perf[4gb]: desktop_detail=1280x800 colours=94 dark=0.78
+perf[4gb]: systemd_total_s=25.156
+perf[4gb]: window_cycles_exit=2
+perf[4gb]: bench_idle_exit=0
+perf[4gb]: idle_used_mb=577
+perf[4gb]: idle_pss_mb=337
+perf[4gb]: idle_rss_mb=635
+perf[4gb]: idle_zram_mb=0
+perf[4gb]: idle_cpu_pct=1.81
+perf[4gb]: idle_ai_mb=0
+perf[4gb]: bench_verdict=PARTIAL: idle RAM 577 MB under the hard gate, above the 550 MB target
+perf[4gb]: bench_verdict=PASS: avg CPU 1.81% within the 3% target
+perf[4gb]: idle_disk_window_s=422.3
+perf[4gb]: idle_disk_read_kib=82
+perf[4gb]: idle_disk_write_kib=0
+qa-perf: profile 8gb (8192 MiB, 4 vCPU, KVM)
+perf[8gb]: boot_login_prompt_s=30.16
+perf[8gb]: boot_desktop_s=46.51
+perf[8gb]: desktop_detail=1280x800 colours=94 dark=0.78
+perf[8gb]: systemd_total_s=25.513
+perf[8gb]: window_cycles_exit=2
+perf[8gb]: bench_idle_exit=0
+perf[8gb]: idle_used_mb=603
+perf[8gb]: idle_pss_mb=332
+perf[8gb]: idle_rss_mb=632
+perf[8gb]: idle_zram_mb=0
+perf[8gb]: idle_cpu_pct=1.93
+perf[8gb]: idle_ai_mb=0
+perf[8gb]: bench_verdict=PARTIAL: idle RAM 603 MB under the hard gate, above the 550 MB target
+perf[8gb]: bench_verdict=PASS: avg CPU 1.93% within the 3% target
+perf[8gb]: idle_disk_window_s=422.6
+perf[8gb]: idle_disk_read_kib=82
+perf[8gb]: idle_disk_write_kib=0
+qa-perf: done (rc=0); results under /srv/aether-b10/perf

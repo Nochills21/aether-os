@@ -4,7 +4,7 @@
 > (`fcb04757…`, 15 December 2026) and the B2 candidate stay preserved. Batch
 > B10 built a fresh candidate from the B9 tree:
 > `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f`
-> (1,413,529,600 bytes; `--no-cosmic`; 1087 packages; kernel
+> (1,413,529,600 bytes; `--no-cosmic`; 1093 packages; kernel
 > `6.12.117+deb13-amd64`); `check-iso.sh` passed 47 checks and the WSL gate
 > reported 30 passed, 0 failed, 1 skipped. `scripts/qa-install.sh` passed all
 > five QEMU/KVM stages on that ISO and `scripts/qa-perf.sh` measured 4 GB and
