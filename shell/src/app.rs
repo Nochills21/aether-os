@@ -4779,6 +4779,12 @@ impl ShellCore {
             self.handle(cmd);
         }
 
+        // A click or key changes state in the middle of a frame; the screen
+        // must be drawn again at once, not at the next idle tick (3 s), or the
+        // desktop looks as if nothing responds.
+        if ctx.input(|i| !i.events.is_empty()) {
+            ctx.request_repaint();
+        }
         let toast_live = self
             .toast
             .as_ref()
