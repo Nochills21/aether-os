@@ -156,7 +156,10 @@ pub fn search_dirs() -> Vec<PathBuf> {
 }
 
 /// Entries that belong to the shell itself or to session plumbing.
-const SKIP: [&str; 6] = ["aether-shell", "aether-installer", "debian-uxterm", "debian-xterm", "org.freedesktop.IBus.Setup", "qt6ct"];
+/// Entries that are not listed as applications. Firefox ESR is the Gecko engine
+/// behind Zen-Lite, the AetherOS browser, and is reached through it; listing
+/// both would show two browsers.
+const SKIP: [&str; 8] = ["aether-shell", "aether-installer", "debian-uxterm", "debian-xterm", "org.freedesktop.IBus.Setup", "qt6ct", "firefox-esr", "firefox"];
 
 pub fn scan_dirs(dirs: &[PathBuf], lang: &str) -> Vec<DesktopApp> {
     let mut seen = std::collections::HashSet::new();

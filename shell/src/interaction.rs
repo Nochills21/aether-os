@@ -437,7 +437,9 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
         window.minimized = false;
     }
     h.settle(1);
-    if let Some(icon) = h.rect_of(egui::Id::new(("dock", 0))) {
+    // Files is a pinned app; its slot is wherever the pins put it.
+    let files_slot = h.core.dock_pinned.iter().filter(|id| **id != WindowId::FilesTab).position(|id| *id == WindowId::Files).unwrap_or(0);
+    if let Some(icon) = h.rect_of(egui::Id::new(("dock", files_slot))) {
         h.move_to(icon.center());
         h.settle(2);
         let start = std::time::Instant::now();
@@ -455,7 +457,7 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
         }
         h.move_to(icon.center());
         h.settle(1);
-        if let Some(card) = h.rect_of(egui::Id::new(("dock-card", 0))) {
+        if let Some(card) = h.rect_of(egui::Id::new(("dock-card", files_slot))) {
             h.click(card.center());
             h.settle(2);
         }

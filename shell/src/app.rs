@@ -760,7 +760,7 @@ impl ShellCore {
             dock_position: args.dock_position.unwrap_or(saved.dock_position),
             dock_style: args.dock_style.unwrap_or(saved.dock_style),
             dock_size: args.dock_size.unwrap_or(saved.dock_size),
-            dock_pinned: vec![WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store],
+            dock_pinned: vec![WindowId::Browser, WindowId::Files, WindowId::Terminal, WindowId::Settings, WindowId::Store],
             dock_autohide: false,
             wallpaper: args.wallpaper.unwrap_or(saved.wallpaper),
             show_shortcuts: saved.show_shortcuts && !args.hide_icons,

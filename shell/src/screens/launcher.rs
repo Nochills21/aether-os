@@ -32,7 +32,8 @@ pub enum Entry {
 }
 
 /// Aether's own applications, in the order the launcher shows them.
-pub const SHELL_APPS: [WindowId; 13] = [
+pub const SHELL_APPS: [WindowId; 14] = [
+    WindowId::Browser,
     WindowId::Files,
     WindowId::Settings,
     WindowId::Terminal,
