@@ -557,6 +557,9 @@ pub struct ShellCore {
     pub lock_focus: bool,
     /// The account has no password, so the lock screen offers Unlock.
     pub lock_no_password: bool,
+    /// Asks the system whether the account has a password; the test harness
+    /// answers for a fixed account instead of the machine it runs on.
+    pub account_probe: fn() -> Option<bool>,
     pub power_menu: bool,
     pub lock_attempts: crate::auth::Attempts,
     pub screen: Rect,
@@ -785,6 +788,7 @@ impl ShellCore {
             lock_error: None,
             lock_focus: false,
             lock_no_password: false,
+            account_probe: crate::auth::account_has_password,
             power_menu: false,
             lock_attempts: crate::auth::Attempts::default(),
             screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0)),
@@ -2744,7 +2748,7 @@ impl ShellCore {
             }
             Cmd::LockScreen => {
                 self.power_menu = false;
-                self.lock_no_password = crate::auth::account_has_password() == Some(false);
+                self.lock_no_password = (self.account_probe)() == Some(false);
                 self.locked = true;
                 self.lock_password.clear();
                 self.lock_error = None;

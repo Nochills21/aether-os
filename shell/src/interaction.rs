@@ -72,7 +72,10 @@ impl Harness {
         args.screen = crate::Screen::Desktop;
         args.state_path = Some(state);
         args.focus_index = None;
-        let core = ShellCore::new(args, theme.clone());
+        let mut core = ShellCore::new(args, theme.clone());
+        // Every harness account has a password unless a test says otherwise,
+        // whatever account the tests run under.
+        core.account_probe = || Some(true);
         let ctx = egui::Context::default();
         fonts::install(&ctx, &theme.doc.fonts);
         ctx.set_pixels_per_point(ppp);
@@ -598,7 +601,19 @@ fn power_menu(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker)
     }
     c.truth("Lock locks the screen and closes the menu", h.core.locked && !h.core.power_menu, format!("locked {} menu {}", h.core.locked, h.core.power_menu));
     h.core.handle(Cmd::UnlockWithoutPassword);
-    c.truth("an account with a password is not unlocked without it", h.core.locked || h.core.lock_no_password, "unlocked without a password");
+    c.truth("an account with a password is not unlocked without it", h.core.locked, "unlocked without a password");
+
+    // A live account that never got a password: the lock screen says so and
+    // Unlock opens it, instead of a password prompt that can never succeed.
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("power-nopw"));
+    h.core.account_probe = || Some(false);
+    h.settle(1);
+    h.core.handle(Cmd::LockScreen);
+    h.settle(2);
+    c.truth("an account without a password is told so on the lock screen", h.core.locked && h.core.lock_no_password, "no notice");
+    h.key(Key::Enter, Modifiers::NONE);
+    h.settle(1);
+    c.truth("Unlock opens an account that has no password", !h.core.locked, "still locked");
 }
 
 /// The Tasky window: real tasks drawn as rows, ticked, starred, selected,
