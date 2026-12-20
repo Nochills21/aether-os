@@ -1,0 +1,67 @@
+# AetherOS feature inventory
+
+Everything the repository builds, and whether a person can reach it on the
+desktop. Written 20 December 2026 against branch `mission/aether-os-2026-12`.
+
+How each app was checked: the shell was started with nothing seeded (the same
+state a fresh machine has), the window was opened, and the result was looked
+at. Each app was also put through the automated overlapping-text check at
+1280×720, 1920×1080 and 1440×900 at 2×. "Not tested on hardware" means the
+check ran on the Windows build of the shell, not in a booted ISO. The next
+ISO's end-to-end test covers those.
+
+## Apps in the launcher (20)
+
+| App | What it does on a real machine | Status |
+| --- | --- | --- |
+| Zen-Lite | The Aether browser. Runs on the Firefox engine that ships in the image. | In launcher and dock |
+| Files | Browse, open, rename, move and trash files. | In launcher and dock |
+| Tasky | Native task app: lists, Today, Upcoming, Starred, due dates, priority, steps, repeating tasks, notes. Saved on this computer. | New. In launcher and dock |
+| Settings | 12 pages: appearance, display, sound, network, power, pointer, keyboard, accounts and others. | In launcher and dock |
+| Aether Terminal | Built-in terminal. | In launcher and dock |
+| Aether Store | Installs apps through apt or Flatpak when they are present. | In launcher and dock |
+| System Monitor | Processor, memory, storage, processes. | In launcher |
+| Network | Wi-Fi, Ethernet, VPN, DNS and proxy, diagnostics, through NetworkManager. | In launcher; opens from the top-bar Wi-Fi icon |
+| Displays & Audio | Screens, scale, outputs, volume. | In launcher; opens from the top-bar volume icon |
+| Aether Power | Battery, power profiles, what is using power. | In launcher; opens from the top-bar battery icon |
+| Aether Hardware | Devices and drivers, Bluetooth. | In launcher |
+| Aether Recovery | Snapshots and repair tools. | In launcher |
+| Aether AI | The on-device assistant. | In launcher |
+| Weather | Forecast for a chosen place (needs internet). | In launcher |
+| Aether Connect | Pairs with other AetherOS computers on the same network and sends files between them (`aether-connect` ships in the image). There is no phone app yet. | Brought back today |
+| Aether Spaces | Activity profiles (Study, Work, Gaming…) that keep their own window layout and pinned apps. | Brought back today |
+| Activity | A searchable history of what was opened, recorded on this computer only, with a switch to stop and clear it. | Brought back today |
+| Aether Gaming | Finds Steam games and Proton, and turns on the gaming power profile. Shows "no games found" when there are none. | Brought back today |
+| Aether Dev | Finds Git projects and installed toolchains, and runs build and test commands. | Brought back today |
+| Trash | Restore or permanently delete trashed files. | In launcher |
+
+Bundled outside the shell: **Neritium** (music player, auto-update left on) and
+the **AetherOS installer** (Calamares, graphical).
+
+## Built but kept out of the launcher
+
+| App | Why it stays out |
+| --- | --- |
+| Aether Organization | A school/company admin console. It has no server to talk to, so on a personal computer it can only say "this device is not managed". |
+| Aether Image Builder | Builds custom AetherOS images for organizations. Its window draws badly on a fresh machine (heading over heading, empty panes). It needs a rework before anyone should see it. |
+| Aether Flow (Skills) | Automations. The engine plans steps and records what they would do, but nothing applies those steps to the real system yet. Showing it would mean showing buttons that do nothing. |
+| Aether Hub | A developer overview (frame timings, permission counts, internal actions). Useful for debugging, not for everyday use. |
+
+These four are still in the code. They can be opened by name from the
+command palette (Ctrl+K).
+
+## System pieces
+
+| Piece | Status |
+| --- | --- |
+| Session (greetd → labwc → Aether shell) | Works on the Zenbook (ISO 4e8150b). |
+| Lock screen | Fixed today: no longer asks for a password on an account that has none. |
+| Power menu (Lock, Sign out, Restart, Shut down) | New today. |
+| First-run setup (account, password) | Exists. Wi-Fi step and online accounts are still to do. |
+| Graphical installer with disk picker | Calamares is in the image. Fixed today: "Install AetherOS" now opens it instead of the text installer. Not tested on hardware. |
+| Dual boot with Windows | os-prober added and turned on, so GRUB lists Windows after the install. Not tested on hardware. If Windows uses BitLocker, shrink its partition from Windows first and use manual partitioning in the installer. |
+| Text installer (`aether-installer`) | Kept as the fallback. Erases a whole disk only. |
+| Rescue boot entry (`aether-rescue`) | In the image. |
+| Diagnostics (`aether-doctor`) | In the image. |
+| Boot menu and splash | Still copper-coloured; restyle to violet is still to do. |
+| Zenbook Wi-Fi and screen brightness | Still to do (see AETHER_ZENBOOK_REPORT.md). |
