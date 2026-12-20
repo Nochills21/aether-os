@@ -11,15 +11,18 @@ KVER="${KVER#vmlinuz-}"
 # Installed system: real login on VT1, then the Aether session.
 if [ -d /etc/greetd ]; then
     cat > /etc/greetd/config.toml <<'EOF'
-# Installed AetherOS: a real login on VT1, then the Aether session.
+# Installed AetherOS: the Aether sign-in screen on VT1, then the Aether
+# session. The text sign-in takes over if the graphical one cannot start.
 [terminal]
 vt = 1
 
 [default_session]
-command = "/usr/sbin/agreety --cmd /usr/bin/aether-session"
+command = "/usr/lib/aether/greeter"
 user = "greeter"
 EOF
 fi
+# The sign-in screen draws through the GPU like the desktop does.
+usermod -aG video,render,input greeter >/dev/null 2>&1 || true
 if [ -n "$USER_NAME" ] && [ "$USER_NAME" != "aether" ] && id aether >/dev/null 2>&1; then
     userdel -r aether >/dev/null 2>&1 || true
     groupdel aether >/dev/null 2>&1 || true

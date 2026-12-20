@@ -454,14 +454,16 @@ if ! chroot "$TARGET" id greeter >/dev/null 2>&1; then
 fi
 install -d -m 0700 -o greeter -g greeter "$TARGET/var/lib/greetd" 2>/dev/null || true
 cat > "$TARGET/etc/greetd/config.toml" <<'EOF'
-# Installed AetherOS: a real login on VT1, then the Aether session.
+# Installed AetherOS: the Aether sign-in screen on VT1, then the Aether
+# session. The text sign-in takes over if the graphical one cannot start.
 [terminal]
 vt = 1
 
 [default_session]
-command = "/usr/sbin/agreety --cmd /usr/bin/aether-session"
+command = "/usr/lib/aether/greeter"
 user = "greeter"
 EOF
+chroot "$TARGET" usermod -aG video,render,input greeter >/dev/null 2>&1 || true
 
 say "removing live-only packages"
 remove_pkgs=()

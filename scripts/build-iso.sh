@@ -195,6 +195,7 @@ for rel in \
     usr/lib/aether/calamares-post.sh \
     usr/lib/aether/display-check.sh \
     usr/lib/aether/shell-loop \
+    usr/lib/aether/greeter \
     etc/xdg/labwc/rc.xml \
     etc/xdg/labwc/autostart \
     etc/xdg/labwc/environment \
@@ -260,6 +261,7 @@ chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-rescue" 2>/dev/null |
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/bin/aether-installer-launcher" 2>/dev/null || true
 chmod +x "$LIVE_WORK/config/includes.chroot/usr/lib/aether/calamares-post.sh" 2>/dev/null || true
+chmod +x "$LIVE_WORK/config/includes.chroot/usr/lib/aether/greeter" 2>/dev/null || true
 
 # Strip CR from the text files only. The old pattern also matched
 # */usr/bin/aether-* and so ran sed -i over the 23 MB aether-shell binary: sed

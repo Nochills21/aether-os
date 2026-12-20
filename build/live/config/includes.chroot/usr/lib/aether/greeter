@@ -1,0 +1,32 @@
+#!/bin/sh
+# AetherOS sign-in. greetd runs this as the greeter user on an installed
+# system. The graphical sign-in screen (aether-shell --greeter) runs in cage;
+# when it cannot start on this graphics hardware, the next renderer is tried,
+# and the text sign-in takes over last, so nobody is ever locked out.
+set -u
+
+SHELL_BIN=/usr/bin/aether-shell
+RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
+export AETHER_GREETER_OK="$RUNTIME/aether-greeter-ok"
+
+try_greeter() {
+    rm -f "$AETHER_GREETER_OK"
+    started=$(date +%s)
+    env "$@" cage -s -- "$SHELL_BIN" --greeter
+    # Someone signed in: greetd starts their session now.
+    [ -f "$AETHER_GREETER_OK" ] && exit 0
+    # It ran for a while, then ended: greetd starts the sign-in screen again.
+    [ $(( $(date +%s) - started )) -ge 15 ] && exit 1
+    # It ended at once: this renderer does not work here.
+    return 0
+}
+
+if command -v cage >/dev/null 2>&1 && [ -x "$SHELL_BIN" ]; then
+    if systemd-detect-virt -q 2>/dev/null; then
+        try_greeter LIBGL_ALWAYS_SOFTWARE=1 WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1
+    fi
+    try_greeter WLR_RENDERER=gles2
+    try_greeter WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1
+    try_greeter WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 LIBGL_ALWAYS_SOFTWARE=1
+fi
+exec /usr/sbin/agreety --cmd /usr/bin/aether-session

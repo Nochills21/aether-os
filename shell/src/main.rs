@@ -37,6 +37,7 @@ mod memory;
 mod modules;
 mod widgets_system;
 mod tasky;
+mod greeter;
 mod weather;
 mod capture;
 mod interaction;
@@ -135,6 +136,8 @@ pub struct Args {
     /// Demo and QA mode: drive the module switch and print the rows, the refusal and the saved state.
     pub modules_demo: bool,
     pub test_interactions: bool,
+    /// Run as greetd's sign-in screen instead of the desktop.
+    pub greeter: bool,
     pub test_store: bool,
     /// Linux probe: search, inspect, install and remove one real package.
     pub store_probe: bool,
@@ -333,6 +336,7 @@ impl Default for Args {
             compat_demo: false,
             modules_demo: false,
             test_interactions: false,
+            greeter: false,
             test_store: false,
             store_probe: false,
             store_probe_package: "hello".to_string(),
@@ -456,6 +460,7 @@ fn parse_args() -> Result<Args, String> {
             "--glass-status" => args.glass_status = true,
             "--write-state" => args.write_state = true,
             "--test-interactions" => args.test_interactions = true,
+            "--greeter" => args.greeter = true,
             "--test-store" => args.test_store = true,
             "--store-probe" => args.store_probe = true,
             "--store-package" => {
@@ -878,6 +883,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Offscreen capture runs through the same paint path as the live window,
         // but does not need a visible window big enough for 1920x1080 or 2x.
         capture::run_capture_session(args, theme)?;
+        return Ok(());
+    }
+
+    if args.greeter {
+        let viewport = egui::ViewportBuilder::default()
+            .with_title("AetherOS sign in")
+            .with_app_id("aether-greeter")
+            .with_inner_size([1280.0, 800.0])
+            // Fullscreen under greetd; a normal window anywhere else.
+            .with_fullscreen(std::env::var_os("GREETD_SOCK").is_some());
+        let options = eframe::NativeOptions { viewport, ..Default::default() };
+        eframe::run_native("AetherOS sign in", options, Box::new(move |cc| Ok(Box::new(greeter::Greeter::new(cc, theme)))))?;
         return Ok(());
     }
 

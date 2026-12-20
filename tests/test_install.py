@@ -70,7 +70,7 @@ class InstallerAssets(unittest.TestCase):
             "useradd -m -s /bin/bash",
             "chpasswd",
             "passwd -l root",
-            "agreety --cmd /usr/bin/aether-session",
+            'command = "/usr/lib/aether/greeter"',
             "AetherOS Rescue (no desktop)",
             "console=ttyS0,115200",
             "filesystem.squashfs",
@@ -125,7 +125,10 @@ class InstallerAssets(unittest.TestCase):
         for live_pkg in ("live-boot", "live-config", "live-tools", "calamares-settings-debian"):
             self.assertIn(f"'{live_pkg}'", packages)
         post = read(CAL_POST)
-        self.assertIn("agreety --cmd /usr/bin/aether-session", post)
+        self.assertIn('command = "/usr/lib/aether/greeter"', post)
+        greeter = read(os.path.join(ROOT, "build/live/config/includes.chroot/usr/lib/aether/greeter"))
+        self.assertIn("--greeter", greeter)
+        self.assertIn("exec /usr/sbin/agreety --cmd /usr/bin/aether-session", greeter)
         self.assertIn("AetherOS Rescue", post)
         self.assertIn("010-live-user", post)
         for mod in ("welcome.conf", "locale.conf", "keyboard.conf", "fstab.conf", "finished.conf"):

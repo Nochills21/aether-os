@@ -331,7 +331,7 @@ if [ -f "$INSTALLER" ]; then
     has "$INSTALLER" 'unsquashfs' 'installer: squashfs is unpacked'
     has "$INSTALLER" 'ERASE $DISK' 'installer: typed erase confirmation exists'
     has "$INSTALLER" 'visudo -cf' 'installer: sudoers is validated'
-    has "$INSTALLER" 'agreety --cmd /usr/bin/aether-session' 'installer: installed greetd uses a real login'
+    has "$INSTALLER" 'command = "/usr/lib/aether/greeter"' 'installer: installed greetd uses the Aether sign-in screen'
     has "$INSTALLER" 'AetherOS Rescue' 'installer: installed GRUB gains the rescue entry'
     has "$INSTALLER" 'console=ttyS0,115200' 'installer: serial console is enabled on the installed system'
     has "$INSTALLER" 'filesystem.squashfs' 'installer: unpacks the live filesystem.squashfs'
@@ -377,7 +377,10 @@ else
     bad 'calamares: /etc/calamares/settings.conf is missing'
 fi
 if [ -f "$CAL_POST" ]; then
-    has "$CAL_POST" 'agreety --cmd /usr/bin/aether-session' 'calamares: finish script installs the real login'
+    has "$CAL_POST" 'command = "/usr/lib/aether/greeter"' 'calamares: finish script installs the Aether sign-in screen'
+    GREETER="$ROOT/build/live/config/includes.chroot/usr/lib/aether/greeter"
+    has "$GREETER" 'aether-shell' 'greeter: the sign-in screen is the Aether shell in greeter mode'
+    has "$GREETER" 'exec /usr/sbin/agreety --cmd /usr/bin/aether-session' 'greeter: the text sign-in takes over when the graphical one cannot start'
     has "$CAL_POST" 'AetherOS Rescue' 'calamares: finish script adds the rescue entry'
     has "$CAL_POST" '010-live-user' 'calamares: finish script removes the live passwordless rule'
     has "$CAL_POST" '10-aether-qa.conf' 'calamares: finish script removes the QA serial autologin'
