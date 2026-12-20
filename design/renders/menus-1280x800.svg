@@ -30,8 +30,8 @@
 <text x="464.0" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">30-day cleanup runs.</text>
 <rect x="620.0" y="352.0" width="96.0" height="34.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
 <text x="668.0" y="373.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Cancel</text>
-<rect x="728.0" y="352.0" width="128.0" height="34.0" rx="4.0" fill="#D18F5F" />
-<text x="792.0" y="373.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#201207" text-anchor="middle" xml:space="preserve">Move to Trash</text>
+<rect x="728.0" y="352.0" width="128.0" height="34.0" rx="4.0" fill="#7C5CE8" />
+<text x="792.0" y="373.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#FFFFFF" text-anchor="middle" xml:space="preserve">Move to Trash</text>
 <text x="464.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Escape cancels. Enter confirms.</text>
 <text x="1264" y="790" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - menus · 1280x800 · layout proof, not a screenshot</text>
 </svg>

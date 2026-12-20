@@ -24,7 +24,7 @@
 <rect x="456.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#302B25" stroke="#2C2822" stroke-width="1.0" />
 <rect x="468.0" y="730.0" width="20.0" height="15.0" rx="2.0" fill="#181613" stroke="#B9B1A4" stroke-width="1.0" />
 <line x1="468.0" y1="734.0" x2="475.0" y2="734.0" stroke="#B9B1A4" stroke-width="2.0"/>
-<line x1="458.0" y1="764.0" x2="498.0" y2="764.0" stroke="#D18F5F" stroke-width="2.0"/>
+<line x1="458.0" y1="764.0" x2="498.0" y2="764.0" stroke="#7C5CE8" stroke-width="2.0"/>
 <rect x="510.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
 <text x="532.0" y="743.0" font-family="IBM Plex Mono, Cascadia Mono, monospace" font-size="15" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">&gt;_</text>
 <rect x="564.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
@@ -44,6 +44,6 @@
 <rect x="737.0" y="730.0" width="22.0" height="16.0" rx="2.0" fill="#181613" stroke="#B9B1A4" stroke-width="1.0" />
 <polyline points="740.0,742.0 745.0,737.0 750.0,740.0 756.0,734.0" fill="none" stroke="#B9B1A4" stroke-width="1.4"/>
 <rect x="780.0" y="716.0" width="44.0" height="44.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="795.0" y="731.0" width="14" height="14" transform="rotate(45 802.0 738.0)" fill="none" stroke="#D18F5F" stroke-width="1.6"/>
+<rect x="795.0" y="731.0" width="14" height="14" transform="rotate(45 802.0 738.0)" fill="none" stroke="#7C5CE8" stroke-width="1.6"/>
 <text x="1264" y="790" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - desktop · 1280x800 · layout proof, not a screenshot</text>
 </svg>

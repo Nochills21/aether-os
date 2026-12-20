@@ -8,7 +8,7 @@
 <text x="1176.0" y="896.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Password required</text>
 <rect x="1120.0" y="920.0" width="320.0" height="36.0" rx="4.0" fill="#181613" stroke="#7A7164" stroke-width="1.0" />
 <text x="1132.0" y="943.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Enter password</text>
-<text x="1440.0" y="974.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#D18F5F" text-anchor="end" xml:space="preserve">Unlock</text>
+<text x="1440.0" y="974.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#7C5CE8" text-anchor="end" xml:space="preserve">Unlock</text>
 <text x="1080.0" y="974.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Switch user</text>
 <rect x="0.0" y="1544.0" width="2560.0" height="56.0" rx="4.0" fill="#181613" />
 <line x1="0.0" y1="1544.0" x2="2560.0" y2="1544.0" stroke="#2C2822" stroke-width="1.0"/>
