@@ -32,7 +32,7 @@ pub enum Entry {
 }
 
 /// Aether's own applications, in the order the launcher shows them.
-pub const SHELL_APPS: [WindowId; 11] = [
+pub const SHELL_APPS: [WindowId; 12] = [
     WindowId::Files,
     WindowId::Settings,
     WindowId::Terminal,
@@ -44,6 +44,7 @@ pub const SHELL_APPS: [WindowId; 11] = [
     WindowId::Hardware,
     WindowId::Recovery,
     WindowId::Assistant,
+    WindowId::Weather,
 ];
 
 pub fn shell_icon(id: WindowId) -> Icon {
@@ -63,6 +64,7 @@ pub fn shell_icon(id: WindowId) -> Icon {
         WindowId::Browser => Icon::Window,
         WindowId::Hub | WindowId::Spaces => Icon::Grid,
         WindowId::Timeline => Icon::Refresh,
+        WindowId::Weather => Icon::Sun,
     }
 }
 

@@ -467,6 +467,43 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+/// The Weather window. Nothing here makes a request: a press on a result row
+/// would start one, so the rows are only checked to be drawn.
+fn weather_window(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("weather"));
+    h.settle(2);
+    c.truth("Weather is in the launcher's application list", crate::screens::launcher::SHELL_APPS.contains(&WindowId::Weather), "missing from SHELL_APPS");
+    h.core.handle(Cmd::Open(WindowId::Weather));
+    h.settle(2);
+    let open = h.core.windows.iter().any(|window| window.id == WindowId::Weather && window.open);
+    c.truth("the Weather window opens", open, "the window did not open");
+    c.truth("with no place chosen nothing has been requested", h.core.weather.place.is_none() && h.core.weather.forecast.is_none() && !h.core.weather.busy(), "state was not clean");
+
+    h.core.weather.results = vec![
+        crate::weather::Place { name: "Dubai".into(), region: "Dubai".into(), country: "United Arab Emirates".into(), lat: 25.07725, lon: 55.30927 },
+        crate::weather::Place { name: "Dubai".into(), region: "Sichuan".into(), country: "China".into(), lat: 30.24751, lon: 103.78073 },
+    ];
+    h.settle(2);
+    let rows = (0..2).filter(|index| h.rect_of(egui::Id::new(("weather-place", *index))).is_some()).count();
+    c.truth("each search result is drawn as a row", rows == 2, format!("{rows} of 2 rows drawn"));
+
+    h.core.weather.results.clear();
+    h.core.weather.place = Some(crate::weather::Place { name: "Dubai".into(), region: "Dubai".into(), country: "United Arab Emirates".into(), lat: 25.07725, lon: 55.30927 });
+    h.core.weather.forecast = Some(crate::weather::Forecast {
+        temp: 20.8, feels: 17.0, humidity: 50, wind: 26.1, code: 0, is_day: true, time: "2026-12-20T09:45".into(),
+        days: vec![crate::weather::Day { date: "2026-12-20".into(), code: 0, max: 22.3, min: 19.9 }],
+    });
+    h.core.weather.fetched_at = Some(std::time::Instant::now());
+    h.settle(2);
+    c.truth("a place with a forecast draws without the chooser rows", h.rect_of(egui::Id::new(("weather-place", 0))).is_none(), "a chooser row is still drawn");
+    c.truth("the temperature unit switches", { h.core.weather.fahrenheit = false; let c1 = h.core.weather.show_temp(20.8); h.core.weather.fahrenheit = true; let f = h.core.weather.show_temp(20.8); c1 == "21°C" && f == "69°F" }, "unexpected unit text");
+    h.core.weather.fahrenheit = false;
+    h.core.handle(Cmd::Close(WindowId::Weather));
+    h.settle(1);
+    let closed = !h.core.windows.iter().any(|window| window.id == WindowId::Weather && window.open);
+    c.truth("the Weather window closes", closed, "still open");
+}
+
 fn audio(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("audio"));
     h.settle(2);
@@ -2029,6 +2066,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         extensions(args, theme, &mut c);
         console(args, theme, &mut c);
         audio(args, theme, &mut c);
+        weather_window(args, theme, &mut c);
         welcome_input(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);

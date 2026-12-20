@@ -164,6 +164,11 @@ pub fn jobs() -> Vec<Job> {
             jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("welcomev2-s{index}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
         }
     }
+    for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1080.0), 1.0)] {
+        for setup in ["weather_choose", "weather_forecast"] {
+            jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
+        }
+    }
     // Every Settings page at the sizes and scales the desktop must support.
     const SETTINGS_PAGES: [&str; 12] = [
         "settings_sec_0", "settings_sec_1", "settings_sec_2", "settings_sec_3", "settings_sec_4", "settings_sec_5",
@@ -1896,6 +1901,33 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
         }
 
         "settings_search" => core.settings.search = "motion".into(),
+        // Weather proofs. The forecast values are a real Open-Meteo reading for Dubai
+        // (2026-12-20); the capture never makes a network request.
+        "weather_choose" => {
+            core.open(crate::app::WindowId::Weather);
+            core.weather.query = "Dubai".into();
+            core.weather.results = vec![
+                crate::weather::Place { name: "Dubai".into(), region: "Dubai".into(), country: "United Arab Emirates".into(), lat: 25.07725, lon: 55.30927 },
+                crate::weather::Place { name: "Dubai".into(), region: "Sichuan".into(), country: "China".into(), lat: 30.24751, lon: 103.78073 },
+            ];
+            core.weather.searched = true;
+        }
+        "weather_forecast" => {
+            core.open(crate::app::WindowId::Weather);
+            core.weather.place = Some(crate::weather::Place { name: "Dubai".into(), region: "Dubai".into(), country: "United Arab Emirates".into(), lat: 25.07725, lon: 55.30927 });
+            let days = [(0u32, 22.3f32, 19.9f32), (0, 23.6, 17.0), (0, 23.2, 17.8), (0, 23.3, 17.9), (0, 23.4, 17.1)];
+            core.weather.forecast = Some(crate::weather::Forecast {
+                temp: 20.8,
+                feels: 17.0,
+                humidity: 50,
+                wind: 26.1,
+                code: 0,
+                is_day: true,
+                time: "2026-12-20T09:45".into(),
+                days: days.iter().enumerate().map(|(i, (code, max, min))| crate::weather::Day { date: format!("2026-12-{:02}", 20 + i), code: *code, max: *max, min: *min }).collect(),
+            });
+            core.weather.fetched_at = Some(std::time::Instant::now());
+        }
         key if key.starts_with("welcome_step_") => {
             core.welcome_open = true;
             core.welcome_state.step = key["welcome_step_".len()..].parse().unwrap_or(0);

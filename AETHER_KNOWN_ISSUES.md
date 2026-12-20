@@ -46,5 +46,13 @@ works.
 - **Hardware:** labwc on the Zenbook's Radeon 840M is UNVERIFIED until the
   owner boots the new ISO. Only the VMware VM (llvmpipe or VMware SVGA) has
   been tested.
+- **Weather:** the forecast is read from Open-Meteo (open-meteo.com, no key
+  or account) through `curl`, only while the Weather window is open and only
+  after the person picks a place; the place name or its coordinates are the
+  only data sent. It needs a network connection and says so when offline.
+  The chosen place and unit are kept in `weather.json` (lost on shutdown on
+  the live medium, like other settings); the forecast itself is never stored.
+  Search and forecast were confirmed against the live service from Windows.
+  UNVERIFIED on the Linux image until it is booted with a network.
 - **Lint:** about 440 compiler warnings predate this work; clippy runs on the
   Linux build host only.

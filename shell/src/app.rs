@@ -37,6 +37,7 @@ pub enum WindowId {
     Terminal,
     Timeline,
     Hub,
+    Weather,
 }
 
 impl WindowId {
@@ -64,6 +65,7 @@ impl WindowId {
             WindowId::Terminal => "Aether Terminal",
             WindowId::Timeline => "Activity Timeline",
             WindowId::Hub => "Aether Hub",
+            WindowId::Weather => "Weather",
         }
     }
     pub fn app_name(self) -> &'static str {
@@ -90,6 +92,7 @@ impl WindowId {
             WindowId::Terminal => "Aether Terminal",
             WindowId::Timeline => "Activity",
             WindowId::Hub => "Hub",
+            WindowId::Weather => "Weather",
         }
     }
     /// Lower-case key used by the palette, the terminal and saved sessions.
@@ -117,13 +120,14 @@ impl WindowId {
             WindowId::Terminal => "terminal",
             WindowId::Timeline => "activity",
             WindowId::Hub => "hub",
+            WindowId::Weather => "weather",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
         WindowId::all().into_iter().find(|id| id.key() == key)
     }
-    pub fn all() -> [WindowId; 22] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub]
+    pub fn all() -> [WindowId; 23] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather]
     }
 }
 
@@ -500,6 +504,7 @@ pub struct ShellCore {
     pub power: crate::power::Power,
     pub connect: crate::connect::Connect,
     pub network: crate::network::Network,
+    pub weather: crate::weather::Weather,
     pub display_audio: crate::display_audio::DisplayAudio,
     pub dev: crate::dev::Dev,
     pub gaming: crate::gaming::Gaming,
@@ -614,6 +619,7 @@ impl ShellCore {
             FloatingWindow::new(WindowId::Terminal, Rect::from_min_size(Pos2::new(120.0, 120.0), Vec2::new(900.0, 520.0))),
             FloatingWindow::new(WindowId::Timeline, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(860.0, 580.0))),
             FloatingWindow::new(WindowId::Hub, Rect::from_min_size(Pos2::new(80.0, 80.0), Vec2::new(1080.0, 660.0))),
+            FloatingWindow::new(WindowId::Weather, Rect::from_min_size(Pos2::new(120.0, 100.0), Vec2::new(760.0, 520.0))),
         ];
         let mut core = Self {
             theme: theme.clone(),
@@ -715,6 +721,7 @@ impl ShellCore {
             power: crate::power::Power::new(Arc::new(crate::store::RealRunner)),
             connect: crate::connect::Connect::new(Arc::new(crate::store::RealRunner)),
             network: crate::network::Network::new(Arc::new(crate::store::RealRunner)),
+            weather: crate::weather::Weather::load(args.state_path.as_deref().and_then(|path| path.parent())),
             display_audio: crate::display_audio::DisplayAudio::new(Arc::new(crate::store::RealRunner)),
             dev: crate::dev::Dev::new(Arc::new(crate::store::RealRunner)),
             gaming: crate::gaming::Gaming::new(Arc::new(crate::store::RealRunner)),
@@ -5395,6 +5402,7 @@ impl ShellCore {
                 WindowId::Gaming => Icon::Gamepad,
                 WindowId::Browser => Icon::Window,
                 WindowId::Hub => Icon::Grid,
+                WindowId::Weather => Icon::Sun,
                 WindowId::Spaces => Icon::Grid,
                 WindowId::Skills => Icon::Aether,
                 WindowId::Organization => Icon::Network,
@@ -5940,6 +5948,7 @@ impl ShellCore {
                     WindowId::Power => crate::screens::power::draw(&mut self.power, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::Connect => crate::screens::connect::draw(&mut self.connect, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::Network => crate::screens::network::draw(&mut self.network, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Weather => crate::screens::weather::draw(&mut self.weather, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
@@ -6051,6 +6060,7 @@ impl ShellCore {
                 WindowId::Terminal => Icon::Code,
                 WindowId::Timeline => Icon::Refresh,
                 WindowId::Hub => Icon::Grid,
+                WindowId::Weather => Icon::Sun,
                 _ => Icon::Grid,
             }
         }

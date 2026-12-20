@@ -25,4 +25,5 @@ pub mod skills;
 pub mod terminal;
 pub mod timeline;
 pub mod store;
+pub mod weather;
 pub mod welcome;
