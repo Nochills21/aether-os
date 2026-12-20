@@ -5777,7 +5777,7 @@ impl ShellCore {
         widgets::tooltip(ui, &bresp, "Notifications", &self.theme, &ty, &self.materials, self.glass_options());
         right = bell.left() - 6.0;
 
-        // Status icons: one button each, opening the Control Center, with
+        // Status icons: one button each, opening its own window, with
         // the detail in the tooltip instead of long text in the bar.
         let mut status: Vec<(&'static str, Icon, String, bool)> = Vec::new();
         if self.power.battery.present {
@@ -5811,7 +5811,13 @@ impl ShellCore {
                 widgets::focus_ring(&painter, &self.theme, hit);
             }
             if widgets::activated(ui.ctx(), &resp, focused) {
-                cmds.push(Cmd::OpenControl(!self.control_open));
+                // Each status icon opens the window that shows its detail.
+                cmds.push(match id {
+                    "panel-network" => Cmd::Open(WindowId::Network),
+                    "panel-volume" => Cmd::Open(WindowId::DisplayAudio),
+                    "panel-battery" => Cmd::Open(WindowId::Power),
+                    _ => Cmd::OpenControl(!self.control_open),
+                });
             }
             widgets::tooltip(ui, &resp, &tip, &self.theme, &ty, &self.materials, self.glass_options());
             right = hit.left() - 2.0;
