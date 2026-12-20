@@ -4389,11 +4389,16 @@ impl ShellCore {
             }
         }
         if let Some(placement) = self.display_move.take() {
-            // The window system places the frame, so take its chrome off first.
-            let (chrome_x, chrome_y) = self.window_chrome.unwrap_or((0.0, 0.0));
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::Pos2::new(placement.x - chrome_x, placement.y - chrome_y)));
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::Vec2::new(placement.width, placement.height)));
-            self.window_rect = Some((placement.x, placement.y, placement.width, placement.height));
+            // In an AetherOS session the shell is the desktop and the
+            // compositor keeps it fullscreen on the output. A remembered
+            // window size from an earlier layout must never shrink it.
+            if std::env::var_os("AETHER_SESSION").is_none() {
+                // The window system places the frame, so take its chrome off first.
+                let (chrome_x, chrome_y) = self.window_chrome.unwrap_or((0.0, 0.0));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::Pos2::new(placement.x - chrome_x, placement.y - chrome_y)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::Vec2::new(placement.width, placement.height)));
+                self.window_rect = Some((placement.x, placement.y, placement.width, placement.height));
+            }
         }
         if self.display_demo {
             self.draw_display_demo(ctx);
