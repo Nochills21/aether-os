@@ -142,8 +142,14 @@ pub fn draw(
         store.section = Section::Home;
         store.close_detail();
     }
+    // The backend card sits at the foot of the rail; categories stop above it
+    // instead of running underneath.
+    let foot_top = sidebar.bottom() - 58.0;
     for (index, category) in Category::ALL.iter().enumerate() {
         let row = Rect::from_min_size(Pos2::new(sidebar.left() + 8.0, y + 30.0 + index as f32 * 27.0), Vec2::new(sidebar_w - 16.0, 25.0));
+        if row.bottom() > foot_top - 6.0 {
+            break;
+        }
         let response = ui.interact(row, egui::Id::new(("store-cat", index)), Sense::click());
         let focused = focus.register(response.id, row);
         let active = store.category == Some(*category);
@@ -199,11 +205,17 @@ pub fn draw(
         ty.medium(ty.caption),
         theme.colors.text_primary(),
     );
-    let note: String = store.backend_note.chars().take(30).collect();
+    let note = if !store.available() {
+        "Apps can't be installed here".to_string()
+    } else if store.backend_note.is_empty() {
+        "Signed packages only".to_string()
+    } else {
+        widgets::ellipsis(&painter, &store.backend_note, ty.regular(ty.caption), foot.width() - 20.0)
+    };
     painter.text(
         Pos2::new(foot.left() + 10.0, foot.top() + 28.0),
         Align2::LEFT_TOP,
-        if note.is_empty() { "Signed packages only" } else { &note },
+        note,
         ty.regular(ty.caption),
         theme.colors.text_tertiary(),
     );

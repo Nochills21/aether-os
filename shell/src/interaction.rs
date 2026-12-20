@@ -60,6 +60,8 @@ struct Harness {
     time: f64,
     /// The last frame produced a platform accessibility tree update.
     accesskit: bool,
+    /// What the last frame painted, in paint order.
+    shapes: Vec<egui::epaint::ClippedShape>,
 }
 
 impl Harness {
@@ -75,7 +77,7 @@ impl Harness {
         fonts::install(&ctx, &theme.doc.fonts);
         ctx.set_pixels_per_point(ppp);
         core.start_clipboard_listener(&ctx);
-        Self { ctx, core, screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0, size.1)), time: 0.0, accesskit: false }
+        Self { ctx, core, screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0, size.1)), time: 0.0, accesskit: false, shapes: Vec::new() }
     }
 
     fn frame(&mut self, events: Vec<Event>, modifiers: Modifiers) {
@@ -91,6 +93,61 @@ impl Harness {
         let core = &mut self.core;
         let output = self.ctx.run(raw, |ctx| core.draw(ctx));
         self.accesskit = output.platform_output.accesskit_update.is_some();
+        self.shapes = output.shapes;
+    }
+
+    /// Pairs of text the last frame painted on top of each other, with nothing
+    /// opaque painted between them: what a person sees as overlapping text.
+    fn text_collisions(&self) -> Vec<String> {
+        use egui::epaint::Shape;
+        enum Item {
+            Text(Rect, String),
+            Cover(Rect),
+        }
+        fn walk(shape: &Shape, clip: Rect, out: &mut Vec<Item>) {
+            match shape {
+                Shape::Vec(list) => list.iter().for_each(|s| walk(s, clip, out)),
+                Shape::Text(text) => {
+                    let content = text.galley.text().trim().to_string();
+                    let rect = text.galley.rect.translate(text.pos.to_vec2()).intersect(clip);
+                    if !content.is_empty() && rect.is_positive() && text.galley.size().x > 0.0 {
+                        out.push(Item::Text(rect, content));
+                    }
+                }
+                Shape::Rect(r) if r.fill.a() > 200 => out.push(Item::Cover(r.rect.intersect(clip))),
+                Shape::Mesh(mesh) => {
+                    let bounds = mesh.calc_bounds();
+                    if bounds.is_positive() && bounds.area() > 400.0 {
+                        out.push(Item::Cover(bounds.intersect(clip)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut items = Vec::new();
+        for clipped in &self.shapes {
+            walk(&clipped.shape, clipped.clip_rect, &mut items);
+        }
+        let mut found = Vec::new();
+        for (i, a) in items.iter().enumerate() {
+            let Item::Text(ra, ta) = a else { continue };
+            for (j, b) in items.iter().enumerate().skip(i + 1) {
+                let Item::Text(rb, tb) = b else { continue };
+                let overlap = ra.shrink(1.5).intersect(rb.shrink(1.5));
+                if !overlap.is_positive() || ta == tb {
+                    continue;
+                }
+                let small = ra.area().min(rb.area());
+                if overlap.area() < small * 0.12 {
+                    continue;
+                }
+                let covered = items[i + 1..j].iter().any(|item| matches!(item, Item::Cover(c) if c.contains_rect(overlap)));
+                if !covered {
+                    found.push(format!("\"{}\" over \"{}\" at {:.0},{:.0}", ta.chars().take(40).collect::<String>(), tb.chars().take(40).collect::<String>(), overlap.min.x, overlap.min.y));
+                }
+            }
+        }
+        found
     }
 
     fn settle(&mut self, frames: usize) {
@@ -471,6 +528,55 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
 
 /// The Trash window against an isolated trash folder: real files are moved in,
 /// shown, selected, and removed for good only through the confirmation dialog.
+/// No text is painted on top of other text on the main screens, at a small and
+/// a large size. Each screen is checked on its own over the desktop.
+fn text_overlap(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1080.0), 1.0), ((1440.0, 900.0), 2.0)] {
+        let scenes: [(&str, Option<Cmd>); 12] = [
+            ("desktop", None),
+            ("launcher", Some(Cmd::OpenLauncher(true))),
+            ("control center", Some(Cmd::OpenControl(true))),
+            ("power menu", Some(Cmd::QuitDialog)),
+            ("Store", Some(Cmd::Open(WindowId::Store))),
+            ("Settings", Some(Cmd::Open(WindowId::Settings))),
+            ("Files", Some(Cmd::Open(WindowId::Files))),
+            ("Tasky", Some(Cmd::Open(WindowId::Tasky))),
+            ("Weather", Some(Cmd::Open(WindowId::Weather))),
+            ("Trash", Some(Cmd::Open(WindowId::Trash))),
+            ("Network", Some(Cmd::Open(WindowId::Network))),
+            ("Power", Some(Cmd::Open(WindowId::Power))),
+        ];
+        for (name, cmd) in scenes {
+            let mut h = Harness::new(args, theme, size, ppp, state_path("overlap"));
+            h.settle(2);
+            if let Some(cmd) = cmd {
+                h.core.handle(cmd);
+            }
+            h.settle(4);
+            let hits = h.text_collisions();
+            c.truth(
+                &format!("{name} at {}x{}@{ppp}x has no overlapping text", size.0 as u32, size.1 as u32),
+                hits.is_empty(),
+                hits.iter().take(4).cloned().collect::<Vec<_>>().join("; "),
+            );
+        }
+        // Every Settings page.
+        for section in 0..12usize {
+            let mut h = Harness::new(args, theme, size, ppp, state_path("overlap"));
+            h.settle(2);
+            h.core.handle(Cmd::SettingsSection(section));
+            h.core.handle(Cmd::Open(WindowId::Settings));
+            h.settle(4);
+            let hits = h.text_collisions();
+            c.truth(
+                &format!("Settings page {section} at {}x{}@{ppp}x has no overlapping text", size.0 as u32, size.1 as u32),
+                hits.is_empty(),
+                hits.iter().take(4).cloned().collect::<Vec<_>>().join("; "),
+            );
+        }
+    }
+}
+
 /// The power menu: Lock, Sign out, Restart and Shut down, reached from the
 /// Control Center's Power button.
 fn power_menu(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
@@ -2191,6 +2297,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         trash_window(args, theme, &mut c);
         tasky_window(args, theme, &mut c);
         power_menu(args, theme, &mut c);
+        text_overlap(args, theme, &mut c);
         welcome_input(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);

@@ -126,10 +126,13 @@ pub fn draw(network: &mut Network, theme: &Theme, ty: &Type, ui: &mut Ui, body: 
 
     let content = Rect::from_min_max(Pos2::new(sidebar.right() + 24.0, body.top() + 18.0), Pos2::new(body.right() - 24.0, body.bottom() - 14.0));
     let mut top = content.top();
-    painter.text(Pos2::new(content.left(), top), Align2::LEFT_TOP, active.label(), ty.semibold(theme.typ().section), theme.colors.text_primary());
-    top += 26.0;
-    painter.text(Pos2::new(content.left(), top), Align2::LEFT_TOP, active.intro(), ty.regular(ty.body), theme.colors.text_secondary());
-    top += 26.0;
+    let heading = painter.text(Pos2::new(content.left(), top), Align2::LEFT_TOP, active.label(), ty.semibold(theme.typ().section), theme.colors.text_primary());
+    top = heading.bottom() + 6.0;
+    // The intro wraps under the heading instead of running into the buttons.
+    let intro = painter.layout(active.intro().to_string(), ty.regular(ty.body), theme.colors.text_secondary(), (content.width() - 220.0).max(240.0));
+    let intro_h = intro.size().y;
+    painter.galley(Pos2::new(content.left(), top), intro, theme.colors.text_secondary());
+    top += intro_h + 10.0;
 
     // Header actions, per section.
     let mut refresh = Rect::from_min_size(Pos2::new(content.right() - 96.0, content.top() - 4.0), Vec2::new(96.0, 28.0));

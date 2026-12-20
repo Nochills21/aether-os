@@ -6175,7 +6175,7 @@ impl ShellCore {
         // The dock surface must hold every slot it draws; five pins used to
         // draw past a four-slot background.
         let pins = self.dock_pinned.iter().filter(|id| **id != WindowId::FilesTab).count();
-        let count = pins.clamp(4, 5) as f32;
+        let count = pins.clamp(4, 7) as f32;
         let vertical = matches!(self.dock_position, DockPosition::Left | DockPosition::Right);
         let length = count * slot + (count - 1.0) * gap + pad * 2.0;
         let panel_h = self.panel_height();

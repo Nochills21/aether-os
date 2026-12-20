@@ -72,8 +72,10 @@ pub fn draw(
         match widget.kind {
             WidgetKind::Clock => {
                 let big = ty.semibold(rect.height().min(64.0) * 0.42 + 12.0);
-                painter.text(Pos2::new(rect.left() + pad, y + 4.0), Align2::LEFT_TOP, now.format("%H:%M").to_string(), big, theme.colors.text_primary());
-                painter.text(Pos2::new(rect.left() + pad, rect.bottom() - 26.0), Align2::LEFT_BOTTOM, now.format("%a %d %b").to_string(), ty.regular(ty.caption), theme.colors.text_secondary());
+                let time = painter.text(Pos2::new(rect.left() + pad, y + 4.0), Align2::LEFT_TOP, now.format("%H:%M").to_string(), big, theme.colors.text_primary());
+                // The date sits under the time, never on it, however short the card is.
+                let date_y = (rect.bottom() - 26.0).max(time.bottom() + 2.0 + ty.caption);
+                painter.text(Pos2::new(rect.left() + pad, date_y), Align2::LEFT_BOTTOM, now.format("%a %d %b").to_string(), ty.regular(ty.caption), theme.colors.text_secondary());
             }
             WidgetKind::Calendar => {
                 use chrono::Datelike;
