@@ -155,7 +155,7 @@ pub fn draw_dialog(
     if widgets::activated(ui.ctx(), &response, focus.visible && focus.ring == Some(cancel)) {
         cmds.push(Cmd::CancelDialog);
     }
-    let danger = dialog.action == "trash" || dialog.action == "kill";
+    let danger = matches!(dialog.action, "empty-trash" | "trash-forever" | "kill");
     let confirm_label = dialog.confirm.clone();
     let response = widgets::button_in(ui, theme, ty, focus, confirm, &confirm_label, if danger { widgets::ButtonKind::Secondary } else { widgets::ButtonKind::Primary });
     if widgets::activated(ui.ctx(), &response, focus.visible && focus.ring == Some(confirm)) {

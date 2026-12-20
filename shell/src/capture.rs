@@ -165,7 +165,7 @@ pub fn jobs() -> Vec<Job> {
         }
     }
     for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1080.0), 1.0)] {
-        for setup in ["weather_choose", "weather_forecast"] {
+        for setup in ["weather_choose", "weather_forecast", "trash_items", "trash_empty"] {
             jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
         }
     }
@@ -1911,6 +1911,26 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
                 crate::weather::Place { name: "Dubai".into(), region: "Sichuan".into(), country: "China".into(), lat: 30.24751, lon: 103.78073 },
             ];
             core.weather.searched = true;
+        }
+        // Trash proof: a scratch trash folder with two real entries, written for the capture only.
+        "trash_items" => {
+            core.open(crate::app::WindowId::Trash);
+            let root = std::env::temp_dir().join(format!("aether-capture-trash-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let scratch = root.join("home");
+            let _ = std::fs::create_dir_all(&scratch);
+            let bin = crate::trash::Trash::new(root.join("Trash"));
+            for (name, text) in [("Budget 2026.txt", "figures"), ("holiday-plan.md", "plan for the trip, a few lines of text")] {
+                let path = scratch.join(name);
+                let _ = std::fs::write(&path, text);
+                let _ = bin.trash(&path);
+            }
+            core.files2.trash_dir = root.join("Trash");
+            core.trash_view.selected = Some("Budget 2026.txt".into());
+        }
+        "trash_empty" => {
+            core.open(crate::app::WindowId::Trash);
+            core.files2.trash_dir = std::env::temp_dir().join(format!("aether-capture-trash-empty-{}", std::process::id()));
         }
         "weather_forecast" => {
             core.open(crate::app::WindowId::Weather);

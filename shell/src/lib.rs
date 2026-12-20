@@ -24,6 +24,7 @@ pub mod displays;
 pub mod memory;
 pub mod modules;
 pub mod fileops;
+pub mod trash;
 pub mod focus;
 pub mod hardware_compat;
 pub mod health;

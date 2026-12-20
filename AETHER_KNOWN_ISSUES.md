@@ -46,6 +46,13 @@ works.
 - **Hardware:** labwc on the Zenbook's Radeon 840M is UNVERIFIED until the
   owner boots the new ISO. Only the VMware VM (llvmpipe or VMware SVGA) has
   been tested.
+- **Trash:** deleting in Files moves items to `~/.local/share/Trash` in the
+  freedesktop layout (`files/` plus `info/*.trashinfo`), so Firefox and GTK
+  apps share it and the Trash window can restore to the original place. It
+  works within one filesystem; moving an item from another drive (a USB stick)
+  fails with the system's message rather than copying it. There is no
+  30-day automatic cleanup: items stay until restored or deleted. A
+  Windows-style "Restore all" is not offered.
 - **Weather:** the forecast is read from Open-Meteo (open-meteo.com, no key
   or account) through `curl`, only while the Weather window is open and only
   after the person picks a place; the place name or its coordinates are the

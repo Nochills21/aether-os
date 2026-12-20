@@ -456,15 +456,13 @@ impl Files2 {
         if selected.is_empty() {
             return Err("Select at least one item first.".into());
         }
-        std::fs::create_dir_all(&self.trash_dir).map_err(|error| format!("Could not create the trash folder: {error}"))?;
-        let stamp = now_ms();
+        let bin = crate::trash::Trash::new(self.trash_dir.clone());
         let mut ops = Vec::new();
         let mut failed = Vec::new();
-        for (index, item) in selected.iter().enumerate() {
+        for item in selected.iter() {
             let Some(name) = item.file_name() else { continue };
-            let trash = self.trash_dir.join(format!("{stamp}-{index}-{}", name.to_string_lossy()));
-            match std::fs::rename(item, &trash) {
-                Ok(()) => ops.push(UndoOp::Delete { name: name.to_string_lossy().to_string(), trash, original: item.clone() }),
+            match bin.trash(item) {
+                Ok(trash) => ops.push(UndoOp::Delete { name: name.to_string_lossy().to_string(), trash, original: item.clone() }),
                 Err(why) => failed.push(format!("{}: {why}", name.to_string_lossy())),
             }
         }
@@ -473,7 +471,7 @@ impl Files2 {
             self.undo.extend(ops);
             self.tab_mut().selection.clear();
         }
-        self.notice = Some(if failed.is_empty() { "Moved to Aether trash.".into() } else { format!("{} item(s) could not be deleted: {}", failed.len(), failed.join("; ")) });
+        self.notice = Some(if failed.is_empty() { "Moved to the trash.".into() } else { format!("{} item(s) could not be deleted: {}", failed.len(), failed.join("; ")) });
         let deleted = selected.len() - failed.len();
         if deleted == 0 {
             Err(failed.join("; "))
@@ -487,7 +485,10 @@ impl Files2 {
         let result = match &op {
             UndoOp::Move { from, to } => std::fs::rename(from, to),
             UndoOp::Copy { created, .. } => remove_tree(created),
-            UndoOp::Delete { trash, original, .. } => std::fs::rename(trash, original),
+            UndoOp::Delete { trash, .. } => {
+                let name = trash.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                crate::trash::Trash::new(self.trash_dir.clone()).restore(&name).map(|_| ()).map_err(std::io::Error::other)
+            }
             UndoOp::Rename { from, to } => std::fs::rename(to, from),
         };
         match result {
@@ -500,11 +501,11 @@ impl Files2 {
     }
 
     pub fn redo(&mut self) -> Option<String> {
-        let op = self.redo.pop()?;
-        let result = match &op {
+        let mut op = self.redo.pop()?;
+        let result = match &mut op {
             UndoOp::Move { from, to } => std::fs::rename(to, from),
             UndoOp::Copy { created, from } => copy_item(from, created).map_err(|error| std::io::Error::other(error)),
-            UndoOp::Delete { trash, original, .. } => std::fs::rename(original, trash),
+            UndoOp::Delete { trash, original, .. } => crate::trash::Trash::new(self.trash_dir.clone()).trash(original).map(|moved| *trash = moved).map_err(std::io::Error::other),
             UndoOp::Rename { from, to } => std::fs::rename(from, to),
         };
         match result {
@@ -686,7 +687,8 @@ mod tests {
         files.select_only(&home.join("beta.txt"));
         files.delete_selected().unwrap();
         assert!(!home.join("beta.txt").exists());
-        assert!(std::fs::read_dir(&trash).unwrap().count() == 1);
+        assert!(std::fs::read_dir(trash.join("files")).unwrap().count() == 1);
+        assert!(trash.join("info").join("beta.txt.trashinfo").exists(), "the deletion records where the file came from");
         files.undo().unwrap();
         assert!(home.join("beta.txt").exists());
     }

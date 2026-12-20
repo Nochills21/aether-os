@@ -159,7 +159,7 @@ bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 401 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 413 synthetic-input assertions
 shell/target/release/aether-shell.exe --observability-demo # uptime, frame and command time, memory, trace
 shell/target/release/aether-shell.exe --compat-demo      # compatibility levels and an exported hardware report
 shell/target/release/aether-shell.exe --modules-demo     # module rows, one switch off, the refused open, saved state
@@ -271,7 +271,7 @@ CI gate covers it.
 | Count | Measured from |
 | --- | --- |
 | 608 shell tests, 24 test binaries, 0 failures | `cargo test --tests` |
-| 401 on Windows, 400 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
+| 413 on Windows, 412 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |

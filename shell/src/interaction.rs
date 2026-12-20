@@ -467,6 +467,61 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
     }
 }
 
+/// The Trash window against an isolated trash folder: real files are moved in,
+/// shown, selected, and removed for good only through the confirmation dialog.
+fn trash_window(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("trash"));
+    h.settle(2);
+    let root = h.core.files2.trash_dir.clone();
+    c.truth("the test trash is not the real one", root != crate::trash::default_root(), format!("{}", root.display()));
+    let scratch = root.parent().map(|p| p.join("trash-scratch")).unwrap_or_else(|| root.join("scratch"));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).ok();
+    let (one, two) = (scratch.join("one.txt"), scratch.join("two.txt"));
+    std::fs::write(&one, "1").ok();
+    std::fs::write(&two, "22").ok();
+    let bin = crate::trash::Trash::new(root.clone());
+    let (a, b) = (bin.trash(&one), bin.trash(&two));
+    c.truth("two real files move into the trash", a.is_ok() && b.is_ok() && !one.exists() && !two.exists(), format!("{a:?} {b:?}"));
+
+    h.core.handle(Cmd::Open(WindowId::Trash));
+    h.settle(2);
+    c.truth("the Trash window lists both items", h.core.trash_view.items.len() == 2, format!("{} listed", h.core.trash_view.items.len()));
+    let row = h.rect_of(egui::Id::new(("trash-row", "one.txt")));
+    c.truth("each item is drawn as a row", row.is_some(), "the row for one.txt was not drawn");
+    if let Some(row) = row {
+        h.click(row.center());
+        h.settle(1);
+    }
+    c.truth("clicking a row selects it", h.core.trash_view.selected.as_deref() == Some("one.txt"), format!("{:?}", h.core.trash_view.selected));
+
+    h.core.handle(Cmd::TrashForever("one.txt".into()));
+    c.truth("Delete forever asks first and deletes nothing yet", h.core.dialog.is_some() && bin.list().len() == 2, "no dialog, or something was already deleted");
+    h.core.handle(Cmd::CancelDialog);
+    c.truth("cancelling the dialog keeps the item", h.core.dialog.is_none() && bin.list().len() == 2, "the item was deleted");
+    h.core.handle(Cmd::TrashForever("one.txt".into()));
+    h.core.handle(Cmd::Confirm);
+    let left: Vec<String> = bin.list().into_iter().map(|e| e.name).collect();
+    c.truth("confirming deletes exactly that item", left == vec!["two.txt".to_string()], format!("{left:?}"));
+
+    h.core.handle(Cmd::TrashEmpty);
+    c.truth("Empty trash asks first", h.core.dialog.is_some() && bin.list().len() == 1, "no dialog or already emptied");
+    h.core.handle(Cmd::Confirm);
+    c.truth("confirming empties the trash", bin.list().is_empty(), "items remain");
+    h.core.handle(Cmd::TrashEmpty);
+    c.truth("emptying an empty trash opens no dialog", h.core.dialog.is_none(), "a dialog opened");
+
+    // Delete in Files, then restore: the whole path through the file manager's own trash.
+    let kept = scratch.join("kept.txt");
+    std::fs::write(&kept, "back").ok();
+    h.core.files2.select_only(&kept);
+    let deleted = h.core.files2.delete_selected();
+    let restored = bin.list().first().map(|entry| bin.restore(&entry.name));
+    c.truth("an item deleted in Files can be restored from the trash", deleted.is_ok() && matches!(restored, Some(Ok(_))) && std::fs::read_to_string(&kept).ok().as_deref() == Some("back"), format!("{deleted:?} {restored:?}"));
+    h.core.handle(Cmd::Close(WindowId::Trash));
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// The Weather window. Nothing here makes a request: a press on a result row
 /// would start one, so the rows are only checked to be drawn.
 fn weather_window(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
@@ -2067,6 +2122,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         console(args, theme, &mut c);
         audio(args, theme, &mut c);
         weather_window(args, theme, &mut c);
+        trash_window(args, theme, &mut c);
         welcome_input(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);

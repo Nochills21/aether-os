@@ -38,6 +38,7 @@ pub enum WindowId {
     Timeline,
     Hub,
     Weather,
+    Trash,
 }
 
 impl WindowId {
@@ -66,6 +67,7 @@ impl WindowId {
             WindowId::Timeline => "Activity Timeline",
             WindowId::Hub => "Aether Hub",
             WindowId::Weather => "Weather",
+            WindowId::Trash => "Trash",
         }
     }
     pub fn app_name(self) -> &'static str {
@@ -93,6 +95,7 @@ impl WindowId {
             WindowId::Timeline => "Activity",
             WindowId::Hub => "Hub",
             WindowId::Weather => "Weather",
+            WindowId::Trash => "Trash",
         }
     }
     /// Lower-case key used by the palette, the terminal and saved sessions.
@@ -121,13 +124,14 @@ impl WindowId {
             WindowId::Timeline => "activity",
             WindowId::Hub => "hub",
             WindowId::Weather => "weather",
+            WindowId::Trash => "trash",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
         WindowId::all().into_iter().find(|id| id.key() == key)
     }
-    pub fn all() -> [WindowId; 23] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather]
+    pub fn all() -> [WindowId; 24] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather, WindowId::Trash]
     }
 }
 
@@ -158,6 +162,10 @@ pub enum OsdKind {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
+    /// Ask before permanently deleting one item from the trash.
+    TrashForever(String),
+    /// Ask before permanently deleting everything in the trash.
+    TrashEmpty,
     Open(WindowId),
     Close(WindowId),
     Toggle(WindowId),
@@ -505,6 +513,7 @@ pub struct ShellCore {
     pub connect: crate::connect::Connect,
     pub network: crate::network::Network,
     pub weather: crate::weather::Weather,
+    pub trash_view: crate::screens::trash::TrashView,
     pub display_audio: crate::display_audio::DisplayAudio,
     pub dev: crate::dev::Dev,
     pub gaming: crate::gaming::Gaming,
@@ -620,6 +629,7 @@ impl ShellCore {
             FloatingWindow::new(WindowId::Timeline, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(860.0, 580.0))),
             FloatingWindow::new(WindowId::Hub, Rect::from_min_size(Pos2::new(80.0, 80.0), Vec2::new(1080.0, 660.0))),
             FloatingWindow::new(WindowId::Weather, Rect::from_min_size(Pos2::new(120.0, 100.0), Vec2::new(760.0, 520.0))),
+            FloatingWindow::new(WindowId::Trash, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(720.0, 500.0))),
         ];
         let mut core = Self {
             theme: theme.clone(),
@@ -722,6 +732,7 @@ impl ShellCore {
             connect: crate::connect::Connect::new(Arc::new(crate::store::RealRunner)),
             network: crate::network::Network::new(Arc::new(crate::store::RealRunner)),
             weather: crate::weather::Weather::load(args.state_path.as_deref().and_then(|path| path.parent())),
+            trash_view: Default::default(),
             display_audio: crate::display_audio::DisplayAudio::new(Arc::new(crate::store::RealRunner)),
             dev: crate::dev::Dev::new(Arc::new(crate::store::RealRunner)),
             gaming: crate::gaming::Gaming::new(Arc::new(crate::store::RealRunner)),
@@ -829,7 +840,7 @@ impl ShellCore {
         core.extrepo = crate::extrepo::Repository::load(&core.config_path("repository.conf"));
         core.updates = crate::updates::Updates::new(crate::updates::default_source(&core.config_dir));
         core.capture = crate::capture_studio::Studio::new(crate::capture_studio::default_dir(&core.config_dir));
-        core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), core.config_dir.join("trash"));
+        core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), if core.args.state_path.as_deref() == Some(crate::prefs::default_path().as_path()) { crate::trash::default_root() } else { core.config_dir.join("Trash") });
         core.init_intel();
         core.load_extras();
         // Staging and the trust record live beside the channel, not in it.
@@ -903,10 +914,10 @@ impl ShellCore {
                     focus: 0,
                 });
                 core.dialog = Some(Dialog {
-                    title: "Move 3 files to Trash?".into(),
-                    body: "They stay in Trash until you empty it, or until the 30-day cleanup runs. Escape cancels, Enter confirms.".into(),
-                    confirm: "Move to Trash".into(),
-                    action: "trash",
+                    title: "Empty the trash?".into(),
+                    body: "Everything in the trash is deleted permanently and cannot be recovered. Escape cancels, Enter confirms.".into(),
+                    confirm: "Empty trash".into(),
+                    action: "empty-trash",
                     anchor: None,
                     target: None,
                     target_id: None,
@@ -3356,6 +3367,35 @@ impl ShellCore {
                     None => self.groups_view.message = Some("Open two related windows, or add them to a collection yourself.".into()),
                 }
             }
+            Cmd::TrashForever(name) => {
+                let bin = crate::trash::Trash::new(self.files2.trash_dir.clone());
+                let shown = bin.list().into_iter().find(|entry| entry.name == name).map(|entry| entry.display_name()).unwrap_or_else(|| name.clone());
+                self.dialog = Some(Dialog {
+                    title: "Delete this permanently?".into(),
+                    body: format!("{shown} is deleted for good and cannot be recovered."),
+                    confirm: "Delete forever".into(),
+                    action: "trash-forever",
+                    anchor: Some(self.pointer),
+                    target: None,
+                    target_id: Some(name),
+                });
+            }
+            Cmd::TrashEmpty => {
+                let count = crate::trash::Trash::new(self.files2.trash_dir.clone()).list().len();
+                if count == 0 {
+                    self.toast = Some(("The trash is already empty".into(), Instant::now()));
+                } else {
+                    self.dialog = Some(Dialog {
+                        title: "Empty the trash?".into(),
+                        body: format!("{count} item{} will be deleted permanently and cannot be recovered.", if count == 1 { "" } else { "s" }),
+                        confirm: "Empty trash".into(),
+                        action: "empty-trash",
+                        anchor: Some(self.pointer),
+                        target: None,
+                        target_id: None,
+                    });
+                }
+            }
             Cmd::QuitDialog => {
                 self.dialog = Some(Dialog {
                     title: "Close the AetherOS shell?".into(),
@@ -3388,8 +3428,26 @@ impl ShellCore {
                     Some("reset") => self.handle(Cmd::ResetAppearance),
                     Some("reload") => self.handle(Cmd::ReloadTokens),
                     Some("quit") => self.handle(Cmd::Quit),
-                    Some("trash") => {
-                        self.toast = Some(("Trash is read-only in this build".into(), Instant::now()));
+                    Some("empty-trash") => {
+                        let text = match crate::trash::Trash::new(self.files2.trash_dir.clone()).empty() {
+                            Ok(0) => "The trash was already empty".to_string(),
+                            Ok(count) => format!("Deleted {count} item{} permanently", if count == 1 { "" } else { "s" }),
+                            Err(why) => why,
+                        };
+                        let root = self.files2.trash_dir.clone();
+                        self.trash_view.refresh(&root);
+                        self.toast = Some((text, Instant::now()));
+                    }
+                    Some("trash-forever") => {
+                        if let Some(name) = target_id {
+                            let text = match crate::trash::Trash::new(self.files2.trash_dir.clone()).delete_forever(&name) {
+                                Ok(()) => "Deleted permanently".to_string(),
+                                Err(why) => why,
+                            };
+                            let root = self.files2.trash_dir.clone();
+                            self.trash_view.refresh(&root);
+                            self.toast = Some((text, Instant::now()));
+                        }
                     }
                     Some("kill") => {
                         if let Some(pid) = target {
@@ -5022,7 +5080,11 @@ impl ShellCore {
                 widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 26.0, rect.center().y), Vec2::splat(20.0)), *subtitle, self.theme.colors.text_secondary());
                 painter.text(Pos2::new(rect.left() + 48.0, rect.center().y), Align2::LEFT_CENTER, *name, ty.medium(ty.body), self.theme.colors.text_primary());
                 if response.clicked() {
-                    cmds.push(Cmd::OpenPath(path.clone()));
+                    if *name == "Trash" {
+                        cmds.push(Cmd::Open(WindowId::Trash));
+                    } else {
+                        cmds.push(Cmd::OpenPath(path.clone()));
+                    }
                 }
                 if response.secondary_clicked() {
                     if let Some(pos) = response.interact_pointer_pos() {
@@ -5403,6 +5465,7 @@ impl ShellCore {
                 WindowId::Browser => Icon::Window,
                 WindowId::Hub => Icon::Grid,
                 WindowId::Weather => Icon::Sun,
+                WindowId::Trash => Icon::Trash,
                 WindowId::Spaces => Icon::Grid,
                 WindowId::Skills => Icon::Aether,
                 WindowId::Organization => Icon::Network,
@@ -5949,6 +6012,7 @@ impl ShellCore {
                     WindowId::Connect => crate::screens::connect::draw(&mut self.connect, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::Network => crate::screens::network::draw(&mut self.network, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Weather => crate::screens::weather::draw(&mut self.weather, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Trash => crate::screens::trash::draw(&mut self.trash_view, &self.files2.trash_dir, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
@@ -6061,6 +6125,7 @@ impl ShellCore {
                 WindowId::Timeline => Icon::Refresh,
                 WindowId::Hub => Icon::Grid,
                 WindowId::Weather => Icon::Sun,
+                WindowId::Trash => Icon::Trash,
                 _ => Icon::Grid,
             }
         }
@@ -6607,5 +6672,7 @@ fn desktop_folders() -> Vec<(&'static str, PathBuf, Icon)> {
             out.push((name, path, icon));
         }
     }
+    // Trash is a window, not a folder: its path is never opened.
+    out.push(("Trash", PathBuf::new(), Icon::Trash));
     out
 }

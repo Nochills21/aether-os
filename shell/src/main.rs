@@ -21,6 +21,7 @@ mod extensions;
 mod extrepo;
 mod dock_thumbs;
 mod fileops;
+mod trash;
 mod focus;
 mod health;
 mod integration;
