@@ -270,8 +270,10 @@ fn shortcuts(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32),
     );
     c.eq("brightness overlay is shown", h.core.osd.map(|(kind, _)| kind), Some(crate::app::OsdKind::Brightness));
 
-    // Open Control Center with a real click on the panel button, then Escape.
-    h.click(Pos2::new(52.0, h.core.panel_height() / 2.0 + 2.0));
+    // Open Control Center with a real click on its button in the bottom-right
+    // cluster, then Escape. The cluster sits 16 px in from the right and 16 px
+    // up from the bottom; its last button is centred 34 px in from the edge.
+    h.click(Pos2::new(h.screen.right() - 34.0, h.screen.bottom() - 40.0));
     c.truth("panel click opens Control Center", h.core.control_open, "control center did not open");
     h.key(Key::Escape, Modifiers::NONE);
     c.truth("Escape closes Control Center", !h.core.control_open, "still open");

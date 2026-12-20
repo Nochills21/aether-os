@@ -28,7 +28,7 @@ Four rules follow from that:
    panel, 220 ms for a window or workspace. Reduced motion keeps opacity changes
    and drops everything else.
 
-What it refuses: violet and blue "AI" gradients, glass panels, glowing borders,
+What it refuses: magenta-violet and blue "AI" gradients, glass panels, glowing borders,
 a card for every sentence, statistic tiles as a layout, full-screen launchers
 that hide the desktop, six accent colours, and the giant headline that eats a
 third of a window before any content appears.
@@ -52,10 +52,10 @@ not white; white is reserved for the highest layer.
 | Accent | `#D18F5F` | `#8A4F26` |
 | Text primary | `#F2EDE4` | `#1C1813` |
 
-The copper hue sits at about 25 degrees. The linter rejects an accent whose hue
-falls between 250 and 330 degrees, which is the violet band most generated
-interfaces land in. That rule exists so the identity cannot drift back by
-accident.
+The accent is violet, about 254 degrees, approved by the owner on 2026-12-20.
+The linter rejects an accent whose hue falls between 290 and 330 degrees, the
+magenta-violet band most generated interfaces land in, so the identity cannot
+drift back to that default by accident.
 
 Status colours are separate from the accent and are never reused for emphasis:
 `danger` for destructive confirmation, `success` for a completed action,

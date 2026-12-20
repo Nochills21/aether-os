@@ -109,9 +109,26 @@ impl Default for Widgets {
 impl Widgets {
     pub fn new() -> Self {
         let mut widgets = Self { items: Vec::new(), next_id: 1, editing: false, selected: None, notice: None, refresh_seconds: 30 };
-        widgets.add(WidgetKind::Clock);
-        widgets.add(WidgetKind::Monitor);
+        widgets.place_default_layout();
         widgets
+    }
+
+    /// The layout the design reference shows: a column down the right edge
+    /// with the clock, the calendar and the system monitor, and the desktop
+    /// icons on the left. The grid is 12 columns by 8 rows.
+    fn place_default_layout(&mut self) {
+        self.items.clear();
+        self.next_id = 1;
+        self.selected = None;
+        for (kind, x, y, w, h) in [
+            (WidgetKind::Clock, GRID_COLS - 3, 0, 3, 2),
+            (WidgetKind::Calendar, GRID_COLS - 3, 2, 3, 3),
+            (WidgetKind::Monitor, GRID_COLS - 3, 5, 3, 2),
+        ] {
+            let id = self.next_id;
+            self.next_id += 1;
+            self.items.push(Widget { id, kind, x, y, w, h, config: BTreeMap::new() });
+        }
     }
 
     pub fn items(&self) -> &[Widget] {
@@ -220,11 +237,7 @@ impl Widgets {
     }
 
     pub fn reset_layout(&mut self) {
-        self.items.clear();
-        self.next_id = 1;
-        self.selected = None;
-        self.add(WidgetKind::Clock);
-        self.add(WidgetKind::Info);
+        self.place_default_layout();
     }
 
     /// The topmost widget at a grid point, for hit testing a drop.
@@ -292,11 +305,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn new_layout_has_a_clock_and_an_info_panel() {
+    fn new_layout_has_clock_calendar_and_monitor_on_the_right() {
         let widgets = Widgets::new();
-        assert_eq!(widgets.len(), 2);
-        assert!(widgets.items().iter().any(|widget| widget.kind == WidgetKind::Clock));
+        assert_eq!(widgets.len(), 3);
+        for kind in [WidgetKind::Clock, WidgetKind::Calendar, WidgetKind::Monitor] {
+            assert!(widgets.items().iter().any(|widget| widget.kind == kind), "{kind:?} is in the default layout");
+        }
         assert!(widgets.items().iter().all(|widget| widget.x + widget.w <= GRID_COLS));
+        // The reference's right-hand column: every default widget sits in the last three columns.
+        assert!(widgets.items().iter().all(|widget| widget.x >= GRID_COLS - 3));
     }
 
     #[test]
@@ -319,9 +336,13 @@ mod tests {
     #[test]
     fn resize_and_move_are_bounded() {
         let mut widgets = Widgets::new();
-        let info = widgets.items()[1].id;
-        assert!(widgets.remove(info));
         let id = widgets.items()[0].id;
+        let others: Vec<u64> = widgets.items().iter().map(|w| w.id).filter(|other| *other != id).collect();
+        for other in others {
+            assert!(widgets.remove(other));
+        }
+        // The clock starts in the right column; move it to the left edge for the test.
+        assert!(widgets.move_by(id, -9, 0));
         assert!(widgets.resize_by(id, 1, 1));
         assert_eq!((widgets.get(id).unwrap().w, widgets.get(id).unwrap().h), (4, 3));
         assert!(widgets.resize_by(id, -99, -99));
@@ -343,9 +364,9 @@ mod tests {
         let id = widgets.items()[0].id;
         assert!(widgets.remove(id));
         assert!(widgets.get(id).is_none());
-        assert_eq!(widgets.len(), 1);
-        widgets.reset_layout();
         assert_eq!(widgets.len(), 2);
+        widgets.reset_layout();
+        assert_eq!(widgets.len(), 3);
         assert!(widgets.editing == false);
     }
 
@@ -369,7 +390,7 @@ mod tests {
         widgets.set_config(id, "text", "Remember the copper");
         let text = widgets.render();
         let back = Widgets::parse(&text);
-        assert_eq!(back.len(), 3);
+        assert_eq!(back.len(), 4);
         let notes = back.items().iter().find(|widget| widget.kind == WidgetKind::Notes).unwrap();
         assert_eq!(notes.config.get("text").map(String::as_str), Some("Remember the copper"));
         assert!(back.next_id > id);

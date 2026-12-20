@@ -63,6 +63,7 @@ fn step_title(step: usize) -> &'static str {
 
 fn step_description(step: usize) -> String {
     match step {
+        0 if is_live_system() => "A few quick choices and the desktop is yours. This is a live session: what you set here is kept until you shut down. Install AetherOS to keep it.".into(),
         0 => "A few quick choices and the desktop is yours. Everything here can be changed later in Settings.".into(),
         1 => "Pick a theme, an accent colour and how large things should be. Changes show at once.".into(),
         2 => {

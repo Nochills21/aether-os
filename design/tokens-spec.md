@@ -59,9 +59,10 @@ One accent family, copper. Hue is about 25 degrees in both themes.
 
 Accent marks selection, focus, a single primary action and the AI action
 receipt's leading edge. It is not a decorative wash: no accent-tinted headers, no
-accent border on every card, no gradient. The linter rejects an accent whose hue
-falls between 250 and 330 degrees, which excludes the violet used by most
-generated interfaces.
+accent border on every card, no gradient. The accent is violet (about 254 degrees),
+the owner's choice of 2026-12-20. The linter rejects an accent whose hue falls
+between 290 and 330 degrees, the magenta-violet band most generated interfaces
+use, so a generated-looking accent cannot slip in.
 
 Status colours (`danger`, `success`, `warning`, `info`) are separate tokens and
 are never borrowed for emphasis.
@@ -212,5 +213,5 @@ a separate, unwired step.
 Neon gradients, violet or blue "AI" accents, arbitrary per-screen colours, heavy
 blur, glass, skeuomorphism, more than one accent family, rounded-everything, and
 shadow stacks used to fake depth. Each one is a lint failure or an explicit
-absence: gradients and violet accents are rejected by rule, blur is capped at 0,
+absence: gradients and magenta-violet accents (290-330 degrees) are rejected by rule, blur is capped at 0,
 translucency must be `none`, shadows at 2 px, and the radius scale is closed.

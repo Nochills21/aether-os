@@ -27,12 +27,12 @@ pub const HUB_ACCENTS: [&str; 5] = ["#b87333", "#6fae9a", "#9b8ad9", "#c96b6b", 
 /// Accent presets a person picks in Settings and the first-run wizard. The
 /// first is the token file's own accent; picking it clears the override.
 pub const DESKTOP_ACCENTS: [(&str, &str); 8] = [
+    ("Violet", "#7C5CE8"),
     ("Copper", "#D18F5F"),
     ("Amber", "#E0A33A"),
     ("Moss", "#7FA65A"),
     ("Teal", "#3FA69B"),
     ("Sky", "#4C9BE8"),
-    ("Iris", "#8C7AE6"),
     ("Rose", "#D9668C"),
     ("Graphite", "#9AA0A6"),
 ];

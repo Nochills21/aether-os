@@ -4622,6 +4622,7 @@ impl ShellCore {
                 self.panel(ui, screen, &ty, &mut cmds);
                 self.windows_layer(ui, screen, &ty, &mut cmds);
                 self.dock(ui, screen, &ty, &mut cmds);
+                self.quick_cluster(ui, screen, &ty, &mut cmds);
                 // The Display & Audio window owns night light so both surfaces
                 // (window and Control Center) read the same switch.
                 self.night_light = self.display_audio.night_light;
@@ -4984,16 +4985,23 @@ impl ShellCore {
         };
         let theme_name = self.theme_studio.active().name.clone();
         let widget_top = self.top_inset();
+        // The widget grid spans the screen except the icon column on the left
+        // (when shown) and any dock on a side.
         let widget_screen = Rect::from_min_max(
-            Pos2::new(screen.left() + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 }, screen.top()),
-            Pos2::new(screen.right() - if self.show_shortcuts { 260.0 } else { 0.0 } - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, screen.bottom()),
+            Pos2::new(
+                screen.left()
+                    + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 }
+                    + if self.show_shortcuts { 260.0 } else { 0.0 },
+                screen.top(),
+            ),
+            Pos2::new(screen.right() - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, screen.bottom()),
         );
         crate::screens::desktop_widgets::draw(&mut self.widgets, &self.monitor, &self.library, &self.theme, ty, ui, widget_screen, widget_top, self.workspace, &theme_name, cmds);
 
         if self.show_shortcuts {
             let shortcuts = desktop_folders();
             for (index, (name, path, subtitle)) in shortcuts.iter().enumerate() {
-                let x = screen.right() - 248.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
+                let x = screen.left() + 18.0 + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 };
                 let y = screen.top() + self.top_inset() + 24.0 + index as f32 * 56.0;
                 let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(228.0, 48.0));
                 let response = ui.interact(rect, egui::Id::new(("shortcut", name)), Sense::click());
@@ -5016,7 +5024,7 @@ impl ShellCore {
                 }
             }
             if crate::desktop_settings::is_live_session() || self.args.capture_all.is_some() {
-            let install_x = screen.right() - 248.0 - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 };
+            let install_x = screen.left() + 18.0 + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 };
             let install_y = screen.top() + self.top_inset() + 24.0 + shortcuts.len() as f32 * 56.0 + 12.0;
             let install_rect = Rect::from_min_size(Pos2::new(install_x, install_y), Vec2::new(228.0, 56.0));
             let install_resp = ui.interact(install_rect, egui::Id::new(("shortcut", "install")), Sense::click());
@@ -5545,6 +5553,46 @@ impl ShellCore {
             });
     }
 
+    /// Bottom-right cluster from the design reference: the launcher, night
+    /// light, notifications and the Control Center. Each button does the same
+    /// thing as its keyboard shortcut or menu entry.
+    fn quick_cluster(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let painter = ui.painter().clone();
+        let rect = Rect::from_min_size(Pos2::new(screen.right() - 16.0 - 164.0, screen.bottom() - 16.0 - 48.0), Vec2::new(164.0, 48.0));
+        let radius = self.theme.radii().component("card");
+        painter.rect_filled(rect, radius, self.theme.colors.surface(1).gamma_multiply(0.94));
+        painter.rect_stroke(rect, radius, Stroke::new(1.0, self.theme.colors.border_subtle()));
+        let buttons: [(&str, Icon, bool, &str); 4] = [
+            ("quick-apps", Icon::Grid, self.launcher_open, "Applications (Super)"),
+            ("quick-night", Icon::Sun, self.night_light, "Night light"),
+            ("quick-bell", Icon::Bell, self.notif_open, "Notifications"),
+            ("quick-control", Icon::ControlCenter, self.control_open, "Control Center"),
+        ];
+        for (index, (key, icon, active, tip)) in buttons.iter().enumerate() {
+            let center = Pos2::new(rect.left() + 24.0 + index as f32 * 38.0 + 8.0, rect.center().y);
+            let hit = Rect::from_center_size(center, Vec2::splat(34.0));
+            let response = ui.interact(hit.expand(self.hit_pad()), egui::Id::new(*key), Sense::click());
+            let focused = self.focus.register(response.id, hit);
+            if response.hovered() || *active {
+                painter.rect_filled(hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
+            }
+            let color = if *active { self.theme.colors.accent() } else { self.theme.colors.text_secondary() };
+            widgets::icon(&painter, Rect::from_center_size(center, Vec2::splat(16.0)), *icon, color);
+            if focused {
+                widgets::focus_ring(&painter, &self.theme, hit);
+            }
+            if widgets::activated(ui.ctx(), &response, focused) {
+                cmds.push(match index {
+                    0 => Cmd::OpenLauncher(!self.launcher_open),
+                    1 => Cmd::ToggleNightLight,
+                    2 => Cmd::ToggleNotifications(!self.notif_open),
+                    _ => Cmd::OpenControl(!self.control_open),
+                });
+            }
+            widgets::tooltip(ui, &response, tip, &self.theme, ty, &self.materials, self.glass_options());
+        }
+    }
+
     fn panel(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
         let painter = ui.painter().clone();
         let rect = Rect::from_min_size(screen.min, Vec2::new(screen.width(), self.panel_height()));
@@ -5558,39 +5606,37 @@ impl ShellCore {
         };
         crate::materials::panel(&painter, &glass, rect, 0.0, "glass-regular", false);
 
-        for i in 0..4 {
-            let x = rect.left() + 82.0 + i as f32 * 28.0;
-            let r = Rect::from_center_size(Pos2::new(x, rect.center().y), Vec2::splat(22.0));
-            let response = ui.interact(r, egui::Id::new(("workspace", i)), Sense::click());
-            let focused = self.focus.register(response.id, r);
-            let active = i == self.workspace;
-            painter.circle_filled(
-                Pos2::new(x, rect.center().y),
-                if active { 3.5 } else { 2.5 },
-                if active { self.theme.colors.accent() } else { self.theme.colors.text_tertiary() },
-            );
-            if active {
-                painter.line_segment(
-                    [Pos2::new(x - 6.0, rect.bottom() - 4.0), Pos2::new(x + 6.0, rect.bottom() - 4.0)],
-                    Stroke::new(2.0, self.theme.colors.accent()),
-                );
-            }
-            if focused {
-                widgets::focus_ring(&painter, &self.theme, r);
-            }
-            if widgets::activated(ui.ctx(), &response, focused) {
-                self.workspace = i;
-                cmds.push(Cmd::Toast(format!("Workspace {}", i + 1)));
-            }
-            response.on_hover_text_at_pointer(format!("Workspace {}", i + 1));
-        }
-
-        let title = match self.active {
-            Some(WindowId::Files) => format!("Files - {}", self.files.crumb()),
-            Some(id) => id.title().to_string(),
-            None => "AetherOS".to_string(),
-        };
-        painter.text(Pos2::new(rect.center().x, rect.center().y), Align2::CENTER_CENTER, title, ty.medium(ty.meta), self.theme.colors.text_primary());
+        // Brand at the left edge, as in the design reference. Workspaces stay
+        // on the keyboard (Ctrl+1..4) and the window switcher; the top bar
+        // carries no workspace dots.
+        let mark = Rect::from_min_size(Pos2::new(rect.left() + 18.0, rect.center().y - 9.0), Vec2::new(20.0, 18.0));
+        let accent = self.theme.colors.accent();
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(mark.left(), mark.bottom()),
+                Pos2::new(mark.left() + 9.0, mark.top()),
+                Pos2::new(mark.left() + 12.0, mark.top() + 5.0),
+                Pos2::new(mark.left() + 8.0, mark.bottom()),
+            ],
+            accent,
+            Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(mark.left() + 12.5, mark.bottom()),
+                Pos2::new(mark.left() + 14.5, mark.top() + 9.0),
+                Pos2::new(mark.right(), mark.bottom()),
+            ],
+            accent,
+            Stroke::NONE,
+        ));
+        painter.text(
+            Pos2::new(mark.right() + 12.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            "AetherOS",
+            ty.medium(ty.body),
+            self.theme.colors.text_primary(),
+        );
 
         // Right side, laid out from the edge inwards so nothing can overlap:
         // lock, clock, notifications, battery, volume, network.
@@ -5688,30 +5734,6 @@ impl ShellCore {
             widgets::tooltip(ui, &resp, &tip, &self.theme, &ty, &self.materials, self.glass_options());
             right = hit.left() - 2.0;
         }
-
-        let launch = Rect::from_min_size(Pos2::new(rect.left() + 12.0, rect.top() + 4.0), Vec2::splat(24.0));
-        let lresp = ui.interact(launch.expand(self.hit_pad()), egui::Id::new("panel-launcher"), Sense::click());
-        let lfocused = self.focus.register(lresp.id, launch);
-        widgets::icon(&painter, Rect::from_center_size(launch.center(), Vec2::splat(14.0)), Icon::Grid, if self.launcher_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
-        if lfocused {
-            widgets::focus_ring(&painter, &self.theme, launch);
-        }
-        if widgets::activated(ui.ctx(), &lresp, lfocused) {
-            cmds.push(Cmd::OpenLauncher(!self.launcher_open));
-        }
-        widgets::tooltip(ui, &lresp, "Applications (Super)", &self.theme, &ty, &self.materials, self.glass_options());
-
-        let control = Rect::from_min_size(Pos2::new(rect.left() + 40.0, rect.top() + 4.0), Vec2::splat(24.0));
-        let cresp = ui.interact(control.expand(self.hit_pad()), egui::Id::new("panel-control"), Sense::click());
-        let cfocused = self.focus.register(cresp.id, control);
-        widgets::icon(&painter, Rect::from_center_size(control.center(), Vec2::splat(14.0)), Icon::ControlCenter, if self.control_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
-        if cfocused {
-            widgets::focus_ring(&painter, &self.theme, control);
-        }
-        if widgets::activated(ui.ctx(), &cresp, cfocused) {
-            cmds.push(Cmd::OpenControl(!self.control_open));
-        }
-        widgets::tooltip(ui, &cresp, "Control Center", &self.theme, &ty, &self.materials, self.glass_options());
 
         let power = lock;
         let presp = ui.interact(power.expand(self.hit_pad()), egui::Id::new("panel-power"), Sense::click());

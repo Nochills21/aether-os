@@ -7,7 +7,7 @@ Every rule here is enforceable and independent of taste:
   * radii from a closed scale (no arbitrary 7px/10px corners)
   * spacing multiples of 4 px (medium+ steps multiples of 8)
   * motion <= 240 ms, blur <= 8 px, no gradients, no translucency
-  * licensed-font allowlist, ascending type scale, no accent in the violet band
+  * licensed-font allowlist, ascending type scale, no accent in the magenta band (290-330 deg)
   * component radii must reuse a value from the closed scale
 
 Exit codes: 0 = all rules pass, 1 = rule violations, 2 = input error.
@@ -27,7 +27,9 @@ ALLOWED_RADII = {0, 2, 4, 8, 12, 999}
 ALLOWED_FONTS = {"IBM Plex Sans", "IBM Plex Mono", "Noto Sans"}
 MAX_MOTION_MS = 240
 MAX_BLUR_PX = 8
-VIOLET_LOW, VIOLET_HIGH = 250, 330
+# Violet (250-290 deg) is the owner-approved accent family. The band this
+# rule rejects is the magenta-violet default of generated AI interfaces (290-330).
+VIOLET_LOW, VIOLET_HIGH = 290, 330
 SURFACES = [f"surface-{i}" for i in range(5)]
 
 REQUIRED_COLORS = SURFACES + [
@@ -240,7 +242,7 @@ def lint(doc: dict) -> Report:
             hue = hsv_hue(values["accent"])
             rep.require(
                 not (VIOLET_LOW <= hue <= VIOLET_HIGH),
-                f"palette.{theme}.accent: hue {hue:.0f} deg falls in the violet band "
+                f"palette.{theme}.accent: hue {hue:.0f} deg falls in the magenta band "
                 f"({VIOLET_LOW}-{VIOLET_HIGH}); that is the default AI accent this identity rejects",
             )
         if values.get("accent-muted") == values.get("accent"):

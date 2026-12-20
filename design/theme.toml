@@ -12,7 +12,7 @@
 # Contract enforced by scripts/lint-design.sh:
 #   - dark and light define exactly the same tokens
 #   - body text >= 4.5:1, controls and focus >= 3:1 (WCAG 2.2 AA)
-#   - accent hue outside the violet band; one accent family only
+#   - accent hue outside the magenta band (290-330 deg); one accent family only
 #   - radii only from the closed scale; spacing multiples of 4 px (8 px at 16+)
 #   - a strictly ascending type scale, no size below 12 px
 #   - motion <= 240 ms, blur <= 8 px, no gradients, no translucency
@@ -131,16 +131,17 @@ text-secondary = "#B9B1A4"
 text-tertiary = "#9A9184"
 text-disabled = "#6E675D"
 
-# Copper: hue ~25 deg, the one saturated family in the product.
-accent = "#D18F5F"
-accent-hover = "#E0A273"
-accent-muted = "#3A2A1E"
-on-accent = "#201207"
-selection = "#3A2A1E"
+# Violet: hue ~254 deg, the one saturated family in the product (approved by
+# the owner on 2026-12-20; the mockup uses the same family).
+accent = "#7C5CE8"
+accent-hover = "#6A4ADB"
+accent-muted = "#2B2247"
+on-accent = "#FFFFFF"
+selection = "#2B2247"
 
 border-subtle = "#2C2822"
 border-strong = "#7A7164"
-focus-ring = "#EBB07E"
+focus-ring = "#B39CFF"
 
 danger = "#E58A7E"
 success = "#8FBF9A"
@@ -159,15 +160,15 @@ text-secondary = "#4E463C"
 text-tertiary = "#6A6054"
 text-disabled = "#8A8175"
 
-accent = "#8A4F26"
-accent-hover = "#6F3D19"
-accent-muted = "#EADDCB"
+accent = "#6A45D6"
+accent-hover = "#5636BE"
+accent-muted = "#E9E3FB"
 on-accent = "#FFFFFF"
-selection = "#EADDCB"
+selection = "#E9E3FB"
 
 border-subtle = "#DCD2C4"
 border-strong = "#8B8175"
-focus-ring = "#7A421D"
+focus-ring = "#5B36C9"
 
 danger = "#9C3A30"
 success = "#2F6B45"
