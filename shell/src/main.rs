@@ -36,6 +36,7 @@ mod updates;
 mod memory;
 mod modules;
 mod widgets_system;
+mod tasky;
 mod weather;
 mod capture;
 mod interaction;

@@ -471,6 +471,70 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
 
 /// The Trash window against an isolated trash folder: real files are moved in,
 /// shown, selected, and removed for good only through the confirmation dialog.
+/// The power menu: Lock, Sign out, Restart and Shut down, reached from the
+/// Control Center's Power button.
+fn power_menu(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("power"));
+    h.settle(2);
+    h.core.handle(Cmd::QuitDialog);
+    h.settle(2);
+    c.truth("Power opens the power menu, not a dialog", h.core.power_menu && h.core.dialog.is_none(), "no menu");
+    let tiles = ["lock", "signout", "restart", "shutdown"].iter().filter(|key| h.rect_of(egui::Id::new(("power-menu", **key))).is_some()).count();
+    c.truth("the menu shows Lock, Sign out, Restart and Shut down", tiles == 4, format!("{tiles} tiles"));
+    if let Some(lock) = h.rect_of(egui::Id::new(("power-menu", "lock"))) {
+        h.click(lock.center());
+        h.settle(2);
+    }
+    c.truth("Lock locks the screen and closes the menu", h.core.locked && !h.core.power_menu, format!("locked {} menu {}", h.core.locked, h.core.power_menu));
+    h.core.handle(Cmd::UnlockWithoutPassword);
+    c.truth("an account with a password is not unlocked without it", h.core.locked || h.core.lock_no_password, "unlocked without a password");
+}
+
+/// The Tasky window: real tasks drawn as rows, ticked, starred, selected,
+/// deleted and saved through the same clicks a person makes.
+fn tasky_window(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let path = state_path("tasky");
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, path.clone());
+    h.settle(2);
+    h.core.handle(Cmd::Open(WindowId::Tasky));
+    h.settle(2);
+    let today = chrono::Local::now().date_naive();
+    let first = h.core.tasky.add("Write the report", today).unwrap();
+    let second = h.core.tasky.add("Call the dentist", today).unwrap();
+    h.settle(2);
+    c.truth("both tasks are drawn as rows", h.rect_of(egui::Id::new(("tasky-row", first.as_str()))).is_some() && h.rect_of(egui::Id::new(("tasky-row", second.as_str()))).is_some(), "a row was not drawn");
+
+    if let Some(check) = h.rect_of(egui::Id::new(("tasky-check", first.as_str()))) {
+        h.click(check.center());
+        h.settle(2);
+    }
+    c.truth("clicking the circle completes the task", h.core.tasky.task(&first).is_some_and(|t| t.done), "the task is not done");
+    c.truth("a completed task leaves the Inbox", !h.core.tasky.visible(&crate::tasky::View::Inbox, today).contains(&first), "still listed");
+
+    if let Some(star) = h.rect_of(egui::Id::new(("tasky-star", second.as_str()))) {
+        h.click(star.center());
+        h.settle(2);
+    }
+    c.truth("clicking the star stars the task", h.core.tasky.task(&second).is_some_and(|t| t.starred), "not starred");
+
+    if let Some(row) = h.rect_of(egui::Id::new(("tasky-row", second.as_str()))) {
+        h.click(Pos2::new(row.left() + 150.0, row.center().y));
+        h.settle(2);
+    }
+    c.truth("clicking a row opens its details", h.core.tasky.selected.as_deref() == Some(second.as_str()), format!("{:?}", h.core.tasky.selected));
+
+    h.core.tasky.view = crate::tasky::View::Completed;
+    h.core.tasky.selected = None;
+    h.settle(2);
+    c.truth("Completed lists the finished task", h.core.tasky.visible(&crate::tasky::View::Completed, today) == vec![first.clone()], "wrong list");
+
+    let saved = path.parent().map(|dir| dir.join("tasky.json")).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap_or_default();
+    c.truth("the tasks are saved to tasky.json", text.contains("Write the report") && text.contains("Call the dentist"), format!("{}", saved.display()));
+    let reloaded = crate::tasky::Tasky::load(path.parent());
+    c.truth("a new session reads them back", reloaded.data.tasks.len() == 2 && reloaded.task(&first).is_some_and(|t| t.done), format!("{} tasks", reloaded.data.tasks.len()));
+}
+
 fn trash_window(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("trash"));
     h.settle(2);
@@ -2125,6 +2189,8 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         audio(args, theme, &mut c);
         weather_window(args, theme, &mut c);
         trash_window(args, theme, &mut c);
+        tasky_window(args, theme, &mut c);
+        power_menu(args, theme, &mut c);
         welcome_input(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);

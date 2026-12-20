@@ -165,7 +165,7 @@ pub fn jobs() -> Vec<Job> {
         }
     }
     for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1080.0), 1.0)] {
-        for setup in ["weather_choose", "weather_forecast", "trash_items", "trash_empty"] {
+        for setup in ["weather_choose", "weather_forecast", "trash_items", "trash_empty", "tasky_list", "tasky_empty"] {
             jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
         }
     }
@@ -1927,6 +1927,37 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
             }
             core.files2.trash_dir = root.join("Trash");
             core.trash_view.selected = Some("Budget 2026.txt".into());
+        }
+        // Tasky proof: a few tasks written for the capture only (no file is saved).
+        "tasky_list" => {
+            core.open(crate::app::WindowId::Tasky);
+            let today = chrono::Local::now().date_naive();
+            let t = &mut core.tasky;
+            let work = t.add_list("Work");
+            t.add_list("Home");
+            let a = t.add("Send the quarterly report", today).unwrap();
+            t.set_due(&a, Some(today));
+            t.cycle_priority(&a);
+            t.cycle_priority(&a);
+            t.cycle_priority(&a);
+            t.add_subtask(&a, "Check the figures");
+            t.add_subtask(&a, "Attach the summary");
+            let first = t.task(&a).unwrap().subtasks[0].id.clone();
+            t.toggle_subtask(&a, &first);
+            t.set_notes(&a, "Finance wants it before noon.");
+            let b = t.add("Book the dentist", today).unwrap();
+            t.set_due(&b, Some(today + chrono::Duration::days(1)));
+            t.toggle_star(&b);
+            let c = t.add("Water the plants", today).unwrap();
+            t.set_due(&c, Some(today));
+            t.set_repeat(&c, Some(crate::tasky::Repeat { every: 1, unit: crate::tasky::Unit::Week }));
+            t.add("Read the Aether notes", today);
+            let _ = work;
+            t.view = crate::tasky::View::Inbox;
+            t.selected = Some(a);
+        }
+        "tasky_empty" => {
+            core.open(crate::app::WindowId::Tasky);
         }
         "trash_empty" => {
             core.open(crate::app::WindowId::Trash);

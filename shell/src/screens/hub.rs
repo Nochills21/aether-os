@@ -1227,7 +1227,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
                     if pinned {
                         core.dock_pinned.retain(|entry| *entry != id);
                     } else {
-                        if core.dock_pinned.len() >= 5 {
+                        if core.dock_pinned.len() >= 7 {
                             core.dock_pinned.remove(0);
                         }
                         core.dock_pinned.push(id);

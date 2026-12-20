@@ -39,6 +39,7 @@ pub enum WindowId {
     Hub,
     Weather,
     Trash,
+    Tasky,
 }
 
 impl WindowId {
@@ -68,6 +69,7 @@ impl WindowId {
             WindowId::Hub => "Aether Hub",
             WindowId::Weather => "Weather",
             WindowId::Trash => "Trash",
+            WindowId::Tasky => "Tasky",
         }
     }
     pub fn app_name(self) -> &'static str {
@@ -96,6 +98,7 @@ impl WindowId {
             WindowId::Hub => "Hub",
             WindowId::Weather => "Weather",
             WindowId::Trash => "Trash",
+            WindowId::Tasky => "Tasky",
         }
     }
     /// Lower-case key used by the palette, the terminal and saved sessions.
@@ -125,13 +128,14 @@ impl WindowId {
             WindowId::Hub => "hub",
             WindowId::Weather => "weather",
             WindowId::Trash => "trash",
+            WindowId::Tasky => "tasky",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
         WindowId::all().into_iter().find(|id| id.key() == key)
     }
-    pub fn all() -> [WindowId; 24] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather, WindowId::Trash]
+    pub fn all() -> [WindowId; 25] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather, WindowId::Trash, WindowId::Tasky]
     }
 }
 
@@ -190,6 +194,10 @@ pub enum Cmd {
     ToggleWidget,
     LockScreen,
     TryUnlock,
+    /// Leave the lock screen of an account that has no password.
+    UnlockWithoutPassword,
+    /// From the power menu: "lock", "signout", "restart" or "shutdown".
+    Power(&'static str),
     CycleDockPosition,
     ToggleDockStyle,
     ToggleDockSize,
@@ -514,6 +522,7 @@ pub struct ShellCore {
     pub network: crate::network::Network,
     pub weather: crate::weather::Weather,
     pub trash_view: crate::screens::trash::TrashView,
+    pub tasky: crate::tasky::Tasky,
     pub display_audio: crate::display_audio::DisplayAudio,
     pub dev: crate::dev::Dev,
     pub gaming: crate::gaming::Gaming,
@@ -541,11 +550,14 @@ pub struct ShellCore {
     pub wallpaper: Wallpaper,
     pub show_shortcuts: bool,
     pub clock_widget: bool,
-    pub dock_hover: [f32; 5],
+    pub dock_hover: [f32; 7],
     pub locked: bool,
     pub lock_password: String,
     pub lock_error: Option<String>,
     pub lock_focus: bool,
+    /// The account has no password, so the lock screen offers Unlock.
+    pub lock_no_password: bool,
+    pub power_menu: bool,
     pub lock_attempts: crate::auth::Attempts,
     pub screen: Rect,
     pub tiling: bool,
@@ -630,6 +642,7 @@ impl ShellCore {
             FloatingWindow::new(WindowId::Hub, Rect::from_min_size(Pos2::new(80.0, 80.0), Vec2::new(1080.0, 660.0))),
             FloatingWindow::new(WindowId::Weather, Rect::from_min_size(Pos2::new(120.0, 100.0), Vec2::new(760.0, 520.0))),
             FloatingWindow::new(WindowId::Trash, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(720.0, 500.0))),
+            FloatingWindow::new(WindowId::Tasky, Rect::from_min_size(Pos2::new(110.0, 90.0), Vec2::new(900.0, 580.0))),
         ];
         let mut core = Self {
             theme: theme.clone(),
@@ -733,6 +746,7 @@ impl ShellCore {
             network: crate::network::Network::new(Arc::new(crate::store::RealRunner)),
             weather: crate::weather::Weather::load(args.state_path.as_deref().and_then(|path| path.parent())),
             trash_view: Default::default(),
+            tasky: crate::tasky::Tasky::load(args.state_path.as_deref().and_then(|path| path.parent())),
             display_audio: crate::display_audio::DisplayAudio::new(Arc::new(crate::store::RealRunner)),
             dev: crate::dev::Dev::new(Arc::new(crate::store::RealRunner)),
             gaming: crate::gaming::Gaming::new(Arc::new(crate::store::RealRunner)),
@@ -760,16 +774,18 @@ impl ShellCore {
             dock_position: args.dock_position.unwrap_or(saved.dock_position),
             dock_style: args.dock_style.unwrap_or(saved.dock_style),
             dock_size: args.dock_size.unwrap_or(saved.dock_size),
-            dock_pinned: vec![WindowId::Browser, WindowId::Files, WindowId::Terminal, WindowId::Settings, WindowId::Store],
+            dock_pinned: vec![WindowId::Browser, WindowId::Files, WindowId::Tasky, WindowId::Terminal, WindowId::Settings, WindowId::Store],
             dock_autohide: false,
             wallpaper: args.wallpaper.unwrap_or(saved.wallpaper),
             show_shortcuts: saved.show_shortcuts && !args.hide_icons,
             clock_widget: saved.clock_widget || args.widgets,
-            dock_hover: [0.0; 5],
+            dock_hover: [0.0; 7],
             locked: false,
             lock_password: String::new(),
             lock_error: None,
             lock_focus: false,
+            lock_no_password: false,
+            power_menu: false,
             lock_attempts: crate::auth::Attempts::default(),
             screen: Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0)),
             tiling: false,
@@ -2727,6 +2743,8 @@ impl ShellCore {
                 self.desktop_cmd(crate::desktop_settings::DesktopCmd::ClockWidget(on));
             }
             Cmd::LockScreen => {
+                self.power_menu = false;
+                self.lock_no_password = crate::auth::account_has_password() == Some(false);
                 self.locked = true;
                 self.lock_password.clear();
                 self.lock_error = None;
@@ -2871,7 +2889,7 @@ impl ShellCore {
                 Ok(fresh) => {
                     self.theme = fresh;
                     self.ty = Type::new(self.theme.typ());
-                    self.toast = Some(("Tokens reloaded from design/theme.toml".into(), Instant::now()));
+                    self.toast = Some(("Appearance reloaded".into(), Instant::now()));
                     self.last_theme_error = None;
                 }
                 Err(error) => {
@@ -2972,7 +2990,7 @@ impl ShellCore {
                     self.theme = fresh.with_mode(mode);
                 }
                 self.dialog = None;
-                self.toast = Some(("Appearance reset to default tokens".into(), Instant::now()));
+                self.toast = Some(("Appearance reset to the defaults".into(), Instant::now()));
             }
             Cmd::ShowMenu(pos, kind) => {
                 let target = if kind == MenuKind::File { self.files.selected_path() } else { None };
@@ -3036,7 +3054,7 @@ impl ShellCore {
             Cmd::AskReset => {
                 self.dialog = Some(Dialog {
                     title: "Reset appearance?".into(),
-                    body: "Theme, text size, motion, scale and night light return to the values in design/theme.toml.".into(),
+                    body: "Theme, text size, motion, scale and night light return to the defaults.".into(),
                     confirm: "Reset".into(),
                     action: "reset",
                     anchor: Some(self.pointer),
@@ -3046,8 +3064,8 @@ impl ShellCore {
             }
             Cmd::AskReload => {
                 self.dialog = Some(Dialog {
-                    title: "Reload the theme file?".into(),
-                    body: "The shell re-reads design/theme.toml and repaints every open window. No restart.".into(),
+                    title: "Reload appearance?".into(),
+                    body: "The desktop re-reads its appearance settings and redraws every open window.".into(),
                     confirm: "Reload".into(),
                     action: "reload",
                     anchor: Some(self.pointer),
@@ -3397,15 +3415,35 @@ impl ShellCore {
                 }
             }
             Cmd::QuitDialog => {
-                self.dialog = Some(Dialog {
-                    title: "Close the AetherOS shell?".into(),
-                    body: "Open windows close with it. Nothing on disk changes.".into(),
-                    confirm: "Close".into(),
-                    action: "quit",
-                    anchor: Some(self.pointer),
-                    target: None,
-                    target_id: None,
-                });
+                self.control_open = false;
+                self.power_menu = true;
+            }
+            Cmd::UnlockWithoutPassword => {
+                if self.lock_no_password {
+                    self.locked = false;
+                    self.lock_error = None;
+                }
+            }
+            Cmd::Power(action) => {
+                self.power_menu = false;
+                match action {
+                    "lock" => self.handle(Cmd::LockScreen),
+                    // The session manager starts a fresh session when the shell
+                    // exits cleanly.
+                    "signout" => self.handle(Cmd::Quit),
+                    "restart" | "shutdown" => {
+                        let verb = if action == "restart" { "reboot" } else { "poweroff" };
+                        let result = if cfg!(target_os = "linux") {
+                            std::process::Command::new("systemctl").arg(verb).status().map_err(|e| e.to_string()).and_then(|s| if s.success() { Ok(()) } else { Err(format!("systemctl {verb} failed")) })
+                        } else {
+                            Err("Restart and shut down work on AetherOS only".to_string())
+                        };
+                        if let Err(why) = result {
+                            self.toast = Some((why, Instant::now()));
+                        }
+                    }
+                    _ => {}
+                }
             }
             Cmd::ProcKill(pid) => {
                 let name = self.monitor.proc_name(pid);
@@ -4755,6 +4793,9 @@ impl ShellCore {
                         .collect();
                     crate::screens::groups::draw(&mut self.groups, &mut self.groups_view, &open, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds);
                 }
+                if self.power_menu {
+                    self.draw_power_menu(ui, screen, &ty, &mut cmds);
+                }
                 if let Some(dialog) = &mut self.dialog {
                     crate::screens::menus::draw_dialog(dialog, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
                 }
@@ -5477,6 +5518,7 @@ impl ShellCore {
                 WindowId::Hub => Icon::Grid,
                 WindowId::Weather => Icon::Sun,
                 WindowId::Trash => Icon::Trash,
+                WindowId::Tasky => Icon::Check,
                 WindowId::Spaces => Icon::Grid,
                 WindowId::Skills => Icon::Aether,
                 WindowId::Organization => Icon::Network,
@@ -5578,6 +5620,21 @@ impl ShellCore {
                     Icon::Lock,
                     self.theme.colors.text_tertiary(),
                 );
+                if self.lock_no_password {
+                    painter.text(
+                        Pos2::new(screen.center().x, screen.center().y + 118.0),
+                        Align2::CENTER_CENTER,
+                        "This account has no password yet. Set one in Settings to protect it.",
+                        ty.regular(ty.caption),
+                        self.theme.colors.text_tertiary(),
+                    );
+                    let button = Rect::from_center_size(Pos2::new(screen.center().x, screen.center().y + 156.0), Vec2::new(160.0, 38.0));
+                    let response = widgets::button_in(ui, &self.theme, ty, &mut self.focus, button, "Unlock", widgets::ButtonKind::Primary);
+                    if response.clicked() || ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        cmds.push(Cmd::UnlockWithoutPassword);
+                    }
+                    return;
+                }
                 painter.text(
                     Pos2::new(screen.center().x, screen.center().y + 118.0),
                     Align2::CENTER_CENTER,
@@ -5633,6 +5690,42 @@ impl ShellCore {
                     self.lock_error = None;
                 }
             });
+    }
+
+    /// Lock, sign out, restart or shut down. Escape or a click outside closes it.
+    fn draw_power_menu(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let painter = ui.painter().clone();
+        painter.rect_filled(screen, 0.0, Color32::from_black_alpha(110));
+        let card = Rect::from_center_size(screen.center(), Vec2::new(420.0_f32.min(screen.width() - 32.0), 200.0));
+        let outside = ui.interact(screen, egui::Id::new("power-menu-backdrop"), Sense::click());
+        let radius = self.theme.radii().component("card");
+        painter.rect_filled(card, radius, self.theme.colors.surface(1));
+        painter.rect_stroke(card, radius, Stroke::new(1.0, self.theme.colors.border_subtle()));
+        painter.text(Pos2::new(card.left() + 24.0, card.top() + 24.0), Align2::LEFT_TOP, "Power", ty.semibold(ty.heading), self.theme.colors.text_primary());
+        let actions: [(&str, &'static str, Icon); 4] = [("Lock", "lock", Icon::Lock), ("Sign out", "signout", Icon::Pointer), ("Restart", "restart", Icon::Refresh), ("Shut down", "shutdown", Icon::Bolt)];
+        let gap = 10.0;
+        let w = (card.width() - 48.0 - gap * 3.0) / 4.0;
+        let mut chosen = None;
+        for (i, (label, key, icon)) in actions.iter().enumerate() {
+            let tile = Rect::from_min_size(Pos2::new(card.left() + 24.0 + i as f32 * (w + gap), card.top() + 72.0), Vec2::new(w, 84.0));
+            let response = ui.interact(tile, egui::Id::new(("power-menu", *key)), Sense::click());
+            let focused = self.focus.register(response.id, tile);
+            let fill = if response.hovered() { self.theme.colors.surface(3) } else { self.theme.colors.surface(2) };
+            painter.rect_filled(tile, self.theme.radii().component("control"), fill);
+            widgets::icon(&painter, Rect::from_center_size(Pos2::new(tile.center().x, tile.top() + 30.0), Vec2::splat(20.0)), *icon, self.theme.colors.text_primary());
+            painter.text(Pos2::new(tile.center().x, tile.bottom() - 18.0), Align2::CENTER_CENTER, *label, ty.medium(ty.caption), self.theme.colors.text_primary());
+            if focused {
+                widgets::focus_ring(&painter, &self.theme, tile);
+            }
+            if widgets::activated(ui.ctx(), &response, focused) {
+                chosen = Some(*key);
+            }
+        }
+        if let Some(key) = chosen {
+            cmds.push(Cmd::Power(key));
+        } else if ui.input(|i| i.key_pressed(egui::Key::Escape)) || (outside.clicked() && !card.contains(ui.input(|i| i.pointer.interact_pos()).unwrap_or_default())) {
+            self.power_menu = false;
+        }
     }
 
     /// Bottom-right cluster from the design reference: the launcher, night
@@ -6029,6 +6122,7 @@ impl ShellCore {
                     WindowId::Connect => crate::screens::connect::draw(&mut self.connect, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::Network => crate::screens::network::draw(&mut self.network, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Weather => crate::screens::weather::draw(&mut self.weather, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Tasky => crate::screens::tasky::draw(&mut self.tasky, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Trash => crate::screens::trash::draw(&mut self.trash_view, &self.files2.trash_dir, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
@@ -6143,6 +6237,7 @@ impl ShellCore {
                 WindowId::Hub => Icon::Grid,
                 WindowId::Weather => Icon::Sun,
                 WindowId::Trash => Icon::Trash,
+                WindowId::Tasky => Icon::Check,
                 _ => Icon::Grid,
             }
         }
@@ -6154,7 +6249,7 @@ impl ShellCore {
         };
         // Pinned dock slots. FilesTab is a capture-only variant and never gets a slot.
         let mut apps: Vec<WindowId> = self.dock_pinned.iter().copied().filter(|id| *id != WindowId::FilesTab).collect();
-        apps.truncate(5);
+        apps.truncate(7);
         if apps.is_empty() {
             apps = vec![WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store];
         }

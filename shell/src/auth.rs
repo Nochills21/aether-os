@@ -58,6 +58,33 @@ pub fn verify_account_password(password: &str) -> Result<(), String> {
     })
 }
 
+/// Whether the signed-in account has a usable password. `Some(false)` when
+/// it is locked or empty (a fresh live session before setup sets one), so the
+/// lock screen does not ask for a password that cannot exist. `None` when it
+/// cannot be told.
+pub fn account_has_password() -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        let output = std::process::Command::new("passwd").arg("-S").output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        return parse_passwd_status(&String::from_utf8_lossy(&output.stdout));
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+/// Read the second field of `passwd -S`: P is a usable password, L locked,
+/// NP none.
+pub fn parse_passwd_status(text: &str) -> Option<bool> {
+    match text.split_whitespace().nth(1)? {
+        "P" | "PS" => Some(true),
+        "L" | "LK" | "NP" => Some(false),
+        _ => None,
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use std::os::windows::ffi::OsStrExt;
@@ -250,6 +277,14 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn passwd_status_is_read() {
+        assert_eq!(parse_passwd_status("aether P 12/20/2026 0 99999 7 -1"), Some(true));
+        assert_eq!(parse_passwd_status("aether L 12/20/2026 0 99999 7 -1"), Some(false));
+        assert_eq!(parse_passwd_status("aether NP 12/20/2026 0 99999 7 -1"), Some(false));
+        assert_eq!(parse_passwd_status(""), None);
+    }
 
     #[test]
     fn an_empty_password_is_refused_before_any_platform_call() {
