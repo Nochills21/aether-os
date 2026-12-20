@@ -976,7 +976,8 @@ pub fn collect_support(runner: &dyn Runner) -> Support {
         Ok(value) if !value.is_empty() => value,
         _ => "not reported".into(),
     };
-    for name in ["zen-lite", "zen", "firefox"] {
+    // Debian installs the Firefox engine as firefox-esr.
+    for name in ["zen-lite", "zen", "firefox", "firefox-esr"] {
         let found = runner
             .run("which", &[name])
             .ok()
@@ -1148,6 +1149,7 @@ pub fn sample_memory() -> MemorySample {
         let is_browser = name == "zen-lite"
             || name == "zen"
             || name == "firefox"
+            || name == "firefox-esr"
             || name.contains("zen-bin")
             || name == "firefox-bin"
             || name.contains("web content")

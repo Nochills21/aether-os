@@ -532,7 +532,12 @@ fn dock(args: &crate::Args, theme: &crate::tokens::Theme, size: (f32, f32), ppp:
 /// a large size. Each screen is checked on its own over the desktop.
 fn text_overlap(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1080.0), 1.0), ((1440.0, 900.0), 2.0)] {
-        let scenes: [(&str, Option<Cmd>); 12] = [
+        let scenes: [(&str, Option<Cmd>); 17] = [
+            ("Connect", Some(Cmd::Open(WindowId::Connect))),
+            ("Dev", Some(Cmd::Open(WindowId::Dev))),
+            ("Gaming", Some(Cmd::Open(WindowId::Gaming))),
+            ("Spaces", Some(Cmd::Open(WindowId::Spaces))),
+            ("Activity", Some(Cmd::Open(WindowId::Timeline))),
             ("desktop", None),
             ("launcher", Some(Cmd::OpenLauncher(true))),
             ("control center", Some(Cmd::OpenControl(true))),

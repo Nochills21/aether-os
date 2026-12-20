@@ -120,8 +120,7 @@ pub fn draw(timeline: &mut Timeline, view: &mut TimelineView, theme: &Theme, ty:
         let chip = Rect::from_min_size(Pos2::new(row.left() + 8.0, row.top() + 10.0), Vec2::new(92.0, 20.0));
         clipped.rect_filled(chip, 4.0, theme.colors.surface(2));
         clipped.text(chip.center(), Align2::CENTER_CENTER, event.kind.label(), ty.regular(ty.caption), theme.colors.text_secondary());
-        clipped.text(Pos2::new(row.left() + 112.0, row.top() + 8.0), Align2::LEFT_TOP, widgets::ellipsis(&clipped, &event.label, ty.regular(ty.body), row.width() - 260.0), ty.regular(ty.body), theme.colors.text_primary());
-        clipped.text(Pos2::new(row.left() + 112.0, row.bottom() - 8.0), Align2::LEFT_BOTTOM, widgets::ellipsis(&clipped, &event.id, ty.regular(ty.caption), row.width() - 260.0), ty.regular(ty.caption), theme.colors.text_tertiary());
+        clipped.text(Pos2::new(row.left() + 112.0, chip.center().y), Align2::LEFT_CENTER, widgets::ellipsis(&clipped, &event.label, ty.regular(ty.body), row.width() - 200.0), ty.regular(ty.body), theme.colors.text_primary());
         clipped.text(Pos2::new(row.right() - 10.0, row.center().y), Align2::RIGHT_CENTER, event.age(now), ty.regular(ty.caption), theme.colors.text_tertiary());
         if resp.clicked() {
             cmds.push(Cmd::TimelineOpen(event.id.clone()));

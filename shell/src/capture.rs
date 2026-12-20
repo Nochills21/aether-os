@@ -165,6 +165,9 @@ pub fn jobs() -> Vec<Job> {
         }
     }
     for (size, ppp) in [((1280.0, 720.0), 1.0), ((1920.0, 1080.0), 1.0)] {
+        for setup in ["real_connect", "real_dev", "real_gaming", "real_spaces", "real_activity", "real_hub", "real_skills", "real_organization", "real_builder"] {
+            jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
+        }
         for setup in ["weather_choose", "weather_forecast", "trash_items", "trash_empty", "tasky_list", "tasky_empty"] {
             jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
         }
@@ -2889,7 +2892,12 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
 
         }
 
-        _ => {}
+        // A window opened as it starts on a real system, with nothing seeded.
+        other if other.starts_with("real_") => {
+            if let Some(id) = crate::app::WindowId::from_key(&other["real_".len()..]) {
+                core.open(id);
+            }
+        }
 
         _ => {}
 

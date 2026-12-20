@@ -14,6 +14,8 @@ grub-efi-amd64-signed
 grub-pc-bin
 shim-signed
 efibootmgr
+# Finds Windows and other systems so the boot menu offers them after a dual-boot install
+os-prober
 firmware-linux-free
 firmware-iwlwifi
 firmware-realtek

@@ -148,8 +148,9 @@ pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, bod
 
     let content = Rect::from_min_max(Pos2::new(sidebar.right() + 24.0, body.top() + 18.0), Pos2::new(body.right() - 24.0, body.bottom() - 14.0));
     let mut top = content.top();
-    painter.text(Pos2::new(content.left(), top), Align2::LEFT_TOP, active.label(), ty.semibold(theme.typ().section), theme.colors.text_primary());
-    top += 26.0;
+    let heading = painter.text(Pos2::new(content.left(), top), Align2::LEFT_TOP, active.label(), ty.semibold(theme.typ().section), theme.colors.text_primary());
+    // The introduction starts under the heading at any text size.
+    top = (top + 26.0).max(heading.bottom() + 4.0);
     painter.text(Pos2::new(content.left(), top), Align2::LEFT_TOP, active.intro(), ty.regular(ty.body), theme.colors.text_secondary());
     top += 28.0;
 

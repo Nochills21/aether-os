@@ -156,4 +156,11 @@ for unit in snapd.service snapd.socket tracker-miner-fs-3.service \
     systemctl mask "$unit" >/dev/null 2>&1 || true
 done
 
+# Dual boot: let GRUB list Windows and other installed systems. Debian turns
+# os-prober off by default; the installers copy this file to the new system.
+if [ -f /etc/default/grub ]; then
+    sed -i '/^#\?GRUB_DISABLE_OS_PROBER=/d' /etc/default/grub
+    echo 'GRUB_DISABLE_OS_PROBER=false' >> /etc/default/grub
+fi
+
 echo "I: defaults done"

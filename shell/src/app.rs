@@ -78,13 +78,13 @@ impl WindowId {
             WindowId::FilesTab => "Files",
             WindowId::Settings => "Settings",
             WindowId::Monitor => "System Monitor",
-            WindowId::Assistant => "Aether",
+            WindowId::Assistant => "Aether AI",
             WindowId::Store => "Aether Store",
             WindowId::Recovery => "Aether Recovery",
             WindowId::Hardware => "Aether Hardware",
             WindowId::Power => "Aether Power",
             WindowId::Connect => "Aether Connect",
-            WindowId::Network => "Aether Network Center",
+            WindowId::Network => "Network",
             WindowId::DisplayAudio => "Displays & Audio",
             WindowId::Dev => "Aether Dev",
             WindowId::Gaming => "Aether Gaming",
@@ -3007,9 +3007,24 @@ impl ShellCore {
                 self.save_state();
             }
             Cmd::InstallAetherOS => {
-                self.handle(Cmd::Open(WindowId::Terminal));
-                self.terminal.active_mut().input = "sudo /usr/bin/aether-installer".into();
-                self.toast = Some(("Installer command is ready in Aether Terminal. Press Enter to start.".into(), Instant::now()));
+                // The graphical installer lets the person pick a disk, install
+                // next to Windows or replace it. The text installer stays as
+                // the fallback when the graphical one is not on this system.
+                let launcher = std::path::Path::new("/usr/bin/aether-installer-launcher");
+                let started = launcher.exists()
+                    && std::process::Command::new(launcher)
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                        .is_ok();
+                if started {
+                    self.toast = Some(("Opening the AetherOS installer".into(), Instant::now()));
+                } else {
+                    self.handle(Cmd::Open(WindowId::Terminal));
+                    self.terminal.active_mut().input = "sudo /usr/bin/aether-installer".into();
+                    self.toast = Some(("The graphical installer is not available. The text installer is ready in the Terminal: press Enter to start.".into(), Instant::now()));
+                }
             }
             Cmd::Toast(message) => self.toast = Some((message, Instant::now())),
             Cmd::IntegrationAction(action) => {
