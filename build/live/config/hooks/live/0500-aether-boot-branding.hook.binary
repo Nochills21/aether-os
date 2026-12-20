@@ -38,6 +38,17 @@ sed -i \
 # Keep the theme title empty so the AetherOS splash is the only title.
 if [ -f "$BIN/boot/grub/live-theme/theme.txt" ]; then
     sed -i 's/^title-text:.*/title-text: ""/' "$BIN/boot/grub/live-theme/theme.txt"
+    # Menu colours from the desktop palette: soft text, violet selection,
+    # violet countdown bar on a dark track.
+    sed -i \
+        -e 's/item_color = "#a8a8a8"/item_color = "#B9B1A4"/' \
+        -e 's/selected_item_color= "#ffffff"/selected_item_color= "#B39CFF"/' \
+        -e 's/text_color = "#000000"/text_color = "#F2EDE4"/' \
+        -e 's/fg_color = "#ffffff"/fg_color = "#7C5CE8"/' \
+        -e 's/bg_color = "#a8a8a8"/bg_color = "#27231E"/' \
+        -e 's/border_color = "#ffffff"/border_color = "#2C2822"/' \
+        -e 's/color = "#ffffff"/color = "#9A9184"/' \
+        "$BIN/boot/grub/live-theme/theme.txt"
 fi
 
 # --- media identity --------------------------------------------------------
