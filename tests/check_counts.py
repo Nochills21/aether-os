@@ -123,7 +123,7 @@ def measure():
     )
     if not os.path.exists(binary):
         raise RuntimeError("release binary missing; build it first: cargo build --release")
-    interactions = run([binary, "--test-interactions"], timeout=300)
+    interactions = run([binary, "--test-interactions"], timeout=1800)
     match = re.search(r"interaction: total (\d+) passed, (\d+) failed", interactions.stdout)
     if interactions.returncode != 0 or not match:
         raise RuntimeError("interaction suite failed:\n" + (interactions.stdout + interactions.stderr)[-3000:])

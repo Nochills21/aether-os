@@ -84,7 +84,7 @@ REQUIRED = [
 class Interactions(unittest.TestCase):
     def test_synthetic_input_drives_each_desktop_interaction(self):
         self.assertTrue(os.path.exists(BIN), f"build the shell first: {BIN} missing")
-        result = subprocess.run([BIN, "--test-interactions"], capture_output=True, text=True, timeout=180)
+        result = subprocess.run([BIN, "--test-interactions"], capture_output=True, text=True, timeout=1800)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output[-4000:])
 

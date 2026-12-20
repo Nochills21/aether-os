@@ -149,8 +149,11 @@ class LinuxIntegration(unittest.TestCase):
     def test_control_and_settings_show_unavailable_reasons(self):
         control = open(os.path.join(ROOT, "shell", "src", "screens", "control.rs"), encoding="utf-8").read()
         settings = open(os.path.join(ROOT, "shell", "src", "screens", "settings.rs"), encoding="utf-8").read()
-        self.assertIn("System services", control)
-        self.assertIn("Not available here", control)
+        # Control Center keeps only quick essentials and says plainly when
+        # one of them is missing on this machine.
+        self.assertIn("integration.available(", control)
+        self.assertIn("No Bluetooth adapter found", control)
+        self.assertIn("brightness can't be changed", control)
         # Settings gates each system control on the probed tool and says why
         # when it is missing; every change goes through IntegrationAction.
         self.assertIn("integration.available(", settings)

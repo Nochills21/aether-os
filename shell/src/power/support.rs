@@ -531,7 +531,7 @@ pub fn self_test() -> i32 {
         checks.check("brightness is declined without brightnessctl", !power.set_brightness(50), "applied");
         checks.check(
             "the brightness message is honest",
-            power.notice.as_deref().is_some_and(|notice| notice.contains("brightnessctl")),
+            power.notice.as_deref().is_some_and(|notice| notice.contains("brightness can't be changed")),
             format!("{:?}", power.notice),
         );
         checks.check("a battery with no energy file reports no wattage", power.battery.watts.is_none(), "invented");
