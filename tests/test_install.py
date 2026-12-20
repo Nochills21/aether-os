@@ -103,6 +103,11 @@ class InstallerAssets(unittest.TestCase):
         self.assertIn("branding: aetheros", settings)
         for module in ("partition", "mount", "unpackfs", "users", "bootloader", "packages", "shellprocess", "umount"):
             self.assertIn(module, settings.splitlines().__str__(), f"module missing from sequence: {module}")
+        # Debian's calamares package ships no bootloader-config module (it
+        # lives in calamares-settings-debian), and naming a missing module
+        # stops Calamares before its first page. GRUB for EFI is already in
+        # the image, so the bootloader module needs nothing installed first.
+        self.assertNotIn("bootloader-config", settings)
         branding = os.path.join(CAL, "branding/aetheros/branding.desc")
         self.assertIn("productName:         AetherOS", read(branding))
         for image in ("aether-logo.png", "welcome.png"):

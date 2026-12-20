@@ -34,7 +34,7 @@ pub fn draw(
     let _ = (mode, reduced, tokens_path, text_scale, glass_mode, reduce_transparency, high_contrast, pixels_per_point);
     let painter = ui.painter().clone();
     let width = 360.0_f32.min(screen.width() - 32.0);
-    let height = 452.0_f32.min(screen.height() - 64.0);
+    let height = 528.0_f32.min(screen.height() - 64.0);
     let rect = Rect::from_min_size(
         Pos2::new(screen.right() - width - 16.0, screen.top() + 52.0),
         Vec2::new(width, height),

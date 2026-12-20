@@ -23,6 +23,11 @@ works.
 | H8 | Fake brightness control | Automated test passed | interaction test with a scripted backlight |
 | H9 | Volume not the system level | Fixed | |
 | M1–M7 | See `AETHER_MASTER_AUDIT.md` | Fixed | |
+| V1 | Installer stops: Calamares cannot load `bootloader-config` | Fixed, needs the next ISO | VMware run of ISO 63a2511, `AETHER_VM_VALIDATION.md` |
+| V2 | Control Center: Night light caption under the bottom buttons | Fixed, needs the next ISO | Same run |
+| V3 | Neritium missing from the image (no package list named it) | Fixed in the build host script | Same run |
+| V4 | Edit > Undo shows a toast without undoing anything | Discovered | Code review; not yet fixed |
+| V5 | Image Builder layout draws badly | Discovered | Kept out of the launcher until reworked |
 
 ## Known limitations (Deferred)
 
