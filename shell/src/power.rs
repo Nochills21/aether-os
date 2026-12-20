@@ -857,7 +857,7 @@ impl Power {
 
     pub fn set_brightness(&mut self, percent: u8) -> bool {
         if !self.support.brightnessctl {
-            self.notice = Some("brightnessctl is not installed, so Aether cannot change the backlight here.".into());
+            self.notice = Some("This screen's brightness can't be changed from AetherOS.".into());
             return false;
         }
         self.run_command(JobKind::Profile, format!("Brightness {percent}%"), "brightnessctl", &["set", &format!("{}%", percent.clamp(1, 100))]);

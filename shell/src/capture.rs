@@ -168,6 +168,9 @@ pub fn jobs() -> Vec<Job> {
         for setup in ["real_connect", "real_dev", "real_gaming", "real_spaces", "real_activity", "real_hub", "real_skills", "real_organization", "real_builder"] {
             jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
         }
+        for setup in ["welcome_wifi", "welcome_wifi_join"] {
+            jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
+        }
         for setup in ["weather_choose", "weather_forecast", "trash_items", "trash_empty", "tasky_list", "tasky_empty"] {
             jobs.push(Job { screen: Screen::Desktop, size, ppp, setup, file: format!("{setup}-{}x{}@{ppp}.png", size.0 as u32, size.1 as u32), ..Job::default() });
         }
@@ -1981,6 +1984,21 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
                 days: days.iter().enumerate().map(|(i, (code, max, min))| crate::weather::Day { date: format!("2026-12-{:02}", 20 + i), code: *code, max: *max, min: *min }).collect(),
             });
             core.weather.fetched_at = Some(std::time::Instant::now());
+        }
+        "welcome_wifi" | "welcome_wifi_join" => {
+            core.welcome_open = true;
+            core.welcome_state.step = 3;
+            // Capture only: what NetworkManager reports for four nearby networks.
+            core.network.wifi = crate::network::parse_wifi_list(
+                " :Saadeh Home:AA\\:BB\\:CC\\:DD\\:EE\\:01:82:WPA2:36:540 Mbit/s\n :Saadeh Home 2.4:AA\\:BB\\:CC\\:DD\\:EE\\:02:64:WPA2:6:130 Mbit/s\n :Cafe Guest:AA\\:BB\\:CC\\:DD\\:EE\\:03:41:--:11:54 Mbit/s\n :DIRECT-printer:AA\\:BB\\:CC\\:DD\\:EE\\:04:22:WPA2:1:65 Mbit/s\n",
+            );
+            core.network.loaded = true;
+            core.network.support.nmcli = true;
+            // Keeps the capture from re-reading the real (absent) Wi-Fi.
+            core.network.loading = true;
+            if setup == "welcome_wifi_join" {
+                core.welcome_state.wifi_pick = Some("Saadeh Home".into());
+            }
         }
         key if key.starts_with("welcome_step_") => {
             core.welcome_open = true;

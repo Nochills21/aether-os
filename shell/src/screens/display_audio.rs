@@ -349,7 +349,7 @@ fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, are
                 }
             }
         } else {
-            p.text(Pos2::new(quick.left() + 14.0, line + 18.0), Align2::LEFT_TOP, "No backlight exposed", ty.regular(ty.caption), theme.colors.text_tertiary());
+            p.text(Pos2::new(quick.left() + 14.0, line + 18.0), Align2::LEFT_TOP, "Brightness can't be changed here", ty.regular(ty.caption), theme.colors.text_tertiary());
         }
         // Volume.
         p.text(Pos2::new(quick.left() + 28.0 + half, line), Align2::LEFT_TOP, "Output volume", ty.medium(ty.meta), theme.colors.text_primary());
@@ -706,9 +706,9 @@ fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: 
                     state.commit_brightness();
                 }
             }
-            p.text(Pos2::new(bright.left() + 14.0, bright.top() + 58.0), Align2::LEFT_TOP, "Panel backlight through brightnessctl · not colour temperature", ty.regular(ty.caption), theme.colors.text_tertiary());
+            p.text(Pos2::new(bright.left() + 14.0, bright.top() + 58.0), Align2::LEFT_TOP, "Screen brightness. Night light is separate.", ty.regular(ty.caption), theme.colors.text_tertiary());
         } else {
-            p.text(Pos2::new(bright.left() + 14.0, bright.top() + 40.0), Align2::LEFT_TOP, "No backlight is exposed through brightnessctl on this machine.", ty.regular(ty.meta), theme.colors.text_secondary());
+            p.text(Pos2::new(bright.left() + 14.0, bright.top() + 40.0), Align2::LEFT_TOP, "This screen's brightness can't be changed from AetherOS.", ty.regular(ty.meta), theme.colors.text_secondary());
         }
         y += 94.0;
 

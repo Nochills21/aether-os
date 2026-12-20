@@ -2,8 +2,8 @@
 //!
 //! Five short steps, each of which does something real: the look (theme,
 //! accent and size apply at once), the account password (set on the live
-//! account, checked through PAM on an installed one), the network (opens the
-//! Network Center) and a last page with the keys worth knowing. Nothing here
+//! account, checked through PAM on an installed one), the network (nearby
+//! Wi-Fi networks, joined right here) and a last page with the keys worth knowing. Nothing here
 //! collects a value it does not use.
 //!
 //! Layout is computed from the screen size by `card_rect`, `field_rect` and
@@ -29,6 +29,11 @@ pub struct WelcomeState {
     /// the wizard moves focus itself.
     pub last_field: Option<usize>,
     pub focus_step: usize,
+    /// The Wi-Fi network picked on the network step, and its password.
+    pub wifi_pick: Option<String>,
+    pub wifi_password: String,
+    /// A join is running.
+    pub joining: bool,
 }
 
 impl Default for WelcomeState {
@@ -43,6 +48,9 @@ impl Default for WelcomeState {
             error: None,
             last_field: None,
             focus_step: 0,
+            wifi_pick: None,
+            wifi_password: String::new(),
+            joining: false,
         }
     }
 }
@@ -88,6 +96,147 @@ pub fn card_rect(screen: Rect) -> Rect {
 /// Where the step's content starts, below the title and description.
 fn content_top(screen: Rect) -> f32 {
     card_rect(screen).top() + 172.0
+}
+
+/// The network step: nearby Wi-Fi networks, joined in place. Picking one
+/// and pressing Join is the person's approval, so the join runs at once.
+#[allow(clippy::too_many_arguments)]
+fn wifi_step(
+    state: &mut WelcomeState,
+    theme: &Theme,
+    ty: &Type,
+    ui: &mut Ui,
+    painter: &egui::Painter,
+    focus: &mut Focus,
+    cmds: &mut Vec<Cmd>,
+    info: &Context,
+    network: &mut crate::network::Network,
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+) {
+    let ctx = ui.ctx().clone();
+    let connected = network.wifi.iter().find(|w| w.active).map(|w| w.ssid.clone());
+    let status = if let Some(ssid) = &connected {
+        format!("Connected to {ssid}.")
+    } else if info.online {
+        "This computer is connected.".to_string()
+    } else if network.loading && network.wifi.is_empty() {
+        "Looking for networks…".to_string()
+    } else if network.loaded && !network.support.nmcli {
+        "Wi-Fi can't be set up here. You can skip this step.".to_string()
+    } else {
+        "Not connected yet.".to_string()
+    };
+    let online = info.online || connected.is_some();
+    widgets::icon(painter, Rect::from_center_size(Pos2::new(left + 10.0, top + 14.0), Vec2::splat(18.0)), widgets::Icon::Wifi, if online { theme.colors.success() } else { theme.colors.text_tertiary() });
+    painter.text(Pos2::new(left + 34.0, top + 14.0), Align2::LEFT_CENTER, widgets::ellipsis(painter, &status, ty.medium(ty.body), right - left - 34.0), ty.medium(ty.body), theme.colors.text_primary());
+    let mut y = top + 38.0;
+    // The result of a join shows under the status; other Network notices
+    // belong to the Network window.
+    let message = if state.wifi_pick.is_some() { network.auth_error.clone().or_else(|| network.notice.clone()) } else { network.auth_error.clone() };
+    if let Some(message) = message {
+        painter.text(Pos2::new(left, y), Align2::LEFT_TOP, widgets::ellipsis(painter, &message, ty.regular(ty.caption), right - left), ty.regular(ty.caption), theme.colors.text_secondary());
+        y += 20.0;
+    }
+
+    if let Some(ssid) = state.wifi_pick.clone() {
+        let security = network.wifi.iter().find(|w| w.ssid == ssid).map(|w| w.security).unwrap_or(crate::network::Security::Wpa2);
+        painter.text(Pos2::new(left, y), Align2::LEFT_TOP, widgets::ellipsis(painter, &format!("Password for {ssid}"), ty.medium(ty.meta), right - left), ty.medium(ty.meta), theme.colors.text_secondary());
+        let field = Rect::from_min_size(Pos2::new(left, y + 22.0), Vec2::new((right - left - 112.0).max(160.0), 38.0));
+        painter.rect_filled(field, theme.radii().component("control"), theme.colors.surface(2));
+        painter.rect_stroke(field, theme.radii().component("control"), Stroke::new(1.0, theme.colors.border_subtle()));
+        let edit = ui.put(
+            field.shrink2(Vec2::new(10.0, 6.0)),
+            egui::TextEdit::singleline(&mut state.wifi_password)
+                .id(egui::Id::new("welcome-wifi-password"))
+                .password(true)
+                .hint_text(if security.secure() { "Password" } else { "No password needed" })
+                .font(ty.regular(ty.body))
+                .text_color(theme.colors.text_primary())
+                .frame(false),
+        );
+        let join = Rect::from_min_size(Pos2::new(field.right() + 12.0, field.top()), Vec2::new(100.0, 38.0));
+        if !network.loading {
+            state.joining = false;
+        }
+        let join_resp = widgets::button_in(ui, theme, ty, focus, join, if state.joining { "Joining…" } else { "Join" }, widgets::ButtonKind::Primary);
+        let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (widgets::activated(&ctx, &join_resp, focus.ring == Some(join)) || enter) && !network.loading {
+            network.request_wifi(&ssid, security, std::mem::take(&mut state.wifi_password));
+            if network.pending.is_some() {
+                network.approve();
+                state.joining = true;
+            }
+        }
+        let back = Rect::from_min_size(Pos2::new(left, field.bottom() + 10.0), Vec2::new(150.0, 32.0));
+        let back_resp = widgets::button_in(ui, theme, ty, focus, back, "Other networks", widgets::ButtonKind::Secondary);
+        if widgets::activated(&ctx, &back_resp, focus.ring == Some(back)) {
+            state.wifi_pick = None;
+            state.wifi_password.clear();
+            network.auth_error = None;
+        }
+        if connected.as_deref() == Some(ssid.as_str()) {
+            state.wifi_pick = None;
+        }
+        return;
+    }
+
+    let row_h = 34.0;
+    let rows = (((bottom - y - 44.0) / row_h).floor().max(0.0) as usize).min(5);
+    let mut seen: Vec<&str> = Vec::new();
+    let mut shown = 0;
+    let list: Vec<crate::network::WifiNetwork> = network.wifi.iter().filter(|w| !w.ssid.is_empty()).cloned().collect();
+    for wifi in &list {
+        if shown >= rows || seen.contains(&wifi.ssid.as_str()) {
+            continue;
+        }
+        seen.push(&wifi.ssid);
+        let row = Rect::from_min_size(Pos2::new(left, y + shown as f32 * row_h), Vec2::new(right - left, row_h - 4.0));
+        let resp = ui.interact(row, egui::Id::new(("welcome-wifi", &wifi.ssid)), Sense::click());
+        let focused = focus.register(resp.id, row);
+        if resp.hovered() || wifi.active {
+            painter.rect_filled(row, theme.radii().component("control"), theme.colors.surface(2));
+        }
+        if focused {
+            widgets::focus_ring(painter, theme, row);
+        }
+        let mark = if wifi.active { "Connected" } else if wifi.security.secure() { "Secured" } else { "Open" };
+        let mark_w = painter.layout_no_wrap(mark.to_string(), ty.regular(ty.caption), theme.colors.text_tertiary()).size().x;
+        painter.text(Pos2::new(row.left() + 10.0, row.center().y), Align2::LEFT_CENTER, widgets::ellipsis(painter, &wifi.ssid, ty.regular(ty.body), row.width() - mark_w - 70.0), ty.regular(ty.body), theme.colors.text_primary());
+        painter.text(Pos2::new(row.right() - 10.0, row.center().y), Align2::RIGHT_CENTER, mark, ty.regular(ty.caption), theme.colors.text_tertiary());
+        // Signal as three bars.
+        for bar in 0..3u8 {
+            let lit = wifi.signal > 25 + bar * 25;
+            let h = 5.0 + bar as f32 * 3.0;
+            let x = row.right() - 26.0 - mark_w - (2 - bar) as f32 * 5.0;
+            let r = Rect::from_min_max(Pos2::new(x, row.center().y + 6.0 - h), Pos2::new(x + 3.0, row.center().y + 6.0));
+            painter.rect_filled(r, 1.0, if lit { theme.colors.text_secondary() } else { theme.colors.surface(3) });
+        }
+        if widgets::activated(&ctx, &resp, focused) && !wifi.active {
+            state.wifi_pick = Some(wifi.ssid.clone());
+            state.wifi_password.clear();
+            network.auth_error = None;
+            network.notice = None;
+        }
+        shown += 1;
+    }
+    if shown == 0 && !network.loading && network.support.nmcli {
+        painter.text(Pos2::new(left, y), Align2::LEFT_TOP, "No Wi-Fi networks found.", ty.regular(ty.meta), theme.colors.text_secondary());
+    }
+    // Wired, hidden networks and VPNs live in the Network window.
+    let more = Rect::from_min_size(Pos2::new(left, bottom - 36.0), Vec2::new(190.0, 32.0));
+    let more_resp = widgets::button_in(ui, theme, ty, focus, more, "More network options", widgets::ButtonKind::Secondary);
+    if widgets::activated(&ctx, &more_resp, focus.ring == Some(more)) {
+        cmds.push(Cmd::Welcome);
+        cmds.push(Cmd::Open(WindowId::Network));
+    }
+    let rescan = Rect::from_min_size(Pos2::new(more.right() + 10.0, more.top()), Vec2::new(100.0, 32.0));
+    let rescan_resp = widgets::button_in(ui, theme, ty, focus, rescan, "Refresh", widgets::ButtonKind::Secondary);
+    if widgets::activated(&ctx, &rescan_resp, focus.ring == Some(rescan)) {
+        network.refresh();
+    }
 }
 
 /// Text field `index` of the account step; its label sits just above it.
@@ -235,7 +384,7 @@ pub struct Context {
     pub online: bool,
 }
 
-pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, focus: &mut Focus, cmds: &mut Vec<Cmd>, info: &Context) {
+pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, focus: &mut Focus, cmds: &mut Vec<Cmd>, info: &Context, network: &mut crate::network::Network) {
     let ctx = ui.ctx().clone();
     let screen = ctx.screen_rect();
     let card = card_rect(screen);
@@ -324,19 +473,7 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
             }
         }
         2 => submit_with_enter = account_fields(state, theme, ty, ui, &painter, screen),
-        3 => {
-            let (icon_color, line) = if info.online { (theme.colors.success(), "This computer is connected.") } else { (theme.colors.text_tertiary(), "Not connected yet.") };
-            widgets::icon(&painter, Rect::from_center_size(Pos2::new(left + 10.0, top + 18.0), Vec2::splat(18.0)), widgets::Icon::Wifi, icon_color);
-            painter.text(Pos2::new(left + 34.0, top + 18.0), Align2::LEFT_CENTER, line, ty.medium(ty.body), theme.colors.text_primary());
-            let open = Rect::from_min_size(Pos2::new(left, top + 52.0), Vec2::new(220.0, 40.0));
-            let resp = widgets::button_in(ui, theme, ty, focus, open, "Choose a network", widgets::ButtonKind::Secondary);
-            if widgets::activated(&ctx, &resp, focus.ring == Some(open)) {
-                // The Network Center is a normal window: finish the wizard so
-                // it is not hidden behind it.
-                cmds.push(Cmd::Welcome);
-                cmds.push(Cmd::Open(WindowId::Network));
-            }
-        }
+        3 => wifi_step(state, theme, ty, ui, &painter, focus, cmds, info, network, left, right, top, next_button_rect(screen, step).top() - 12.0),
         _ => {
             let keys = [("Super", "Open applications and search"), ("Super + L", "Lock the screen"), ("Alt + Tab", "Switch windows"), ("Super + Left / Right", "Put a window on half the screen")];
             for (i, (key, what)) in keys.iter().enumerate() {

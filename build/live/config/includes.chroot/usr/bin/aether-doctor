@@ -114,6 +114,15 @@ cap sh -c 'journalctl -k -b --no-pager 2>/dev/null | grep -iE "drm|i915|amdgpu|n
 cap sh -c 'journalctl -k -b --no-pager 2>/dev/null | grep -iE "i915|amdgpu|nouveau|radeon" | head -n 10'
 
 say ""
+say "== Wi-Fi, Bluetooth and brightness"
+cap sh -c 'lspci -nnk 2>/dev/null | grep -A3 -iE "network|wireless|ethernet"'
+cap sh -c 'ls /sys/class/net; ls /sys/class/ieee80211 2>/dev/null; ls /sys/class/backlight 2>/dev/null'
+cap sh -c 'rfkill list 2>&1'
+cap sh -c 'nmcli -t -f DEVICE,TYPE,STATE device status 2>&1'
+cap sh -c 'journalctl -k -b --no-pager 2>/dev/null | grep -iE "mt79|mt76|ath1[12]k|iwlwifi|rtw|brcm|wlan|wifi|backlight" | tail -n 30'
+cap sh -c 'brightnessctl -m 2>&1'
+
+say ""
 say "== session and seat"
 cap sh -c 'loginctl list-sessions 2>&1'
 cap sh -c 'loginctl show-session "$(loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}" | head -1)" 2>&1 | head -n 20'

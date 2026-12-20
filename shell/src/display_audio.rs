@@ -1300,7 +1300,7 @@ impl DisplayAudio {
     fn unsupported_reason(&self, change: &Change) -> String {
         match change {
             Change::Display(_) | Change::Revert(_) => "No display service (wlr-randr or xrandr) answered, so the layout was not changed.".into(),
-            Change::Brightness(_) => "No backlight is exposed through brightnessctl here, so brightness was not changed.".into(),
+            Change::Brightness(_) => "This screen's brightness can't be changed from AetherOS, so nothing was changed.".into(),
             Change::Icc { .. } => "colord is not available, so no ICC profile was assigned.".into(),
             Change::AdaptiveBrightness(_) => "Adaptive brightness needs both an ambient light sensor and the desktop's power schema; one is missing.".into(),
             Change::ScreenTimeout(_) | Change::Lid(_) => "This desktop does not expose its session power settings through GSettings.".into(),

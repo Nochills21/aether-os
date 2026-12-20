@@ -628,7 +628,7 @@ fn performance(
                 (Some(name), Some(hz)) => format!("{name} · {hz} Hz panel · the display service owns the mode"),
                 (Some(name), None) => format!("{name} · refresh rate not reported"),
                 (None, Some(hz)) => format!("{hz} Hz panel · no backlight class here"),
-                (None, None) => "No backlight or mode list is exposed to Aether here.".to_string(),
+                (None, None) => "Brightness and refresh rate can't be read on this screen.".to_string(),
             },
             ty.regular(ty.caption),
             theme.colors.text_tertiary(),

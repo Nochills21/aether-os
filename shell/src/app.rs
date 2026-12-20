@@ -4511,7 +4511,9 @@ impl ShellCore {
         // Network Center reads on a slow timer and only while its window is
         // open. Diagnostics and speed tests run only when a person starts them.
         self.network.poll();
-        if self.windows.iter().any(|w| w.id == WindowId::Network && w.open) {
+        // The setup's network step lists nearby Wi-Fi too.
+        let setup_network_step = self.welcome_open && self.welcome_state.step == 3;
+        if setup_network_step || self.windows.iter().any(|w| w.id == WindowId::Network && w.open) {
             self.network.tick();
         }
         // Displays and audio are read on the same slow cadence. The tick keeps
@@ -4790,7 +4792,7 @@ impl ShellCore {
                 }
                 if self.welcome_open {
                     let info = crate::screens::welcome::Context { scale: self.prefs.scale, online: self.monitor.network_up() };
-                    crate::screens::welcome::draw(&mut self.welcome_state, &self.theme, &ty, ui, &mut self.focus, &mut cmds, &info);
+                    crate::screens::welcome::draw(&mut self.welcome_state, &self.theme, &ty, ui, &mut self.focus, &mut cmds, &info, &mut self.network);
                 }
                 if let Some(menu) = &mut self.menu {
                     crate::screens::menus::draw_menu(menu, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);

@@ -66,6 +66,8 @@ at-spi2-core
 libinput10
 upower
 power-profiles-daemon
+# Screen brightness: the Settings, Control Center and Power sliders use it
+brightnessctl
 accountsservice
 gnome-keyring
 libsecret-1-0

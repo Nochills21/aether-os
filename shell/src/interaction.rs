@@ -2152,6 +2152,35 @@ fn hub(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
  * focuses a field, text goes to whichever field owns the keyboard, Tab moves
  * between fields, and validation waits for Next.
  */
+/// The setup's network step lists nearby Wi-Fi and asks for the password in
+/// place. NetworkManager's list is given as it prints it; nothing is joined.
+fn welcome_wifi(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    let mut h = Harness::new(args, theme, (1280.0, 720.0), 1.0, state_path("welcome-wifi"));
+    h.settle(2);
+    h.core.welcome_open = true;
+    h.core.welcome_state.step = 3;
+    h.core.network.wifi = crate::network::parse_wifi_list(" :Home:AA\\:BB\\:CC\\:DD\\:EE\\:01:82:WPA2:36:540 Mbit/s\n :Guest:AA\\:BB\\:CC\\:DD\\:EE\\:03:41:--:11:54 Mbit/s\n");
+    h.core.network.loaded = true;
+    h.core.network.support.nmcli = true;
+    h.core.network.loading = true;
+    h.settle(2);
+    let row = h.rect_of(egui::Id::new(("welcome-wifi", "Home")));
+    c.truth("the network step lists nearby Wi-Fi", row.is_some(), "no row for Home");
+    if let Some(row) = row {
+        h.click(row.center());
+        h.settle(2);
+    }
+    c.eq("picking a network asks for its password", h.core.welcome_state.wifi_pick.clone(), Some("Home".to_string()));
+    if let Some(field) = h.rect_of(egui::Id::new("welcome-wifi-password")) {
+        h.click(field.center());
+        h.typed("hunter22");
+        h.settle(1);
+    }
+    c.eq("the password field keeps typed text", h.core.welcome_state.wifi_password.clone(), "hunter22".to_string());
+    let hits = h.text_collisions();
+    c.truth("the network step has no overlapping text", hits.is_empty(), hits.join("; "));
+}
+
 fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     use crate::screens::welcome;
 
@@ -2304,6 +2333,7 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         power_menu(args, theme, &mut c);
         text_overlap(args, theme, &mut c);
         welcome_input(args, theme, &mut c);
+        welcome_wifi(args, theme, &mut c);
         intel_layer(args, theme, &mut c);
         observability(args, theme, &mut c);
         hardware_compat(args, theme, &mut c);
