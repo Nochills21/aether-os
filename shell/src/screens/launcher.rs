@@ -64,12 +64,12 @@ pub fn shell_icon(id: WindowId) -> Icon {
         WindowId::DisplayAudio => Icon::Volume,
         WindowId::Dev | WindowId::Terminal => Icon::Code,
         WindowId::Gaming => Icon::Gamepad,
-        WindowId::Browser => Icon::Window,
+        WindowId::Browser => Icon::Globe,
         WindowId::Hub | WindowId::Spaces => Icon::Grid,
         WindowId::Timeline => Icon::Refresh,
         WindowId::Weather => Icon::Sun,
         WindowId::Trash => Icon::Trash,
-        WindowId::Tasky => Icon::Check,
+        WindowId::Tasky => Icon::Tasks,
     }
 }
 

@@ -46,6 +46,10 @@ pub enum Icon {
     Image,
     Download,
     Music,
+    /// The web browser.
+    Globe,
+    /// A to-do list: a ticked box.
+    Tasks,
 }
 
 /// Stroke geometry on a 16 x 16 grid, so every glyph shares one optical weight.
@@ -213,6 +217,24 @@ pub fn icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             p.circle_stroke(r(8.0, 8.0), 6.0 * s, stroke);
             line(2.0, 8.0, 14.0, 8.0);
             line(8.0, 2.0, 8.0, 14.0);
+        }
+        Icon::Globe => {
+            p.circle_stroke(r(8.0, 8.0), 6.2 * s, stroke);
+            let meridian: Vec<Pos2> = (0..=24)
+                .map(|i| {
+                    let a = i as f32 / 24.0 * std::f32::consts::TAU;
+                    r(8.0 + 2.6 * a.cos(), 8.0 + 6.2 * a.sin())
+                })
+                .collect();
+            p.add(egui::Shape::line(meridian, stroke));
+            line(1.8, 8.0, 14.2, 8.0);
+            line(3.0, 4.8, 13.0, 4.8);
+            line(3.0, 11.2, 13.0, 11.2);
+        }
+        Icon::Tasks => {
+            boxed(2.0, 2.0, 14.0, 14.0);
+            line(4.8, 8.3, 7.2, 10.7);
+            line(7.2, 10.7, 11.4, 5.6);
         }
         Icon::Drive => {
             boxed(1.5, 4.0, 14.5, 12.0);
