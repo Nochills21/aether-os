@@ -1,5 +1,25 @@
 # AetherOS 0.0.1 — release notes
 
+> **Batch 7 performance pass and fresh ISO — 21 December 2026:** A fresh
+> unsigned image was built from commit `c4f1400` on
+> `mission/aether-os-2026-12` in WSL Debian 13.5 with rustc 1.89.0 and cargo
+> 1.89.0 (requirement: rustc >= 1.87; `snow 0.10.2` needs 1.88/1.89). Image:
+> `dist/aetheros-0.0.1-amd64.iso`, **1,804,861,440 bytes**, SHA-256
+> `06e2ccdc56066ceae310d3cb16875d15ae5e79353e43fd77e99868d6903c2810`.
+> Build exit 0; clean-clone gate 31 passed, 0 failed, 1 skipped; counts PASS
+> (46 claims over 16 files); `check-iso.sh` exit 0 (60 PASS, all checks
+> passed); `sha256sum -c` OK. Shell SHA-256
+> `38d101175bf103cd0716d65bbec1d59ca1d15932610643230ea3880d9258b98d`;
+> connect SHA-256
+> `6c55d0e5a847fd2361d9475550ba35475c0d2b21401cd3ad7878409ffb860027`.
+> The pass cuts Windows-host core startup 1607.8 → 695.2 ms and GUI startup
+> 2952.9 → 1584.0 ms; frame pacing is flat, memory is flat, and idle CPU is
+> not claimed. Shell tests are 760 passed, 0 failed, 1 ignored across 25
+> binaries. **NOT RERUN on this image:** QEMU boot, first-boot lifecycle,
+> installed wizard/PAM, Calamares/LUKS, Secure Boot signing, physical hardware
+> and COSMIC (`--no-cosmic`). See `docs/LAUNCH_CHECKLIST.md`,
+> `release/batch7-2026-12-21/` and `release/perf-2026-12-21/`.
+
 > **Secure Boot signing — 19 December 2026:** The unsigned candidate
 > `c9ce2080bee5a620aa95b5406021a95b824dcf71cb4e85d089cd24492c88763f` above is
 > unchanged, and `dist/aetheros-0.0.1-amd64.iso` stays the unsigned baseline. A
@@ -51,7 +71,24 @@
 > path to a usable VT2 with one session start. **No physical hardware was
 > tested.** See `release/b2-2026-12-17/B2_REPORT.md`.
 
+## Batch 7 image (21 December 2026)
+
+| Item | Value |
+|---|---|
+| File | `dist/aetheros-0.0.1-amd64.iso` |
+| Size | 1,804,861,440 bytes |
+| SHA-256 | `06e2ccdc56066ceae310d3cb16875d15ae5e79353e43fd77e99868d6903c2810` |
+| Shell SHA-256 | `38d101175bf103cd0716d65bbec1d59ca1d15932610643230ea3880d9258b98d` |
+| Connect SHA-256 | `6c55d0e5a847fd2361d9475550ba35475c0d2b21401cd3ad7878409ffb860027` |
+| Source commit | `c4f1400` (plus the docs commit) |
+| Base | Debian 13 (trixie), kernel 6.12.117+deb13-amd64 |
+| Desktop | Aether shell under `cage` (COSMIC not included, `--no-cosmic`) |
+| Build host | WSL Debian 13.5, rustc/cargo 1.89.0 |
+| Verification | `check-iso.sh` exit 0 (60 PASS); gate 31 passed, 0 failed, 1 skipped; QEMU boot NOT RERUN; unsigned |
+
 ## Image
+
+Original 15 December 2026 image:
 
 | Item | Value |
 |---|---|

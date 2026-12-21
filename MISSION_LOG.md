@@ -2285,3 +2285,58 @@ unsigned baseline or physical-hardware limits:
   open items (window cycles, GUI launch, frame pacing, idle RAM PARTIAL,
   Calamares GUI/LUKS, Rescue repair branches, Store APT in guest, Connect
   second device, AppArmor enforcement, printing toggle, newer rustc).
+
+### 21 December 2026 — Batch 7 performance pass and fresh ISO
+
+- **Build (observed).** Clean clone of commit `c4f1400` at
+  `/srv/aether-2026-12-21/src`; WSL Debian 13.5, rustc 1.89.0, cargo 1.89.0
+  (`RUSTUP_TOOLCHAIN=1.89.0`). `WORK_DIR=/srv/aether-2026-12-21/work
+  LIVE_WORK=/srv/aether-2026-12-21/live bash scripts/build-iso.sh --no-cosmic
+  --clean` completed **exit 0**. ISO `dist/aetheros-0.0.1-amd64.iso`,
+  **1,804,861,440 bytes**, SHA-256
+  `06e2ccdc56066ceae310d3cb16875d15ae5e79353e43fd77e99868d6903c2810`,
+  copied to `dist/aetheros-0.0.1-amd64.iso` with sidecar (`sha256sum -c` OK).
+  `check-iso.sh` exit 0, 60 PASS lines, `check-iso: all checks passed`.
+  `aether-shell` SHA-256
+  `38d101175bf103cd0716d65bbec1d59ca1d15932610643230ea3880d9258b98d`;
+  `aether-connect` SHA-256
+  `6c55d0e5a847fd2361d9475550ba35475c0d2b21401cd3ad7878409ffb860027`.
+  Build log and ISO evidence: `release/batch7-2026-12-21/`.
+- **Gate (observed).** Inside the clean-clone build:
+  `run-all: 31 passed, 0 failed, 1 skipped` (AI real-runtime tests skipped);
+  `counts: PASS (46 claims over 16 files)`; boot assets 236 passed, 0 failed;
+  design lint 208 checks, 0 warnings. On Windows: `cargo test --tests --quiet`
+  760 passed, 0 failed, 1 ignored across 25 binaries; lib tests 241 passed.
+- **Performance pass (`c4f1400`, Windows host, observed).** Core startup median
+  1607.8 → 695.2 ms; GUI startup median 2952.9 → 1584.0 ms; theme dump 116.0 →
+  93.0 ms. Frame pacing 600 frames stayed flat (unpaced 6.74–7.47 → 6.70–6.98
+  ms mean; paced 16.67–16.81 → 16.68–16.72 ms mean; paced long frames 2–3 → 0
+  in this run). Memory demo stayed flat (cold 187.2/185.6 → 187.1/182.8 MiB
+  WS/private; idle 195.9/175.4 → 197.9/177.7 MiB). Saved desktop idle RSS and
+  private memory were close; idle CPU varied 125–1625 ms baseline and
+  1312–2453 ms after per 15 s, so no idle CPU reduction is claimed. Records:
+  `design/renders/perf/PASS_2026-12-21.md`, `MEMORY.md` row 21,
+  `FRAME_PACING.md`, `release/perf-2026-12-21/`.
+- **Changes.** Deferred Files default-pane load; background installed-app scan
+  with per-frame poll; one monitor sample at startup instead of ten scans with
+  350 ms sleeps; removed extra post-construction refresh; cached breadcrumb and
+  cached-key sort; virtualized Files rows/tiles; no whole-list Files clone or
+  Settings wallpaper clone; flat launcher list and allocation-free ASCII
+  matching; six new tests; idle measurement script uses a temporary saved-state
+  file. Gate repairs: synced committed boot theme/tokens copies; regenerated 57
+  layout proofs; `check-boot-assets.sh` expects `snow = "=0.10.2"`;
+  `services/aether-connect/Cargo.toml` `rust-version = "1.89"`; active Connect
+  and Security docs updated; missing power-profile notice states what is not
+  installed/available. Documented shell test counts updated 753 → 760.
+- **Commits.** `c4f1400` on `mission/aether-os-2026-12` (code, tests, perf
+  records, gate fixes); the following docs commit records the ISO in
+  `docs/LAUNCH_CHECKLIST.md`, `docs/RELEASE_v0.0.1.md`, this log and
+  `release/batch7-2026-12-21/`. Both pushed to origin after the docs commit.
+- **Not verified on this image.** No QEMU/KVM boot, UEFI/BIOS boot, first-boot
+  wizard, persistence, reboot or installed-disk login was run for
+  `06e2ccdc…`. No physical hardware, Secure Boot/MOK, COSMIC, Calamares GUI,
+  LUKS2, BIOS install, Aether Connect two-device pairing or bit-for-bit
+  reproducibility test was run. The image is unsigned and `--no-cosmic`.
+  Installed wizard/PAM remains BLOCKED from Batch 6. `snow 0.10.2` fixes
+  RUSTSEC-2026-0626; OSV/gitleaks were not rerun in this batch. Idle CPU not
+  claimed; performance numbers are Windows host only.

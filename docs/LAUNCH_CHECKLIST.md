@@ -1,189 +1,136 @@
-# AetherOS Launch Checklist — Batch 6
+# AetherOS Launch Checklist — Batch 7
 
-Date: 19 December 2026. Branch: `mission/aether-os-2026-12`.
-Image: `dist/aetheros-0.0.1-amd64.iso`, 1,413,529,600 bytes.
-SHA-256: `179c912f6c86596af0594995ee87bf0bde8bce19562b06826cc1a8351b1b5fad`.
-Image source commit: `56dcb90` (built from a clean clone of that committed
-tree). Later QA-script commits `ca527a7`, `adee89c` and the final docs commit
-do not change image inputs. Raw evidence: `release/batch6-2026-12-19/`.
+Date: 21 December 2026. Branch: `mission/aether-os-2026-12`.
+Image: `dist/aetheros-0.0.1-amd64.iso`, 1,804,861,440 bytes.
+SHA-256: `06e2ccdc56066ceae310d3cb16875d15ae5e79353e43fd77e99868d6903c2810`.
+Image source commit: `c4f1400` (contains commits `8cef926`..`d4ad3ef` plus the
+21 December performance pass). The final docs commit after `c4f1400` does not
+change image inputs. The ISO was built from a clean clone of that commit in
+WSL Debian 13.5 with rustc 1.89.0 and cargo 1.89.0 (requirement: rustc >= 1.87;
+`snow 0.10.2` resolves to crates that need rustc 1.88/1.89).
+Raw evidence: `release/batch7-2026-12-21/` and `release/perf-2026-12-21/`.
 
 ## Status against the done-when conditions
 
 | Condition | Result | Evidence |
 |---|---|---|
-| Fresh ISO builds from the committed tree | **PASS** (exit 0) | `build-summary.txt`; clean clone gate `31 passed, 0 failed, 1 skipped`; `check-iso: all checks passed` |
-| Fresh ISO boots QEMU/KVM to the Aether desktop | **PASS** (real UEFI ISO boot through OVMF/GRUB) | `uefi/uefi-results.txt` (3 passed, 0 failed); `uefi/uefi-desktop.png`; `uefi/uefi-desktop-boot-menu.png` |
-| Password-free first-boot setup appears once | **PASS** | `live/live-results.txt`: wizard opens on first start; no login prompt; state file absent before completion |
-| First-boot setup completes and persists | **PASS** | `live/live-results.txt`: all six steps complete through QMP input; account unlocked with a new yescrypt hash; `shell.toml` saved; cold reboot keeps password and state and does not reopen the wizard (`20 passed, 0 failed`) |
-| No Linux/Debian/GNOME/greetd/boot-message branding in normal startup, login and desktop | **PASS for normal UEFI boot and desktop; recovery-console residual noted** | See "Branding" below. Boot menu and desktop screenshots are AetherOS. The VT2 recovery console still prints the kernel's own `Debian` packager suffix. |
-| Installed-system wizard/PAM path | **BLOCKED** | See "Installed-system blocker". Not claimed as verified. |
-| Launch checklist records evidence and named blockers | **PASS** | This file, `TEST-REPORT.md`, `SECURITY-REVIEW.md`, `release/batch6-2026-12-19/` |
-| Fixes committed locally, nothing pushed, `tmp/` not committed | **PASS** | Local commits on `mission/aether-os-2026-12`; `tmp/` remains untracked |
+| Performance/stability pass with before/after records | **PASS on the Windows host, with limits below** | `design/renders/perf/PASS_2026-12-21.md`, `design/renders/perf/MEMORY.md`, `design/renders/perf/FRAME_PACING.md`, `release/perf-2026-12-21/` |
+| Startup, idle memory/CPU, launcher/Files/Settings responsiveness measured | **PASS for startup and frame checks; idle CPU NOT CLAIMED; memory FLAT** | Core startup median 1607.8 → 695.2 ms; GUI startup median 2952.9 → 1584.0 ms; frame pacing flat; idle CPU varied 0.07–1.36% of 12 cores |
+| Regression tests added and full host gate green | **PASS** | 6 new tests; `cargo test --tests --quiet` **760 passed, 0 failed, 1 ignored** across 25 binaries; lib tests 241 passed; clean-clone WSL gate **31 passed, 0 failed, 1 skipped** (AI real-runtime tests skipped) |
+| Documented counts match the tree | **PASS** | `counts: PASS (46 claims over 16 files)`; docs quote 760 tests across 25 binaries |
+| Fresh ISO builds from the committed tree with rustc >= 1.87 | **PASS (exit 0)** | `release/batch7-2026-12-21/build.log`: `BUILD_EXIT=0`; shell SHA-256 `38d101175bf103cd0716d65bbec1d59ca1d15932610643230ea3880d9258b98d`; connect SHA-256 `6c55d0e5a847fd2361d9475550ba35475c0d2b21401cd3ad7878409ffb860027` |
+| `check-iso.sh` on the new image | **PASS (exit 0)** | `release/batch7-2026-12-21/check-iso.log`: 60 PASS lines, `check-iso: all checks passed` |
+| ISO path, size and SHA-256 recorded | **PASS** | This file, `docs/RELEASE_v0.0.1.md`, `MISSION_LOG.md`, `release/batch7-2026-12-21/iso-info.txt`, `dist/aetheros-0.0.1-amd64.iso.sha256` (`sha256sum -c` OK) |
+| New ISO booted in QEMU/KVM | **NOT RERUN on this image** | No boot or live-lifecycle run was made for `06e2ccdc…`. Earlier Batch 6/B10/B11 QEMU results are for older images only. |
+| Installed-system wizard/PAM path | **BLOCKED / not rerun** | Carried from Batch 6; no installed-system run was made on this image. |
+| Physical hardware | **NOT TESTED** | No physical machine was used. |
+| Fixes committed and `tmp/` not committed | **PASS** | Commits `c4f1400` (code, tests, perf records, gate fixes) and the docs commit; branch pushed after C2; no `tmp/` files committed. |
 
-## Executed checks (Batch 6, final image)
+## Executed checks (Batch 7, final image)
 
-| Check | Command | Result | Raw output |
+| Check | Command | Result | Evidence |
 |---|---|---|---|
-| Full clean-clone build | `WORK_DIR=/srv/aether-batch6/work LIVE_WORK=/srv/aether-batch6/live bash scripts/build-iso.sh --no-cosmic` | exit 0 | `build-summary.txt`, `clean-clone-gate.log` |
-| Host test gate (inside build) | `bash tests/run-all.sh` | 31 passed, 0 failed, 1 skipped (AI symlink tests on Windows) | `clean-clone-gate.log` |
-| Boot asset checks | `bash scripts/check-boot-assets.sh` | 218 passed, 0 failed | `boot-assets.log` |
-| ISO content checks | `bash scripts/check-iso.sh dist/aetheros-0.0.1-amd64.iso` | exit 0, all checks passed | `check-iso.log` |
-| UEFI OVMF/GRUB boot and branding screens | `python3 scripts/qa_batch6.py uefi dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/qa/uefi` | 3 passed, 0 failed | `uefi/uefi-results.txt`, `uefi/uefi.log`, `uefi/uefi-desktop-boot-menu.png`, `uefi/uefi-desktop.png`, `uefi/uefi-vt2-console.png` |
-| Live first-boot lifecycle, persistence, reboot | `python3 scripts/qa_batch6.py live dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/qa/live` | **20 passed, 0 failed** | `live/live-results.txt`, `live/live.log`, `live/*.png`, `live/serial-*.txt` |
-| Installed disk creation (UEFI) | `bash scripts/qa-install.sh dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/install --only uefi` | **PARTIAL**: check-iso passed; installer completed; installed disk booted; 14 checks passed through `greetd is active`; wrapper stopped during the desktop login check with no exit code | `installed-attempt1/qa-install.log`, `installed-attempt2/qa-install-results.txt` |
-| Installed wizard/PAM path | `python3 scripts/qa_batch6.py installed dist/aetheros-0.0.1-amd64.iso /srv/aether-batch6/qa/installed --disk /srv/aether-batch6/install/disk-uefi.qcow2` | **BLOCKED** (two attempts, 0 passed / 1 failed each) | `installed-attempt1/`, `installed-attempt2/` |
-| Python syntax | `python -m py_compile scripts/qa_batch6.py` | exit 0 | local run |
-| Focused unit tests (final) | `python -m unittest tests.test_install tests.test_rescue tests.test_blueprint tests.test_tracked_assets` | 36 tests OK, exit 0 | `focused-tests-final.log` |
-| Windows clean-export regression | `git archive HEAD` LF check failed on `splash.svg` because Windows converted it to CRLF; added `*.svg text eol=lf` in `.gitattributes` (commit `39c0d6d`), then the focused test passed | fixed and retested | `focused-tests-final.log` |
+| Clean-clone WSL build | `RUSTUP_TOOLCHAIN=1.89.0 WORK_DIR=/srv/aether-2026-12-21/work LIVE_WORK=/srv/aether-2026-12-21/live bash scripts/build-iso.sh --no-cosmic --clean` | exit 0 | `release/batch7-2026-12-21/build.log`, `iso-info.txt` |
+| Host test gate (inside build, clean clone) | `bash tests/run-all.sh` | **31 passed, 0 failed, 1 skipped** | `release/batch7-2026-12-21/build.log` line 3749 |
+| Count checker (inside gate) | `python tests/check_counts.py` | **PASS, 46 claims over 16 files** | `release/batch7-2026-12-21/build.log` line 3742 |
+| Boot asset checks | `bash scripts/check-boot-assets.sh` | **236 passed, 0 failed** | `release/batch7-2026-12-21/build.log` line 246 |
+| Design lint | `bash scripts/lint-design.sh` | **208 checks, 0 warnings** | `release/batch7-2026-12-21/build.log` |
+| Shell build (WSL, rustc 1.89.0) | `cargo build --release --locked` in `shell/` | exit 0, 3m 26s | `release/batch7-2026-12-21/build.log` line 3649 |
+| Connect build (WSL, snow 0.10.2) | `cargo build --release --locked` in `services/aether-connect/` | exit 0, 18.56 s | `release/batch7-2026-12-21/build.log` line 3712 |
+| ISO content checks | `bash scripts/check-iso.sh dist/aetheros-0.0.1-amd64.iso` | **exit 0; 60 PASS lines; all checks passed** | `release/batch7-2026-12-21/check-iso.log` |
+| ISO checksum sidecar | `cd dist && sha256sum -c aetheros-0.0.1-amd64.iso.sha256` | `aetheros-0.0.1-amd64.iso: OK` | `release/batch7-2026-12-21/iso-info.txt` |
+| Windows shell tests | `cargo test --tests --quiet --manifest-path shell/Cargo.toml` | **760 passed, 0 failed, 1 ignored across 25 binaries** | `release/perf-2026-12-21/shell-tests.log` |
+| Windows lib tests | `cargo test --lib --quiet` | 241 passed | `release/perf-2026-12-21/build-summary.txt` |
+| Windows targeted gate fixes | `python tests/test_tracked_assets.py`, `test_design_renders.py`, `test_power.py` after `c4f1400` | 6 OK, 5 OK, 4 OK | local run; tests now pass |
+| Git clean-clone asset check | `python tests/test_tracked_assets.py` after `c4f1400` | 6 tests OK | local run |
 
-## Live lifecycle evidence (final image)
+Notes:
+- The Windows host itself cannot satisfy the blueprint test path
+  `shell/target/release/aether-shell` until a Linux binary is built, and AI
+  symlink tests skip on Windows. The clean-clone WSL gate is the release gate;
+  it passed 31/0/1 on the committed tree.
+- The build made one fresh image; bit-for-bit reproducibility was not measured.
+- The image is unsigned (`--no-cosmic`, no signing step). No signed copy was
+  rebuilt for this commit.
 
-`live/live-results.txt` records 20 PASS:
+## Performance record (Windows host, 12 logical CPUs)
 
-- QA-only serial autologin reaches `uid=1000(aether)` with no password; the
-  drop-in is gated on `aether.qa=1`.
-- The live account is locked before the wizard (`aether L`).
-- The persistence volume provides an overlay root.
-- First-boot state is absent before the wizard completes.
-- `/etc/os-release`, `/etc/issue`, `/etc/issue.net` and `/etc/motd` are
-  AetherOS text with no Debian banner.
-- No failed systemd units; `greetd` active; one `aether` graphical session;
-  `aether-shell` running.
-- The Welcome wizard opens without a login prompt; all six steps complete
-  through real QMP pointer and key input (language, account, Wi-Fi, privacy,
-  personalize, close).
-- The account is unlocked (`P`) and its `/etc/shadow` hash is replaced with
-  yescrypt (`$y$j9T$...`); closing the wizard saves
-  `~/.config/aether/shell.toml`.
-- After a cold reboot of the same ISO and persistence volume, the password
-  and state persist, the wizard does not reopen (diff vs wizard 0.4438, vs
-  desktop 0.0191), and VT2 shows the AetherOS console.
+Full method, caveats and raw logs: `design/renders/perf/PASS_2026-12-21.md`
+and `release/perf-2026-12-21/`. The host was shared with another checkout;
+startup and 600-frame pacing runs checked that no other `cargo`, `rustc` or
+`aether-shell` process was running at the start.
 
-`live-attempt1/` and `live-attempt2/` are kept as evidence of two QA defects
-that were fixed: the serial getty drop-in used the stock login option override
-and turned autologin into a password prompt; and the QA hash check required
-the older SHA-512 prefix instead of Debian's yescrypt hash. The final run is
-20/0.
+| Area | Before (base `d4ad3ef`) | After (`c4f1400`) | Result |
+|---|---|---|---|
+| Core startup `--print-state` (median of 5) | 1607.8 ms | 695.2 ms | **-56.8%** |
+| Theme dump `--dump-theme` (median of 5) | 116.0 ms | 93.0 ms | -19.8% |
+| GUI startup `--exit-after 50` (median; 5 / 10 runs) | 2952.9 ms | 1584.0 ms | **-46.4%** (after range 1.50–3.52 s) |
+| Memory demo cold WS / private (`MEMORY.md` row 21) | 187.2 / 185.6 MiB | 187.1 / 182.8 MiB | Flat |
+| Memory demo idle WS / private | 195.9 / 175.4 MiB | 197.9 / 177.7 MiB | Flat, slightly higher |
+| Saved desktop idle (3 runs) | RSS 187.3–190.3 MB; private 170.6–171.6 MB; CPU 125–1625 ms/15 s | RSS 186.1–189.2 MB; private 170.2–171.5 MB; CPU 1312–2453 ms/15 s | RSS/private close; **CPU not claimed** (wide spread) |
+| Frame pacing 600 frames, unpaced | 6.74–7.47 ms mean | 6.70–6.98 ms mean | Flat |
+| Frame pacing 600 frames, paced | 16.67–16.81 ms mean; 2–3 long frames | 16.68–16.72 ms mean; 0 long frames | Flat means; smoother tails in this run |
+| Visual diff (Files crop 200,150–1080,705) | — | 0.67% pixels, mean 0.617 | Layout intact; modified times differ |
 
-## Branding
+Code changes in `c4f1400`:
+- Deferred Files loading and background installed-app scan with per-frame poll.
+- One monitor sample at startup instead of ten scans with 350 ms of sleeps;
+  removed the extra refresh after core construction.
+- Files: cached breadcrumb; sort with cached keys; filtered index list;
+  virtualized rows/tiles skipping offscreen entries; no whole-list clone per
+  frame.
+- Launcher: flat reference list, cached-key sort, allocation-free ASCII
+  matching. Settings: no per-frame wallpaper clone.
+- Six new tests: monitor 1, files 3, apps 1, launcher 1.
 
-Observed in `uefi/uefi-desktop-boot-menu.png`:
+## Gate fixes in this pass
 
-- AetherOS splash: "AetherOS / Calm, focused, yours. / AetherOS 0.0.1".
-- Menu entries: `AetherOS Live (amd64)`, `AetherOS Live (amd64 fail-safe
-  mode)`, `Utilities...`, `AetherOS Rescue (no desktop)`, `AetherOS
-  (persistent)`.
-- No Debian swirl, no "Debian GNU/Linux", no "Live system" label.
-
-Observed in `uefi/uefi-desktop.png` and `live/first-boot-desktop.png`:
-"AetherOS" title, "Welcome to AetherOS", "Install AetherOS" entry. No Debian,
-GNOME, greetd or Linux branding is visible in the desktop or login path.
-
-Observed in `uefi/uefi-vt2-console.png` and `live/vt2-console.png`:
-`AetherOS 0.0.1`, AetherOS `/etc/issue` text, `aether login: aether (automatic
-login)`, `Welcome to AetherOS 0.0.1.` and `(live)aether@aether:~$`.
-
-**Residual:** the VT2 recovery console also prints the kernel's login line,
-`Linux aether 6.12.117+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.117-1
-... x86_64`. This is the packaged kernel version string, not a distribution
-banner (`/etc/issue`, `/etc/issue.net`, `/etc/motd` are AetherOS). It is
-visible only on VT2, not in the normal desktop or boot menu. Replacing it
-needs a custom kernel build; recorded as an open branding residual.
-
-The live image ships no boot password: `check-iso` confirms no `user-password=`
-in any boot entry. `grub.cfg`, isolinux configs, `.disk/info` and both
-splash images are checked by `check-iso.sh` and `check-boot-assets.sh`.
-
-## Installed-system blocker
-
-`scripts/qa-install.sh ... --only uefi` installed AetherOS to
-`/srv/aether-batch6/install/disk-uefi.qcow2` (3.5 GB) and passed these checks:
-
-- live serial QA autologin as `aether`;
-- `aether-installer --auto --erase-disk --efi` completed (`INSTALL_OK`);
-- installed disk boots under OVMF UEFI without the ISO;
-- serial login as `alice`;
-- passwordless sudo refused; sudo accepts the password; root locked;
-- live user `aether` removed; hostname `aether`;
-- `BOOTX64.EFI` exists; installed GRUB has `AetherOS Rescue (no desktop)`;
-- no `NOPASSWD` rule remains; fstab has `/` and `/boot/efi`; `greetd` active.
-
-The driver then stopped during the desktop login check. The log has NUL bytes
-after `greetd is active` and no exit code was written; the cause of the wrapper
-stop was not established. Clean output is in
-`installed-attempt2/qa-install-results.txt`.
-
-`scripts/qa_batch6.py installed` then booted the same disk twice. Both runs
-captured the installed text login screen (`AetherOS 0.0.1 aether tty1`,
-`aether login:`) and then failed:
-
-```
-FAIL  installed lifecycle completed -- installed-first-boot-desktop: desktop did not appear within 300s (nonblack=0.0010)
-```
-
-Attempt 1 used the live QEMU shape (`i8042=off`, USB keyboard). Attempt 2
-enabled the PS/2 controller and removed the USB keyboard, keeping the USB
-tablet. In both runs, QMP key events did not register at the installed text
-login. Earlier B10 runs drove the installed login with HMP `sendkey` and
-passed; Batch 6 did not reproduce that input path in this driver.
-
-**Not verified in Batch 6:** installed graphical wizard, installed PAM
-wrong/right password feedback, installed saved state after reboot, and runtime
-removal of the QA serial/VT2 autologin drop-ins. These remain **BLOCKED**,
-not passed. Static checks in `check-iso.sh` confirm the installer and finish
-script remove the drop-ins and write `/etc/aether/installed`.
-
-## Security fixes verified in this image
-
-- **M-01 live password:** removed from boot configs; account locked before
-  wizard; wizard unlocks it and sets a new hash that survives reboot.
-- **M-03 Linux shell build with vendored `quick-xml 0.41`:** compiled in WSL;
-  full gate passed; OSV shows no `quick-xml` advisory.
-- **M-04 wizard security behaviour (live):** minimum 8 characters, confirm
-  field, saved state, wizard stays closed after reboot. Installed PAM path is
-  blocked as above. Non-security choices (language, keyboard, Wi-Fi, AI,
-  appearance) still are not applied to system configuration.
-- **Boot and image blockers found in Batch 6 and fixed:** the branding hook
-  lost `LIVE_USER`/`LIVE_UID`; clean clones lost executable bits; the blueprint
-  referenced absent paths; GRUB/syslinux still showed Debian and "Live
-  system"; the QA serial drop-in broke autologin on the locked account;
-  `splash.svg` became CRLF in a Windows `git archive` until `*.svg text
-  eol=lf` was added.
-- **M-05 log permissions:** static checks pass; runtime log-permission check
-  was not separately measured in Batch 6.
+The full gate exposed stale baseline checks; `c4f1400` fixes them:
+- `build/live/config/includes.chroot/etc/aether/theme.toml` and
+  `build/live/config/includes.chroot/usr/share/doc/aetheros/tokens-spec.md`
+  now match `design/theme.toml` and `design/tokens-spec.md`.
+- All 57 layout proofs under `design/renders/` were regenerated from the
+  current theme.
+- `scripts/check-boot-assets.sh` expects `snow = "=0.10.2"` (the fixed
+  release) instead of `0.10.0`.
+- `services/aether-connect/Cargo.toml` declares `rust-version = "1.89"` and
+  `c4f1400` updates the active Connect/Security docs to `snow 0.10.2`.
+- The missing power-profile notice now says what is not installed/available,
+  so the `--test-power` message check passes.
 
 ## Named blockers and residual risks
 
-1. **Installed wizard/PAM verification — BLOCKED** (see above). Evidence:
-   `installed-attempt1/`, `installed-attempt2/`.
-2. **`snow 0.10.0` RUSTSEC-2026-0626 — OPEN MEDIUM.** `rustc 1.85.1` cannot
-   build the fixed `snow 0.10.2` (needs newer Rust). Read-only evidence in
-   `blockers-evidence.txt` and
-   `release/security-audit-2026-12-19/osv-results-after-fix.json`. Mitigations
-   from `SECURITY-REVIEW.md` remain: one handshake per connection, short-lived
-   opt-in listener, 120 s pending cap, random listener code, opt-in files.
-3. **Other dependency risk — OPEN.** `curve25519-dalek 4.1.3`
-   RUSTSEC-2026-0620 (low, AVX-512 backend not built); unmaintained crates:
-   `chrono`, `paste`, `ttf-parser`, `zbus_names`, `zvariant`,
-   `zvariant_derive`.
-4. **Physical hardware — NOT TESTED.** Secure Boot/MOK enrolment, real
-   GPU drivers, Wi-Fi, Bluetooth, audio, suspend/resume, external displays,
-   battery, physical install and real firmware are untested.
-5. **COSMIC — NOT BUILT.** Image is `--no-cosmic`: cage + Aether shell.
-   COSMIC session path is not on this ISO.
-6. **Calamares GUI — NOT TESTED.** Calamares is in the image and checked
-   statically; no click-through install was run. The text installer was used
-   for the installed disk above.
-7. **LUKS2, BIOS and installed-persistence regression — NOT RERUN** on this
-   image. Live persistence is covered; B10 results are historical evidence.
-8. **Reproducibility — NOT MEASURED.** One fresh build; no bit-for-bit repeat.
-9. **Aether Connect real two-device pairing — NOT TESTED.**
-10. **Open product/security items:** M-08 developer bootstrap rustup checksum;
-    M-09 AI AppArmor profile; M-12 firewall UI; M-04 non-security wizard
-    choices; VT2 kernel version line with Debian packager suffix.
+1. **New ISO not booted — NOT RERUN.** No QEMU/KVM boot, UEFI/BIOS boot,
+   first-boot wizard, persistence, reboot or installed-disk login was run for
+   this image (`06e2ccdc…`). The image passed static content checks and the
+   full build-time gate, but runtime behavior on this exact image is unproven.
+   Old QEMU evidence in `release/batch6-2026-12-19/` and
+   `release/b10-2026-12-18/` belongs to older images.
+2. **Installed wizard/PAM path — BLOCKED.** Carried from Batch 6; not rerun here.
+3. **Physical hardware — NOT TESTED.** Secure Boot/MOK enrolment, real GPUs,
+   Wi-Fi, Bluetooth, audio, suspend/resume, external displays, battery,
+   physical install and firmware were not tested.
+4. **Secure Boot — unsigned image.** The signed copy from 19 December was not
+   rebuilt for this commit; physical Secure Boot/MOK is untested.
+5. **COSMIC — NOT BUILT.** Image is `--no-cosmic` (cage + Aether shell).
+6. **Calamares GUI, LUKS2, BIOS and installed persistence — NOT RERUN** on
+   this image; Calamares is checked statically by `check-iso.sh` only.
+7. **Aether Connect two-device pairing — NOT TESTED.**
+8. **Supply chain:** `snow 0.10.2` fixes RUSTSEC-2026-0626 and is built here
+   with rustc 1.89.0. OSV/gitleaks scans were not rerun in this batch.
+   `curve25519-dalek 4.1.3` RUSTSEC-2026-0620 (low, AVX-512 backend not built),
+   unmaintained crate notices, M-08 rustup bootstrap checksum, M-09 AI AppArmor
+   profile, M-12 firewall UI and the VT2 kernel Debian packager suffix remain
+   open.
+9. **Performance scope:** measurements are Windows host only, not the Linux
+   ISO guest or physical hardware. Idle CPU varied with desktop/window state;
+   no idle CPU reduction is claimed. Frame pacing uses an offscreen framebuffer
+   with `glFinish`, not COSMIC/Wayland presentation.
+10. **Reproducibility — NOT MEASURED.** One fresh build; no bit-for-bit repeat.
 
 ## Manual checks still needed before launch
 
-Use `docs/FIRST_BOOT_QA.md` on physical hardware: boot menu entries, desktop,
-keyboard/touchpad, network, audio, shutdown, rescue entry, installed login and
-LUKS2 unlock. None of these physical checks was executed in Batch 6.
+Boot `dist/aetheros-0.0.1-amd64.iso` in QEMU/KVM and on physical hardware using
+`docs/FIRST_BOOT_QA.md`: UEFI/BIOS boot menu, first-boot wizard, keyboard and
+touchpad, network, audio, shutdown, rescue entry, installed login and LUKS2
+unlock. None of these runtime checks was executed on this image.

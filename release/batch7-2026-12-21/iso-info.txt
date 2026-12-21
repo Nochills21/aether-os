@@ -1,0 +1,11 @@
+image source commit: c4f1400ff1e110f8618a8bae1491bb1f68622c86
+rustc: rustc 1.89.0 (29483883e 2025-08-04)
+cargo: cargo 1.89.0 (c24e10642 2025-06-23)
+ISO path: dist/aetheros-0.0.1-amd64.iso
+ISO size bytes: 1804861440
+ISO SHA-256: 06e2ccdc56066ceae310d3cb16875d15ae5e79353e43fd77e99868d6903c2810
+check-iso exit status: 0
+shell sha256: 38d101175bf103cd0716d65bbec1d59ca1d15932610643230ea3880d9258b98d
+aether-connect sha256: 6c55d0e5a847fd2361d9475550ba35475c0d2b21401cd3ad7878409ffb860027
+PASS  counts: counts: PASS (46 claims over 16 files)
+run-all: 31 passed, 0 failed, 1 skipped
