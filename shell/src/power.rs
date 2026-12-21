@@ -29,6 +29,35 @@ pub const POWER_INTERVAL: Duration = Duration::from_secs(10);
 /// A gap between frames longer than this means the machine slept.
 pub const RESUME_GAP: Duration = Duration::from_secs(45);
 
+/// Firmware platform profile selector, used when power-profiles-daemon is not
+/// installed. The kernel exposes it on most modern laptops.
+pub const PLATFORM_PROFILE: &str = "/sys/firmware/acpi/platform_profile";
+
+pub fn platform_profile_available() -> bool {
+    std::path::Path::new(PLATFORM_PROFILE).is_file()
+}
+
+fn platform_profile_word(profile: Profile) -> &'static str {
+    match profile {
+        Profile::Saver => "low-power",
+        Profile::Balanced => "balanced",
+        Profile::Performance | Profile::Max => "performance",
+    }
+}
+
+/// First writable backlight device under `/sys/class/backlight`, if any.
+fn backlight_write_path() -> Option<std::path::PathBuf> {
+    let dir = std::path::Path::new("/sys/class/backlight");
+    let entries = std::fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path().join("brightness");
+        if std::fs::OpenOptions::new().write(true).open(&path).is_ok() {
+            return Some(path);
+        }
+    }
+    None
+}
+
 // ---------------------------------------------------------------------------
 // Model
 // ---------------------------------------------------------------------------
@@ -523,7 +552,7 @@ impl Power {
     }
 
     pub fn apply_ready(&self) -> bool {
-        self.support.profile_changes()
+        self.support.profile_changes() || platform_profile_available()
     }
 
     pub fn battery_quality(&self) -> Quality {
@@ -762,8 +791,29 @@ impl Power {
             return false;
         }
         if !self.support.profile_changes() {
-            self.notice = Some("power-profiles-daemon is not installed, so Aether can show this state but cannot change it.".into());
-            return false;
+            // No power-profiles-daemon: fall back to the firmware's own profile
+            // selector (platform_profile), which is what the daemon writes on
+            // most laptops. Without it there is nothing real to change.
+            if !platform_profile_available() {
+                self.notice = Some("Power profiles need power-profiles-daemon or firmware platform profiles, and neither is present on this computer.".into());
+                return false;
+            }
+            if let Err(error) = std::fs::write(PLATFORM_PROFILE, platform_profile_word(profile)) {
+                self.notice = Some(format!("The firmware refused the profile change: {error}"));
+                return false;
+            }
+            if profile != Profile::Max {
+                self.profile = profile;
+            }
+            self.notice = None;
+            self.events.insert(0, HistoryItem {
+                at: now_label(),
+                action: "profile".into(),
+                detail: format!("{} via firmware platform profile", profile.label()),
+                ok: true,
+            });
+            self.events.truncate(40);
+            return true;
         }
         self.run_command(JobKind::Profile, format!("Applying {}", profile.label()), "powerprofilesctl", &["set", profile.daemon()]);
         if profile != Profile::Max {
@@ -797,7 +847,12 @@ impl Power {
         if desired == self.profile || desired.needs_confirmation() {
             return;
         }
+        if !self.apply_ready() {
+            return;
+        }
         if !self.support.profile_changes() {
+            // Firmware platform profile only: reuse the real fallback above.
+            self.set_profile(desired, true);
             return;
         }
         self.run_command(JobKind::Profile, format!("Switching to {}", desired.label()), "powerprofilesctl", &["set", desired.daemon()]);
@@ -856,12 +911,31 @@ impl Power {
     }
 
     pub fn set_brightness(&mut self, percent: u8) -> bool {
-        if !self.support.brightnessctl {
-            self.notice = Some("This screen's brightness can't be changed from AetherOS.".into());
-            return false;
+        let percent = percent.clamp(1, 100);
+        if self.support.brightnessctl {
+            self.run_command(JobKind::Profile, format!("Brightness {percent}%"), "brightnessctl", &["set", &format!("{percent}%")]);
+            return true;
         }
-        self.run_command(JobKind::Profile, format!("Brightness {percent}%"), "brightnessctl", &["set", &format!("{}%", percent.clamp(1, 100))]);
-        true
+        // No brightnessctl: write the kernel backlight class directly. This
+        // works when the session already has write access to the backlight
+        // (the video group or a udev rule); otherwise it reports the error.
+        let Some(path) = backlight_write_path() else {
+            self.notice = Some("This screen's brightness can't be changed from AetherOS. Install brightnessctl or grant this account write access to /sys/class/backlight.".into());
+            return false;
+        };
+        let max = self.display.max_brightness.unwrap_or(100).max(1);
+        let target = ((max as u64 * percent as u64) / 100).max(1) as u32;
+        match std::fs::write(&path, target.to_string()) {
+            Ok(()) => {
+                self.display.brightness = Some(target);
+                self.notice = None;
+                true
+            }
+            Err(error) => {
+                self.notice = Some(format!("Brightness could not be written to {}: {error}", path.display()));
+                false
+            }
+        }
     }
 
     // -- suspend and background -------------------------------------------
@@ -1178,7 +1252,10 @@ fn read_number<T: std::str::FromStr>(runner: &dyn Runner, path: &str) -> Option<
 fn collect(runner: &dyn Runner) -> Snapshot {
     let mut snapshot = Snapshot::default();
     snapshot.support.power_profiles_daemon = out(runner, "powerprofilesctl", &["--version"]).is_some();
-    snapshot.support.brightnessctl = out(runner, "brightnessctl", &["--version"]).is_some();
+    // brightnessctl has answered `--version` on every packaged release, but a
+    // build without it still lists devices with `-m`. Either answer means the
+    // tool is present; if both fail the kernel backlight class is tried later.
+    snapshot.support.brightnessctl = out(runner, "brightnessctl", &["--version"]).is_some() || out(runner, "brightnessctl", &["-m"]).is_some();
     snapshot.support.systemd = out(runner, "systemctl", &["--version"]).is_some();
 
     let source = read_source(runner);

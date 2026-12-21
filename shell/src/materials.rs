@@ -362,70 +362,105 @@ pub fn backdrop(ctx: &egui::Context, theme: &Theme) -> TextureHandle {
     backdrop_variant(ctx, theme, 0)
 }
 
-/// Wallpaper variants share one generator. Variant 0 is Aether Flow, 1 Copper
-/// Dusk, 2 Quiet Meadow. Colours still come from tokens, never literals.
+/// Wallpaper variants share one generator. Variant 0 is Aether Violet, the
+/// reference look: deep navy with flowing violet ribbons and a soft glow.
+/// Variant 1 shifts the ribbons toward rose dusk, variant 2 toward blue
+/// aurora. Colours still come from tokens, never literals, and every pixel is
+/// computed once when the texture is built - never per frame.
 pub fn backdrop_variant(ctx: &egui::Context, theme: &Theme, variant: u8) -> TextureHandle {
-    let width = 480usize;
-    let height = 300usize;
-    let base = theme.colors.surface(0);
-    let accent = theme.colors.accent();
-    let info = theme.colors.info();
-    let surface = theme.colors.surface(2);
-    let mut pixels = vec![0f32; width * height * 3];
-
-    let success = theme.colors.success();
-    let blobs = match variant {
-        1 => [
-            (0.24, 0.26, 0.46, accent, 0.34),
-            (0.86, 0.34, 0.34, theme.colors.warning(), 0.18),
-            (0.58, 0.88, 0.52, accent, 0.16),
-            (0.08, 0.80, 0.34, surface, 0.40),
-            (0.95, 0.72, 0.28, surface, 0.30),
-        ],
-        2 => [
-            (0.18, 0.42, 0.44, success, 0.24),
-            (0.72, 0.24, 0.38, info, 0.16),
-            (0.68, 0.84, 0.50, success, 0.15),
-            (0.10, 0.90, 0.32, surface, 0.32),
-            (0.94, 0.62, 0.30, surface, 0.28),
-        ],
-        _ => [
-            (0.20, 0.32, 0.42, accent, 0.16),
-            (0.78, 0.22, 0.36, info, 0.10),
-            (0.62, 0.82, 0.48, accent, 0.07),
-            (0.12, 0.88, 0.30, surface, 0.35),
-            (0.92, 0.66, 0.26, surface, 0.30),
-        ],
+    let width = 560usize;
+    let height = 350usize;
+    let colors = &theme.colors;
+    let base = colors.surface(0);
+    let deep = colors.surface(1);
+    let accent = colors.accent();
+    let bright = colors.text_primary();
+    let light = theme.mode.key() == "light";
+    let (tint, second) = match variant {
+        1 => (colors.get("app-rose"), accent),
+        2 => (colors.get("app-blue"), colors.info()),
+        _ => (accent, colors.info()),
     };
+    // [offset, slope, amplitude, frequency, phase, second amplitude, strength]
+    let phase = match variant {
+        1 => 1.7,
+        2 => 3.4,
+        _ => 0.0,
+    };
+    let sheets: [[f32; 7]; 4] = [
+        [0.60, -0.16, 0.090, 4.1, 0.5 + phase, 0.030, 0.34],
+        [0.72, -0.27, 0.075, 3.5, 2.3 + phase, 0.026, 0.60],
+        [0.86, -0.40, 0.062, 3.0, 4.0 + phase, 0.022, 0.80],
+        [1.03, -0.56, 0.050, 2.6, 5.6 + phase, 0.016, 0.62],
+    ];
+    let mut pixels = vec![0f32; width * height * 3];
     for y in 0..height {
+        let v = y as f32 / height as f32;
         for x in 0..width {
             let u = x as f32 / width as f32;
-            let v = y as f32 / height as f32;
-            let mut rgb = [base.r() as f32, base.g() as f32, base.b() as f32];
-            // Gentle vertical light falloff, like light through a pane.
-            let lift = (1.0 - v) * 0.06 + (u - 0.5).abs() * 0.02;
-            for channel in rgb.iter_mut() {
-                *channel = (*channel + 255.0 * lift).min(255.0);
-            }
-            for (bx, by, radius, color, alpha) in blobs {
-                let dx = (u - bx) * 1.0;
-                let dy = (v - by) * 1.0;
+            // Base: navy at the top, lifting toward surface-1 lower down.
+            let mut rgb = mix3(
+                [base.r() as f32, base.g() as f32, base.b() as f32],
+                [deep.r() as f32, deep.g() as f32, deep.b() as f32],
+                (0.20 + v * 0.80).clamp(0.0, 1.0),
+            );
+            // Two soft light pools behind the ribbons.
+            let glows: [(f32, f32, f32, Color32, f32); 2] = match variant {
+                1 => [(0.55, 0.66, 0.50, tint, if light { 0.18 } else { 0.42 }), (0.90, 0.30, 0.34, second, 0.16)],
+                2 => [(0.50, 0.60, 0.52, tint, if light { 0.22 } else { 0.46 }), (0.84, 0.86, 0.40, second, 0.22)],
+                _ => [(0.64, 0.60, 0.52, tint, if light { 0.20 } else { 0.52 }), (0.86, 0.92, 0.44, second, if light { 0.10 } else { 0.20 })],
+            };
+            for (gx, gy, radius, color, strength) in glows {
+                let dx = u - gx;
+                let dy = (v - gy) * 0.82;
                 let d = (dx * dx + dy * dy).sqrt();
-                let falloff = (1.0 - (d / radius).min(1.0)).powf(2.2) * alpha;
-                rgb[0] = rgb[0] * (1.0 - falloff) + color.r() as f32 * falloff;
-                rgb[1] = rgb[1] * (1.0 - falloff) + color.g() as f32 * falloff;
-                rgb[2] = rgb[2] * (1.0 - falloff) + color.b() as f32 * falloff;
+                if d < radius {
+                    let t = 1.0 - d / radius;
+                    let g = (t * t * (3.0 - 2.0 * t) * strength).min(0.92);
+                    rgb = mix3(rgb, [color.r() as f32, color.g() as f32, color.b() as f32], g);
+                }
             }
+            // Flowing sheets, back to front. Each sheet has a satin gradient
+            // (lighter under its edge) and a thin luminous ridge on the edge.
+            for (index, [offset, slope, amp, freq, ph, amp2, strength]) in sheets.iter().enumerate() {
+                let wave = offset + slope * u + amp * (freq * u + ph).sin() + amp2 * (freq * 1.9 * u + ph * 1.7).sin();
+                let gap = v - wave;
+                let edge = 0.010;
+                let inside = smooth01((gap + edge) / (2.0 * edge));
+                if inside > 0.0 {
+                    let depth = ((gap / 0.34).clamp(0.0, 1.0)).powf(1.1);
+                    let top = mix3(
+                        [deep.r() as f32, deep.g() as f32, deep.b() as f32],
+                        [tint.r() as f32, tint.g() as f32, tint.b() as f32],
+                        if light { 0.30 } else { 0.46 + 0.14 * index as f32 },
+                    );
+                    let top = mix3(top, [bright.r() as f32, bright.g() as f32, bright.b() as f32], if light { 0.10 } else { 0.10 + 0.04 * index as f32 });
+                    let bottom = mix3(
+                        [deep.r() as f32, deep.g() as f32, deep.b() as f32],
+                        [tint.r() as f32, tint.g() as f32, tint.b() as f32],
+                        if light { 0.12 } else { 0.26 },
+                    );
+                    let shade = mix3(top, bottom, depth);
+                    rgb = mix3(rgb, shade, inside * strength);
+                    // Luminous ridge sitting on the sheet's leading edge.
+                    let ridge = (-(gap / 0.014).powi(2)).exp() * (0.30 + 0.16 * index as f32);
+                    let ridge_col = mix3([tint.r() as f32, tint.g() as f32, tint.b() as f32], [bright.r() as f32, bright.g() as f32, bright.b() as f32], 0.45);
+                    rgb = mix3(rgb, ridge_col, (ridge * if light { 0.45 } else { 0.85 }).min(0.9));
+                }
+            }
+            // Vignette: the corners fall away so glass panels stay readable.
+            let dx = (u - 0.5) * 2.0;
+            let dy = (v - 0.46) * 2.0;
+            let vig = 1.0 - (if light { 0.10 } else { 0.34 }) * (dx * dx * 0.55 + dy * dy * 0.5).min(1.0);
+            rgb = [rgb[0] * vig, rgb[1] * vig, rgb[2] * vig];
             let index = (y * width + x) * 3;
             pixels[index] = rgb[0];
             pixels[index + 1] = rgb[1];
             pixels[index + 2] = rgb[2];
         }
     }
-    // Soften once at build time so the shapes read as Flow, not as gradients.
-    for _ in 0..3 {
-        box_blur(&mut pixels, width, height, 3);
-    }
+    // One gentle pass at build time removes any banding in the glow pools.
+    box_blur(&mut pixels, width, height, 2);
     let mut bytes = Vec::with_capacity(width * height * 4);
     for chunk in pixels.chunks_exact(3) {
         bytes.push(chunk[0].round().clamp(0.0, 255.0) as u8);
@@ -439,6 +474,16 @@ pub fn backdrop_variant(ctx: &egui::Context, theme: &Theme, variant: u8) -> Text
         image,
         egui::TextureOptions::LINEAR,
     )
+}
+
+fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let t = t.clamp(0.0, 1.0);
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+fn smooth01(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 fn box_blur(pixels: &mut [f32], width: usize, height: usize, radius: usize) {

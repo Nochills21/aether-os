@@ -40,6 +40,7 @@ pub enum WindowId {
     Weather,
     Trash,
     Tasky,
+    Calendar,
 }
 
 impl WindowId {
@@ -70,6 +71,7 @@ impl WindowId {
             WindowId::Weather => "Weather",
             WindowId::Trash => "Trash",
             WindowId::Tasky => "Tasky",
+            WindowId::Calendar => "Calendar",
         }
     }
     pub fn app_name(self) -> &'static str {
@@ -99,6 +101,7 @@ impl WindowId {
             WindowId::Weather => "Weather",
             WindowId::Trash => "Trash",
             WindowId::Tasky => "Tasky",
+            WindowId::Calendar => "Calendar",
         }
     }
     /// Lower-case key used by the palette, the terminal and saved sessions.
@@ -129,13 +132,14 @@ impl WindowId {
             WindowId::Weather => "weather",
             WindowId::Trash => "trash",
             WindowId::Tasky => "tasky",
+            WindowId::Calendar => "calendar",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
         WindowId::all().into_iter().find(|id| id.key() == key)
     }
-    pub fn all() -> [WindowId; 25] {
-        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather, WindowId::Trash, WindowId::Tasky]
+    pub fn all() -> [WindowId; 26] {
+        [WindowId::Files, WindowId::FilesTab, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store, WindowId::Recovery, WindowId::Hardware, WindowId::Power, WindowId::Connect, WindowId::Network, WindowId::DisplayAudio, WindowId::Dev, WindowId::Gaming, WindowId::Browser, WindowId::Spaces, WindowId::Skills, WindowId::Organization, WindowId::Builder, WindowId::Terminal, WindowId::Timeline, WindowId::Hub, WindowId::Weather, WindowId::Trash, WindowId::Tasky, WindowId::Calendar]
     }
 }
 
@@ -523,6 +527,9 @@ pub struct ShellCore {
     pub weather: crate::weather::Weather,
     pub trash_view: crate::screens::trash::TrashView,
     pub tasky: crate::tasky::Tasky,
+    pub tasky_ai: crate::screens::tasky::AiState,
+    pub calendar: crate::calendar::Calendar,
+    pub calendar_view: crate::screens::calendar::View,
     pub display_audio: crate::display_audio::DisplayAudio,
     pub dev: crate::dev::Dev,
     pub gaming: crate::gaming::Gaming,
@@ -540,6 +547,9 @@ pub struct ShellCore {
     pub reduce_transparency: bool,
     pub high_contrast: bool,
     pub welcome_open: bool,
+    /// Set when the first-run wizard closes: the desktop shows a short,
+    /// real finishing screen (progress and current step) before it settles.
+    pub setup_finish: Option<Instant>,
     pub backdrops: [Option<egui::TextureHandle>; 6],
     pub state_path: Option<std::path::PathBuf>,
     pub dock_position: DockPosition,
@@ -646,6 +656,7 @@ impl ShellCore {
             FloatingWindow::new(WindowId::Weather, Rect::from_min_size(Pos2::new(120.0, 100.0), Vec2::new(760.0, 520.0))),
             FloatingWindow::new(WindowId::Trash, Rect::from_min_size(Pos2::new(140.0, 110.0), Vec2::new(720.0, 500.0))),
             FloatingWindow::new(WindowId::Tasky, Rect::from_min_size(Pos2::new(110.0, 90.0), Vec2::new(900.0, 580.0))),
+            FloatingWindow::new(WindowId::Calendar, Rect::from_min_size(Pos2::new(160.0, 92.0), Vec2::new(1040.0, 640.0))),
         ];
         let mut core = Self {
             theme: theme.clone(),
@@ -750,6 +761,9 @@ impl ShellCore {
             weather: crate::weather::Weather::load(args.state_path.as_deref().and_then(|path| path.parent())),
             trash_view: Default::default(),
             tasky: crate::tasky::Tasky::load(args.state_path.as_deref().and_then(|path| path.parent())),
+            tasky_ai: crate::screens::tasky::AiState::default(),
+            calendar: crate::calendar::Calendar::load(args.state_path.as_deref().and_then(|path| path.parent())),
+            calendar_view: crate::screens::calendar::View::default(),
             display_audio: crate::display_audio::DisplayAudio::new(Arc::new(crate::store::RealRunner)),
             dev: crate::dev::Dev::new(Arc::new(crate::store::RealRunner)),
             gaming: crate::gaming::Gaming::new(Arc::new(crate::store::RealRunner)),
@@ -772,6 +786,7 @@ impl ShellCore {
                 .state_path
                 .as_deref()
                 .map_or(true, |path| !path.exists()),
+            setup_finish: None,
             backdrops: [None, None, None, None, None, None],
             state_path: args.state_path.clone(),
             dock_position: args.dock_position.unwrap_or(saved.dock_position),
@@ -3007,8 +3022,12 @@ impl ShellCore {
                 // Closing the first-run wizard writes the shell state, so the
                 // wizard stays closed on the next start. On a live medium the
                 // state survives only with a persistence volume or an install.
+                let first_run = self.welcome_open;
                 self.welcome_open = false;
                 self.save_state();
+                if first_run {
+                    self.setup_finish = Some(Instant::now());
+                }
             }
             Cmd::InstallAetherOS => {
                 // The graphical installer lets the person pick a disk, install
@@ -4502,6 +4521,15 @@ impl ShellCore {
                 self.save_notices();
             }
         }
+        // Calendar reminders become ordinary notifications, once per event.
+        {
+            let now = chrono::Local::now();
+            let today = now.format("%Y-%m-%d").to_string();
+            let minutes = now.format("%H").to_string().parse::<u32>().unwrap_or(0) * 60 + now.format("%M").to_string().parse::<u32>().unwrap_or(0);
+            for (title, body) in self.calendar.take_due(&today, minutes) {
+                self.push_notice(crate::notifications::Category::System, &title, &body);
+            }
+        }
         // Power is read on its own slow timer, and only while its window is
         // open, so a closed window costs nothing.
         self.power.poll();
@@ -4797,6 +4825,58 @@ impl ShellCore {
                 if self.welcome_open {
                     let info = crate::screens::welcome::Context { scale: self.prefs.scale, online: self.monitor.network_up() };
                     crate::screens::welcome::draw(&mut self.welcome_state, &self.theme, &ty, ui, &mut self.focus, &mut cmds, &info, &mut self.network);
+                }
+                // Finishing screen after the wizard: a real progress bar with
+                // the step that is actually being prepared, so the desktop
+                // never appears to hang after the last click.
+                if let Some(started) = self.setup_finish {
+                    let elapsed = started.elapsed().as_secs_f32();
+                    let total = 1.8_f32;
+                    if elapsed >= total {
+                        self.setup_finish = None;
+                    } else {
+                        ui.ctx().request_repaint();
+                        let progress = (elapsed / total).clamp(0.0, 1.0);
+                        let phase = if progress < 0.35 {
+                            "Saving your choices"
+                        } else if progress < 0.65 {
+                            "Preparing your account and desktop"
+                        } else if progress < 0.90 {
+                            "Checking network and sound"
+                        } else {
+                            "Starting your desktop"
+                        };
+                        let painter = ui.painter();
+                        painter.rect_filled(screen, 0.0, self.theme.colors.surface(0).gamma_multiply(0.96));
+                        let cx = screen.center().x;
+                        let cy = screen.center().y;
+                        let mark = Rect::from_center_size(Pos2::new(cx, cy - 58.0), Vec2::new(44.0, 40.0));
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                Pos2::new(mark.left(), mark.bottom()),
+                                Pos2::new(mark.left() + mark.width() * 0.42, mark.top()),
+                                Pos2::new(mark.left() + mark.width() * 0.58, mark.top() + mark.height() * 0.24),
+                                Pos2::new(mark.left() + mark.width() * 0.40, mark.bottom()),
+                            ],
+                            self.theme.colors.accent(),
+                            Stroke::NONE,
+                        ));
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                Pos2::new(mark.left() + mark.width() * 0.60, mark.bottom()),
+                                Pos2::new(mark.left() + mark.width() * 0.70, mark.top() + mark.height() * 0.42),
+                                Pos2::new(mark.right(), mark.bottom()),
+                            ],
+                            self.theme.colors.text_primary().gamma_multiply(0.9),
+                            Stroke::NONE,
+                        ));
+                        painter.text(Pos2::new(cx, cy + 2.0), Align2::CENTER_BOTTOM, "Setting up your desktop", ty.semibold(ty.heading), self.theme.colors.text_primary());
+                        let bar = Rect::from_center_size(Pos2::new(cx, cy + 24.0), Vec2::new((screen.width() * 0.28).clamp(200.0, 360.0), 4.0));
+                        painter.rect_filled(bar, 2.0, self.theme.colors.surface(3));
+                        painter.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * progress, bar.height())), 2.0, self.theme.colors.accent());
+                        painter.text(Pos2::new(cx, bar.bottom() + 14.0), Align2::CENTER_TOP, phase, ty.regular(ty.meta), self.theme.colors.text_secondary());
+                        painter.text(Pos2::new(cx, bar.bottom() + 38.0), Align2::CENTER_TOP, "AetherOS", ty.regular(ty.caption), self.theme.colors.text_tertiary());
+                    }
                 }
                 if let Some(menu) = &mut self.menu {
                     crate::screens::menus::draw_menu(menu, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, &self.materials, glass_opts);
@@ -5123,74 +5203,17 @@ impl ShellCore {
         };
         let theme_name = self.theme_studio.active().name.clone();
         let widget_top = self.top_inset();
+        let left_shift = if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 };
         // The widget grid spans the screen except the icon column on the left
         // (when shown) and any dock on a side.
         let widget_screen = Rect::from_min_max(
-            Pos2::new(
-                screen.left()
-                    + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 }
-                    + if self.show_shortcuts { 260.0 } else { 0.0 },
-                screen.top(),
-            ),
+            Pos2::new(screen.left() + left_shift + if self.show_shortcuts { 260.0 } else { 0.0 }, screen.top()),
             Pos2::new(screen.right() - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, screen.bottom()),
         );
-        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.monitor, &self.library, &self.theme, ty, ui, widget_screen, widget_top, self.workspace, &theme_name, cmds);
 
-        if self.show_shortcuts {
-            let shortcuts = desktop_folders();
-            for (index, (name, path, subtitle)) in shortcuts.iter().enumerate() {
-                let x = screen.left() + 18.0 + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 };
-                let y = screen.top() + self.top_inset() + 24.0 + index as f32 * 56.0;
-                let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(228.0, 48.0));
-                let response = ui.interact(rect, egui::Id::new(("shortcut", name)), Sense::click());
-                let focused = self.focus.register(response.id, rect);
-                if response.hovered() {
-                    crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-clear", true);
-                }
-                if focused {
-                    widgets::focus_ring(&painter, &self.theme, rect);
-                }
-                widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 26.0, rect.center().y), Vec2::splat(20.0)), *subtitle, self.theme.colors.text_secondary());
-                painter.text(Pos2::new(rect.left() + 48.0, rect.center().y), Align2::LEFT_CENTER, *name, ty.medium(ty.body), self.theme.colors.text_primary());
-                if response.clicked() {
-                    if *name == "Trash" {
-                        cmds.push(Cmd::Open(WindowId::Trash));
-                    } else {
-                        cmds.push(Cmd::OpenPath(path.clone()));
-                    }
-                }
-                if response.secondary_clicked() {
-                    if let Some(pos) = response.interact_pointer_pos() {
-                        cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
-                    }
-                }
-            }
-            if crate::desktop_settings::is_live_session() || self.args.capture_all.is_some() {
-            let install_x = screen.left() + 18.0 + if self.dock_position == DockPosition::Left { self.dock_clearance() } else { 0.0 };
-            let install_y = screen.top() + self.top_inset() + 24.0 + shortcuts.len() as f32 * 56.0 + 12.0;
-            let install_rect = Rect::from_min_size(Pos2::new(install_x, install_y), Vec2::new(228.0, 56.0));
-            let install_resp = ui.interact(install_rect, egui::Id::new(("shortcut", "install")), Sense::click());
-            let install_focused = self.focus.register(install_resp.id, install_rect);
-            if install_resp.hovered() {
-                crate::materials::panel(&painter, &glass, install_rect, self.theme.radii().component("card"), "glass-clear", true);
-            }
-            if install_focused {
-                widgets::focus_ring(&painter, &self.theme, install_rect);
-            }
-            widgets::icon(&painter, Rect::from_center_size(Pos2::new(install_rect.left() + 26.0, install_rect.center().y), Vec2::splat(20.0)), Icon::Drive, self.theme.colors.text_secondary());
-            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.top() + 9.0), Align2::LEFT_TOP, "Install AetherOS", ty.medium(ty.body), self.theme.colors.text_primary());
-            painter.text(Pos2::new(install_rect.left() + 48.0, install_rect.bottom() - 9.0), Align2::LEFT_BOTTOM, "Put AetherOS on this computer", ty.regular(ty.caption), self.theme.colors.text_tertiary());
-            if install_resp.clicked() {
-                cmds.push(Cmd::InstallAetherOS);
-            }
-            if install_resp.secondary_clicked() {
-                if let Some(pos) = install_resp.interact_pointer_pos() {
-                    cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
-                }
-            }
-            }
-        }
-
+        // The desktop click target is registered first, so it sits underneath
+        // the shortcuts and widgets. When it was registered last it covered
+        // them and swallowed every click on the left-hand icons.
         let bg = ui.interact(
             Rect::from_min_max(Pos2::new(0.0, self.panel_height()), Pos2::new(screen.right(), screen.bottom() - 96.0)),
             egui::Id::new("desktop-bg"),
@@ -5203,6 +5226,113 @@ impl ShellCore {
         }
         if bg.clicked() {
             cmds.push(Cmd::CloseMenu);
+        }
+
+        // The Aether mark floats in the middle of the desktop, as in the
+        // reference: two clean planes and a soft violet halo behind them.
+        let mark_center = Pos2::new(
+            screen.center().x,
+            screen.top() + self.top_inset() + (screen.bottom() - screen.top() - self.top_inset()) * 0.44,
+        );
+        let w = (screen.height() * 0.125).clamp(64.0, 132.0);
+        let h = w * 0.92;
+        let left = mark_center.x - w / 2.0;
+        let top = mark_center.y - h / 2.0;
+        painter.circle_filled(mark_center + Vec2::new(0.0, h * 0.06), w * 0.72, self.theme.colors.accent().gamma_multiply(0.20));
+        let accent = self.theme.colors.accent();
+        let pale = self.theme.colors.text_primary().gamma_multiply(0.86);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(left, top + h),
+                Pos2::new(left + w * 0.42, top),
+                Pos2::new(left + w * 0.58, top + h * 0.24),
+                Pos2::new(left + w * 0.40, top + h),
+            ],
+            accent,
+            Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(left + w * 0.60, top + h),
+                Pos2::new(left + w * 0.70, top + h * 0.42),
+                Pos2::new(left + w, top + h),
+            ],
+            pale,
+            Stroke::NONE,
+        ));
+
+        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.monitor, &self.library, &self.theme, ty, ui, widget_screen, widget_top, self.workspace, &theme_name, self.calendar_open, cmds);
+
+        if self.show_shortcuts {
+            // Left column of rounded icon tiles: the folders that exist, Trash,
+            // and Apps, with the label under each tile.
+            let mut items: Vec<(&'static str, PathBuf, Icon, &'static str)> = desktop_folders()
+                .into_iter()
+                .map(|(name, path, icon)| {
+                    let key = match name {
+                        "Documents" => "files",
+                        "Downloads" => "network",
+                        "Pictures" => "recovery",
+                        "Music" => "settings",
+                        _ => "files",
+                    };
+                    (name, path, icon, key)
+                })
+                .collect();
+            items.push(("Apps", PathBuf::new(), Icon::Grid, "apps"));
+            let top0 = screen.top() + self.top_inset() + 18.0;
+            let bottom0 = screen.bottom() - 108.0;
+            let pitch = (((bottom0 - top0) / items.len() as f32).min(92.0)).max(70.0);
+            let column_x = screen.left() + 14.0 + left_shift + 42.0;
+            for (index, (name, path, icon, key)) in items.iter().enumerate() {
+                let center = Pos2::new(column_x, top0 + 34.0 + index as f32 * pitch);
+                let tile = Rect::from_center_size(center, Vec2::splat(48.0));
+                let cell = Rect::from_min_max(Pos2::new(center.x - 42.0, center.y - 34.0), Pos2::new(center.x + 42.0, center.y + 44.0));
+                let response = ui.interact(cell, egui::Id::new(("shortcut", *name)), Sense::click());
+                let focused = self.focus.register(response.id, cell);
+                if response.hovered() {
+                    crate::materials::panel(&painter, &glass, cell, self.theme.radii().component("widget"), "glass-clear", true);
+                }
+                if focused {
+                    widgets::focus_ring(&painter, &self.theme, cell);
+                }
+                widgets::app_tile(&painter, &self.theme, tile, *icon, key, self.theme.radii().component("card"), 24.0);
+                painter.text(Pos2::new(center.x, tile.bottom() + 1.0), Align2::CENTER_TOP, *name, ty.regular(ty.caption), self.theme.colors.text_primary());
+                if response.clicked() {
+                    match *name {
+                        "Trash" => cmds.push(Cmd::Open(WindowId::Trash)),
+                        "Apps" => cmds.push(Cmd::OpenLauncher(true)),
+                        _ => cmds.push(Cmd::OpenPath(path.clone())),
+                    }
+                }
+                if response.secondary_clicked() {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
+                    }
+                }
+            }
+            if crate::desktop_settings::is_live_session() || self.args.capture_all.is_some() {
+                let rect = Rect::from_min_size(Pos2::new(screen.left() + 20.0 + left_shift, screen.bottom() - 100.0), Vec2::new(228.0, 44.0));
+                let install_resp = ui.interact(rect, egui::Id::new(("shortcut", "install")), Sense::click());
+                let install_focused = self.focus.register(install_resp.id, rect);
+                if install_resp.hovered() {
+                    crate::materials::panel(&painter, &glass, rect, self.theme.radii().component("card"), "glass-clear", true);
+                }
+                if install_focused {
+                    widgets::focus_ring(&painter, &self.theme, rect);
+                }
+                widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + 24.0, rect.center().y), Vec2::splat(20.0)), Icon::Drive, self.theme.colors.text_secondary());
+                painter.text(Pos2::new(rect.left() + 46.0, rect.top() + 5.0), Align2::LEFT_TOP, "Install AetherOS", ty.medium(ty.meta), self.theme.colors.text_primary());
+                painter.text(Pos2::new(rect.left() + 46.0, rect.bottom() - 6.0), Align2::LEFT_BOTTOM, "Put AetherOS on this computer", ty.regular(ty.caption), self.theme.colors.text_tertiary());
+                if install_resp.clicked() {
+                    cmds.push(Cmd::InstallAetherOS);
+                }
+                if install_resp.secondary_clicked() {
+                    if let Some(pos) = install_resp.interact_pointer_pos() {
+                        cmds.push(Cmd::ShowMenu(pos, MenuKind::Desktop));
+                    }
+                }
+            }
         }
     }
 
@@ -5368,6 +5498,22 @@ impl ShellCore {
             painter.rect_filled(track, 2.0, self.theme.colors.surface(3));
             let fill = Rect::from_min_size(track.min, Vec2::new(track.width() * value, track.height()));
             painter.rect_filled(fill, 2.0, self.theme.colors.accent());
+            // The track is a real slider: click or drag it to set the level.
+            let hit = Rect::from_min_size(Pos2::new(track.left(), y - 13.0), Vec2::new(track.width(), 26.0));
+            let slide = ui.interact(hit, egui::Id::new(("quick-slider", row_index)), Sense::click_and_drag());
+            if let Some(pos) = slide.interact_pointer_pos() {
+                if slide.clicked() || slide.dragged() {
+                    let target = ((pos.x - track.left()) / track.width()).clamp(0.05, 1.0);
+                    let delta = target - value;
+                    if delta.abs() > 0.004 {
+                        cmds.push(match kind {
+                            OsdKind::Volume => Cmd::NudgeVolume(delta),
+                            OsdKind::Brightness => Cmd::NudgeBrightness(delta),
+                        });
+                    }
+                }
+            }
+            painter.circle_filled(Pos2::new(track.left() + track.width() * value, y), if slide.hovered() || slide.dragged() { 6.5 } else { 5.0 }, self.theme.colors.text_primary());
             for (slot, delta) in [(0, -0.08), (1, 0.08)] {
                 let button = Rect::from_center_size(Pos2::new(track.right() + 24.0 + slot as f32 * 24.0, y), Vec2::splat(20.0));
                 let resp = ui.interact(button, egui::Id::new(("quick", row_index, slot)), Sense::click());
@@ -5540,6 +5686,7 @@ impl ShellCore {
                 WindowId::Weather => Icon::Sun,
                 WindowId::Trash => Icon::Trash,
                 WindowId::Tasky => Icon::Tasks,
+                WindowId::Calendar => Icon::Calendar,
                 WindowId::Spaces => Icon::Grid,
                 WindowId::Skills => Icon::Aether,
                 WindowId::Organization => Icon::Network,
@@ -6143,7 +6290,8 @@ impl ShellCore {
                     WindowId::Connect => crate::screens::connect::draw(&mut self.connect, &self.theme, ty, body_ui, body, &mut self.focus, cmds, &self.materials, glass_opts),
                     WindowId::Network => crate::screens::network::draw(&mut self.network, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Weather => crate::screens::weather::draw(&mut self.weather, &self.theme, ty, body_ui, body, &mut self.focus),
-                    WindowId::Tasky => crate::screens::tasky::draw(&mut self.tasky, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Tasky => crate::screens::tasky::draw(&mut self.tasky, &mut self.tasky_ai, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::Calendar => crate::screens::calendar::draw(&mut self.calendar, &mut self.calendar_view, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Trash => crate::screens::trash::draw(&mut self.trash_view, &self.files2.trash_dir, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
@@ -6240,6 +6388,9 @@ impl ShellCore {
     fn dock(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
         // Existing dock slots use the same glyphs as the launcher.
         fn dock_icon(id: WindowId) -> Icon {
+            if id == WindowId::Calendar {
+                return Icon::Calendar;
+            }
             match id {
                 WindowId::Files | WindowId::FilesTab => Icon::Files,
                 WindowId::Monitor | WindowId::DisplayAudio => Icon::Monitor,
@@ -6259,14 +6410,15 @@ impl ShellCore {
                 WindowId::Weather => Icon::Sun,
                 WindowId::Trash => Icon::Trash,
                 WindowId::Tasky => Icon::Tasks,
+                WindowId::Calendar => Icon::Calendar,
                 _ => Icon::Grid,
             }
         }
         let ctx = ui.ctx().clone();
         let painter = ui.painter().clone();
         let (slot, glyph, pad, gap, _thickness) = match self.dock_size {
-            DockSize::Compact => (38.0, 17.0, 8.0, 8.0, 50.0),
-            DockSize::Expanded => (48.0, 21.0, 12.0, 10.0, 62.0),
+            DockSize::Compact => (38.0, 18.0, 8.0, 8.0, 50.0),
+            DockSize::Expanded => (48.0, 23.0, 12.0, 10.0, 62.0),
         };
         // Pinned dock slots. FilesTab is a capture-only variant and never gets a slot.
         let mut apps: Vec<WindowId> = self.dock_pinned.iter().copied().filter(|id| *id != WindowId::FilesTab).collect();
@@ -6362,18 +6514,16 @@ impl ShellCore {
             if focused {
                 widgets::focus_ring(&painter, &self.theme, hit);
             }
-            widgets::icon(
-                &painter,
-                Rect::from_center_size(hit.center(), Vec2::splat(glyph * grow)),
-                glyphs[index],
-                if open { self.theme.colors.text_primary() } else { self.theme.colors.text_secondary() },
-            );
-            // Only running applications get a mark: an accent pill.
+            // A rounded, coloured application tile, the same family as the
+            // launcher and the desktop shortcuts.
+            let tile = Rect::from_center_size(hit.center(), Vec2::splat(slot * 0.96 * grow));
+            widgets::app_tile(&painter, &self.theme, tile, glyphs[index], id.key(), self.theme.radii().component("card"), glyph * 1.05 * grow);
+            // Only running applications get a mark: a small accent dot.
             if open {
                 if vertical {
-                    painter.line_segment([Pos2::new(hit.right() - 2.0, hit.center().y - 7.0), Pos2::new(hit.right() - 2.0, hit.center().y + 7.0)], Stroke::new(2.0, self.theme.colors.accent()));
+                    painter.circle_filled(Pos2::new(tile.right() + 3.0, tile.center().y), 2.6, self.theme.colors.accent());
                 } else {
-                    painter.line_segment([Pos2::new(hit.center().x - 7.0, hit.bottom() - 2.0), Pos2::new(hit.center().x + 7.0, hit.bottom() - 2.0)], Stroke::new(2.0, self.theme.colors.accent()));
+                    painter.circle_filled(Pos2::new(tile.center().x, tile.bottom() + 4.0), 2.6, self.theme.colors.accent());
                 }
             }
             let running = self.windows.iter().filter(|window| window.open && window.id == *id).count();

@@ -155,7 +155,7 @@ shell/target/release/aether-shell.exe --glass-status         # blur request vs s
 python scripts/measure-contrast.py --write design/renders/live/CONTRAST.md
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/measure-shell-idle.ps1
 bash scripts/measure-memory.sh 19 current      # cold, multitasking, idle and the process tree -> design/renders/perf/MEMORY.md
-bash scripts/lint-design.sh         # 195 contrast/scale/type/radius checks -> PASS
+bash scripts/lint-design.sh         # 208 contrast/scale/type/radius checks -> PASS
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK

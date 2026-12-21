@@ -355,6 +355,57 @@ def cmd_audit(rt: Runtime, args, ui) -> int:
     return EXIT_OK
 
 
+def cmd_serve(rt: Runtime, args, ui) -> int:
+    """Serve the local GGUF model on loopback for the desktop shell.
+
+    Tasky's AI Planner and AI Meeting Summary and the Assistant panel call
+    http://127.0.0.1:8137/completion. Nothing leaves the machine: the server
+    binds to loopback only.
+    """
+    import shutil
+    from pathlib import Path
+
+    from .local_server import LOCAL_SERVER_BINARY, MODEL_DIR, MODEL_FILE, ServerProcess
+
+    override_bin = os.environ.get("AETHER_LLAMA_SERVER", "")
+    binary = Path(override_bin) if override_bin else LOCAL_SERVER_BINARY
+    if not binary.exists():
+        found = shutil.which("llama-server")
+        if found:
+            binary = Path(found)
+    if not binary.exists():
+        _out(ui.danger(f"llama-server not found at {binary} and not on PATH."))
+        _out("Put the llama.cpp server binary there, or set AETHER_LLAMA_SERVER=/path/to/llama-server.")
+        return 1
+    override_model = os.environ.get("AETHER_AI_MODEL", "")
+    model = Path(override_model) if override_model else MODEL_FILE
+    if not model.exists():
+        candidates = sorted(MODEL_DIR.glob("*.gguf")) + sorted((Path(__file__).resolve().parents[1] / "models").glob("*.gguf"))
+        model = candidates[0] if candidates else model
+    if not model.exists():
+        _out(ui.danger(f"no GGUF model found (expected {MODEL_FILE.name} in {MODEL_DIR})."))
+        _out("Put a model in that folder, or set AETHER_AI_MODEL=/path/to/model.gguf.")
+        return 1
+    port = args.port
+    _out(f"serving {model.name} on http://127.0.0.1:{port} (loopback only)")
+    _out(ui.muted("Tasky AI and the Assistant connect to this endpoint. Press Ctrl+C to stop."))
+    server = ServerProcess(binary=binary, model=model, port=port)
+    try:
+        server.start()
+    except InferenceUnavailable as exc:
+        _out(ui.danger(f"local inference unavailable: {exc}"))
+        return EXIT_DENIED
+    try:
+        proc = server.proc
+        while proc is not None and proc.poll() is None:
+            time.sleep(0.4)
+    except KeyboardInterrupt:
+        _out(ui.muted("stopping local model server"))
+    finally:
+        server.stop()
+    return EXIT_OK
+
+
 def cmd_model(rt: Runtime, args, ui) -> int:
     if args.model_action == "list":
         available = rt.models.available()
@@ -441,6 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     mo.add_argument("model_action", choices=["list", "verify", "status"])
     mo.add_argument("key", nargs="?", default="")
 
+    sv = sub.add_parser("serve", help="serve the local model on 127.0.0.1 for the desktop shell")
+    sv.add_argument("--port", type=int, default=8137)
+
     return p
 
 
@@ -463,6 +517,7 @@ COMMANDS = {
     "memory": cmd_memory,
     "audit": cmd_audit,
     "model": cmd_model,
+    "serve": cmd_serve,
 }
 
 

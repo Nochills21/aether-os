@@ -50,6 +50,8 @@ pub enum Icon {
     Globe,
     /// A to-do list: a ticked box.
     Tasks,
+    /// A month calendar page.
+    Calendar,
 }
 
 /// Stroke geometry on a 16 x 16 grid, so every glyph shares one optical weight.
@@ -353,7 +355,56 @@ pub fn icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             }
             line(8.0, 2.0, 8.0, 8.2);
         }
+        Icon::Calendar => {
+            // Month page: two binder ticks, a header rule and one marked day.
+            boxed(2.5, 3.5, 13.5, 13.5);
+            line(2.5, 6.5, 13.5, 6.5);
+            line(5.5, 2.0, 5.5, 4.5);
+            line(10.5, 2.0, 10.5, 4.5);
+            p.rect_filled(Rect::from_min_max(r(6.4, 8.8), r(9.6, 11.6)), Stroke::NONE.width, color);
+        }
     }
+}
+
+/// Tile colour for an application icon. These are decorative tokens
+/// (`app-*`); text and state never use them.
+pub fn app_color(theme: &Theme, key: &str) -> Color32 {
+    match key {
+        "files" | "files-tab" | "dev" | "spaces" | "trash" => theme.colors.get("app-blue"),
+        "browser" | "settings" | "assistant" | "skills" | "hub" => theme.colors.get("app-violet"),
+        "network" | "connect" | "timeline" => theme.colors.get("app-teal"),
+        "display" | "weather" | "hardware" => theme.colors.get("app-amber"),
+        "recovery" | "gaming" | "calendar" => theme.colors.get("app-rose"),
+        "monitor" | "power" | "tasky" => theme.colors.get("app-green"),
+        "terminal" | "apps" => theme.colors.surface(4),
+        _ => theme.colors.accent(),
+    }
+}
+
+/// Ink that sits on an application tile: white on colour, primary text on the
+/// dark terminal tile. Derived from tokens only.
+pub fn app_ink(theme: &Theme, key: &str) -> Color32 {
+    if key == "terminal" || key == "apps" {
+        theme.colors.text_primary()
+    } else {
+        theme.colors.on_accent()
+    }
+}
+
+/// A rounded, coloured application tile with one glyph centred inside it.
+/// Shared by the dock, the launcher and the desktop shortcuts so all three
+/// read as the same icon family.
+pub fn app_tile(p: &Painter, theme: &Theme, rect: Rect, glyph: Icon, key: &str, radius: f32, glyph_size: f32) {
+    let fill = app_color(theme, key);
+    p.rect_filled(rect, radius, fill);
+    // Soft top light so the tile reads as a rounded key, not a flat square.
+    let sheen = Rect::from_min_size(
+        rect.min + Vec2::new(rect.width() * 0.16, 1.5),
+        Vec2::new(rect.width() * 0.68, rect.height() * 0.36),
+    );
+    p.rect_filled(sheen, radius * 0.8, theme.colors.on_accent().gamma_multiply(0.12));
+    p.rect_stroke(rect, radius, Stroke::new(1.0, theme.colors.on_accent().gamma_multiply(0.20)));
+    icon(p, Rect::from_center_size(rect.center(), Vec2::splat(glyph_size)), glyph, app_ink(theme, key));
 }
 
 /// Tab order and the visible ring. Every custom control registers here in draw

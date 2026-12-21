@@ -44,7 +44,7 @@ Verified on this host (files + live runs):
   5 skipped; 0 fail, 0 error).
   `ai/.runtime/manifest.json` records the pinned llama.cpp b13004 + Qwen2.5-1.5B Q4_K_M runtime.
 - Aether Core 0.6B smoke pipeline: Qwen3-0.6B base verified, 2-step LoRA smoke PASS.
-- Design lint: 195 checks, 0 warnings.
+- Design lint: 208 checks, 0 warnings.
 - Roadmap checker: 23 specifications, 131 paths.
 - `tests/run-all.sh`: 31 passed, 0 failed, 1 skipped after the Secure Boot signing follow-up (2 AI symlink tests skipped on Windows; B11 recorded 30 passed, 0 failed, 0 skipped; B10 recorded 30 passed, 0 failed, 0 skipped; B9 recorded 30 passed, 0 failed, 0 skipped; B8 recorded 29 passed; B6 recorded 28 passed; B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; shellcheck 0.12.0 installed and passing).
 - `python tests/check_counts.py`: PASS, 46 claims over 16 files. A perturbed

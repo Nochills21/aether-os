@@ -32,7 +32,7 @@ pub enum Entry {
 }
 
 /// Aether's own applications, in the order the launcher shows them.
-pub const SHELL_APPS: [WindowId; 20] = [
+pub const SHELL_APPS: [WindowId; 21] = [
     WindowId::Browser,
     WindowId::Files,
     WindowId::Settings,
@@ -47,6 +47,7 @@ pub const SHELL_APPS: [WindowId; 20] = [
     WindowId::Assistant,
     WindowId::Weather,
     WindowId::Tasky,
+    WindowId::Calendar,
     WindowId::Connect,
     WindowId::Spaces,
     WindowId::Timeline,
@@ -75,6 +76,7 @@ pub fn shell_icon(id: WindowId) -> Icon {
         WindowId::Weather => Icon::Sun,
         WindowId::Trash => Icon::Trash,
         WindowId::Tasky => Icon::Tasks,
+        WindowId::Calendar => Icon::Calendar,
     }
 }
 
@@ -314,8 +316,9 @@ pub fn draw(
                 let icon_rect = Rect::from_center_size(Pos2::new(cell.center().x, cell.top() + 32.0), Vec2::splat(44.0));
                 let (name, tip) = match entry {
                     Entry::Shell(id) => {
-                        painter.rect_filled(icon_rect, 12.0, theme.colors.accent_muted());
-                        widgets::icon(painter, icon_rect.shrink(11.0), shell_icon(*id), theme.colors.accent());
+                        // The same coloured tile as the dock and the desktop
+                        // shortcuts, so one app has one face everywhere.
+                        widgets::app_tile(painter, theme, icon_rect, shell_icon(*id), id.key(), theme.radii().component("card"), 24.0);
                         (id.app_name().to_string(), id.app_name().to_string())
                     }
                     Entry::Setting(i) => {

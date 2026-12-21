@@ -111,7 +111,7 @@ early implementation, not as Release 1 scope.
 
 | Milestone | Scope | Hard dependencies | State |
 | --- | --- | --- | --- |
-| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (195 lint checks; 680 shell tests; design proofs generated) |
+| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (208 lint checks; 720 shell tests; design proofs generated) |
 | M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **PARTIAL** — B2 17 Dec 2026 QEMU/KVM: clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…` built (`--no-cosmic`), final ISO boots to desktop under UEFI and BIOS, session/wizard/lock screen and `nomodeset` failure path exercised; B8 18 Dec 2026 QEMU/KVM on the repacked ISO `c6376d7f…`: text installer GPT/ESP/ext4 and LUKS2 layouts, installed disk boots to greetd/agreety desktop under OVMF (best-effort BIOS too), live persistence, rescue entry and live desktop; Secure Boot signing follow-up (19 Dec 2026): vendor chain verified, AetherOS MOK + Ed25519 release signatures added to a signed copy, QEMU OVMF Secure Boot passed on unsigned baseline and signed copy; btrfs layout, COSMIC, physical Secure Boot/MOK enrolment and physical boot not done |
 | M2 — Security and recovery layer | AppArmor/bubblewrap/portals, sysupdate A/B, snapper, recovery hooks | M1 | **BLOCKED** |
 | M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; Aether shell under cage **PASS in QEMU** (17 Dec 2026 B2: UEFI/BIOS desktop + wizard, lock screen); COSMIC session **BLOCKED** (not built) |
@@ -309,11 +309,11 @@ results refreshed 17 December 2026 after B1.
 | Command | Result |
 | --- | --- |
 | `cargo build --release` (in `shell/`) | exit 0 |
-| `cargo test --tests` (in `shell/`) | **680 passed, 0 failed** across 24 binaries, including 25 organization, 26 builder and 8 store parser tests |
+| `cargo test --tests` (in `shell/`) | **720 passed, 0 failed** across 24 binaries, including 25 organization, 26 builder and 8 store parser tests |
 | `aether-shell --test-organization` | 111 checks, 0 failures |
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
-| `bash scripts/lint-design.sh` | 195 checks, 0 warnings, **PASS** |
+| `bash scripts/lint-design.sh` | 208 checks, 0 warnings, **PASS** |
 | `bash tests/run-all.sh` | **30 passed, 0 failed, 0 skipped** after B9 (B8 recorded 29, B6 recorded 28, B4 recorded 27 passed with 1 skipped; B1/B2 recorded 25 before the blueprint test; B3 recorded 26; ShellCheck 0.12.0 installed and passing; no section skipped on this run; documented-count check green) |
 | `python tests/test_rescue.py` | 13 tests pass (B6): rescue script, systemd unit, greetd drop-in, bootloader hook simulation, boot-asset/ISO checks, Recovery window link and docs |
 | `bash scripts/check-boot-assets.sh` | 129 passed, 0 failed (B6): adds rescue script, unit, drop-in, hook, boot entries and bounded doctor log export |

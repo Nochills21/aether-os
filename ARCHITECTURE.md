@@ -215,7 +215,7 @@ blocker in `MISSION_LOG.md`.
 | Maintained kernel | Debian 6.12 LTS | chosen, NOT TESTED |
 | Wayland desktop, floating, snapping, tiling | cosmic-comp | designed, NOT TESTED |
 | Taskbar/Dock, launcher, workspaces, notifications, control centre, lockscreen | cosmic-panel, cosmic-launcher, cosmic-notifications, cosmic-settings, cosmic-session lock | designed, NOT TESTED |
-| Dark/Light unified design | theme.toml + generator + linter | **PASS (lint 195 checks, generator tests, layout proofs)** |
+| Dark/Light unified design | theme.toml + generator + linter | **PASS (lint 208 checks, generator tests, layout proofs)** |
 | File Explorer, Settings, System Monitor, real backends | cosmic-files, cosmic-settings, cosmic-system-monitor | designed, NOT TESTED |
 | Sandboxing and secure update/recovery | Flatpak+bwrap+portals, sysupdate, snapper | designed, portal gap documented |
 | Aether AI V1 | llama.cpp + aether-ai + panel | control plane IMPLEMENTED and TESTED (143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent). Windows 11 with fetched runtime and no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped. Real inference verified on Windows; Linux inference path, daemon and AppArmor NOT TESTED |

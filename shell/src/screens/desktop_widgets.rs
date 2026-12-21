@@ -1,16 +1,19 @@
-//! Desktop widget painting (mission 45).
+//! Desktop widget painting (mission 45, restyled for the Aether Violet
+//! reference).
 //!
 //! Widgets draw from live data the shell owns: the clock from the local time,
-//! the system widget from the latest health sample, shortcuts from library
-//! favourites. In arrange mode a widget can be selected, moved by dragging and
-//! removed with its corner button.
+//! the calendar from the month grid, the system widget from the latest health
+//! sample, shortcuts from library favourites. In arrange mode a widget can be
+//! selected, moved by dragging and removed with its corner button. Outside
+//! arrange mode, clicking the clock or calendar opens the calendar panel and
+//! clicking the monitor opens System Monitor.
 
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Ui, Vec2};
 
 use crate::app::Cmd;
 use crate::fonts::Type;
-use crate::screens::monitor::MonitorState;
 use crate::library::Library;
+use crate::screens::monitor::MonitorState;
 use crate::tokens::Theme;
 use crate::widgets_system::{WidgetKind, Widgets, GRID_COLS, GRID_ROWS};
 
@@ -26,9 +29,10 @@ pub fn draw(
     panel: f32,
     workspace: usize,
     theme_name: &str,
+    calendar_open: bool,
     cmds: &mut Vec<Cmd>,
 ) {
-    let area = Rect::from_min_max(Pos2::new(screen.left() + 28.0, screen.top() + panel + 28.0), Pos2::new(screen.right() - 28.0, screen.bottom() - 132.0));
+    let area = Rect::from_min_max(Pos2::new(screen.left() + 28.0, screen.top() + panel + 24.0), Pos2::new(screen.right() - 24.0, screen.bottom() - 124.0));
     if area.width() < 120.0 || area.height() < 80.0 || widgets.items().is_empty() {
         return;
     }
@@ -36,16 +40,23 @@ pub fn draw(
     let cell_h = area.height() / GRID_ROWS as f32;
     let painter = ui.painter().clone();
     let now = chrono::Local::now();
+    let radius = theme.radii().component("widget");
 
     let mut remove: Option<u64> = None;
     let mut open_app: Option<String> = None;
+    let mut open_calendar = false;
+    let mut open_monitor = false;
     let items: Vec<crate::widgets_system::Widget> = widgets.items().to_vec();
     for widget in &items {
-        let rect = Rect::from_min_size(Pos2::new(area.left() + widget.x as f32 * cell_w, area.top() + widget.y as f32 * cell_h), Vec2::new(widget.w as f32 * cell_w - 8.0, widget.h as f32 * cell_h - 8.0));
+        let rect = Rect::from_min_size(
+            Pos2::new(area.left() + widget.x as f32 * cell_w, area.top() + widget.y as f32 * cell_h),
+            Vec2::new(widget.w as f32 * cell_w - 10.0, widget.h as f32 * cell_h - 10.0),
+        );
         if rect.width() < 40.0 || rect.height() < 30.0 {
             continue;
         }
-        let resp = ui.interact(rect, egui::Id::new(("desktop-widget", widget.id)), if widgets.editing { Sense::click_and_drag() } else { Sense::hover() });
+        let sense = if widgets.editing { Sense::click_and_drag() } else { Sense::click() };
+        let resp = ui.interact(rect, egui::Id::new(("desktop-widget", widget.id)), sense);
         if widgets.editing && resp.clicked() {
             widgets.selected = Some(widget.id);
         }
@@ -60,43 +71,57 @@ pub fn draw(
                     ui.ctx().request_repaint();
                 }
             }
+        } else if !widgets.editing && resp.clicked() {
+            match widget.kind {
+                WidgetKind::Clock | WidgetKind::Calendar => open_calendar = true,
+                WidgetKind::Monitor => open_monitor = true,
+                _ => {}
+            }
         }
         let selected = widgets.selected == Some(widget.id);
-        painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1).gamma_multiply(0.92));
-        painter.rect_stroke(rect, theme.radii().component("card"), egui::Stroke::new(1.0, if selected && widgets.editing { theme.colors.accent() } else { theme.colors.border_subtle() }));
-        let pad = 12.0;
+        // Frosted card: navy glass with a fine lavender rim and a top sheen.
+        painter.rect_filled(rect, radius, theme.colors.surface(2).gamma_multiply(if widgets.editing { 0.92 } else { 0.80 }));
+        painter.line_segment(
+            [Pos2::new(rect.left() + radius, rect.top() + 1.0), Pos2::new(rect.right() - radius, rect.top() + 1.0)],
+            egui::Stroke::new(1.0, theme.colors.text_primary().gamma_multiply(0.16)),
+        );
+        let border = if (selected && widgets.editing) || (calendar_open && matches!(widget.kind, WidgetKind::Clock | WidgetKind::Calendar)) {
+            theme.colors.accent().gamma_multiply(0.80)
+        } else {
+            theme.colors.text_primary().gamma_multiply(0.14)
+        };
+        painter.rect_stroke(rect, radius, egui::Stroke::new(1.0, border));
+        let pad = 14.0;
         let mut y = rect.top() + pad;
-        let title = widget.kind.label();
-        painter.text(Pos2::new(rect.left() + pad, y), Align2::LEFT_TOP, title, ty.medium(ty.meta), theme.colors.text_tertiary());
-        y += 18.0;
         match widget.kind {
             WidgetKind::Clock => {
-                let big = ty.semibold(rect.height().min(64.0) * 0.42 + 12.0);
-                let time = painter.text(Pos2::new(rect.left() + pad, y + 4.0), Align2::LEFT_TOP, now.format("%H:%M").to_string(), big, theme.colors.text_primary());
-                // The date sits under the time, never on it, however short the card is.
-                let date_y = (rect.bottom() - 26.0).max(time.bottom() + 2.0 + ty.caption);
-                painter.text(Pos2::new(rect.left() + pad, date_y), Align2::LEFT_BOTTOM, now.format("%a %d %b").to_string(), ty.regular(ty.caption), theme.colors.text_secondary());
+                // Big time and one date line, like the reference: no caption.
+                let big = ty.semibold((rect.height() * 0.42).clamp(24.0, 46.0));
+                let time = painter.text(Pos2::new(rect.left() + pad, rect.top() + pad - 6.0), Align2::LEFT_TOP, now.format("%H:%M").to_string(), big, theme.colors.text_primary());
+                let date_y = (time.bottom() + 0.0).min(rect.bottom() - pad - ty.body);
+                painter.text(Pos2::new(rect.left() + pad, date_y), Align2::LEFT_TOP, now.format("%a, %-d %B").to_string(), ty.regular(ty.body), theme.colors.text_secondary());
             }
             WidgetKind::Calendar => {
                 use chrono::Datelike;
                 let today = now.day();
-                painter.text(Pos2::new(rect.right() - pad, rect.top() + pad), Align2::RIGHT_TOP, now.format("%B %Y").to_string(), ty.regular(ty.meta), theme.colors.text_secondary());
+                painter.text(Pos2::new(rect.left() + pad, rect.top() + pad - 2.0), Align2::LEFT_TOP, now.format("%B %Y").to_string(), ty.medium(ty.body), theme.colors.text_primary());
+                let header_y = rect.top() + pad + 26.0;
+                let cell = (rect.width() - pad * 2.0) / 7.0;
                 let first = now.date_naive().with_day(1).unwrap_or(now.date_naive());
                 let offset = first.weekday().num_days_from_monday() as usize;
                 let next = if first.month() == 12 { chrono::NaiveDate::from_ymd_opt(first.year() + 1, 1, 1) } else { chrono::NaiveDate::from_ymd_opt(first.year(), first.month() + 1, 1) };
                 let days = next.map(|n| (n - first).num_days() as u32).unwrap_or(30);
-                let cell = (rect.width() - pad * 2.0) / 7.0;
                 let rows = ((offset as u32 + days + 6) / 7) as f32;
-                let row_h = ((rect.bottom() - pad - y - 16.0) / rows).clamp(12.0, 22.0);
-                for (i, name) in ["M", "T", "W", "T", "F", "S", "S"].iter().enumerate() {
-                    painter.text(Pos2::new(rect.left() + pad + (i as f32 + 0.5) * cell, y), Align2::CENTER_TOP, *name, ty.regular(ty.meta), theme.colors.text_tertiary());
+                let row_h = ((rect.bottom() - pad - header_y - 14.0) / rows).clamp(14.0, 24.0);
+                for (i, name) in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].iter().enumerate() {
+                    painter.text(Pos2::new(rect.left() + pad + (i as f32 + 0.5) * cell, header_y), Align2::CENTER_TOP, *name, ty.regular(ty.caption), theme.colors.text_tertiary());
                 }
-                let start = y + 18.0;
+                let start = header_y + 20.0;
                 for day in 1..=days {
                     let slot = offset + day as usize - 1;
                     let center = Pos2::new(rect.left() + pad + ((slot % 7) as f32 + 0.5) * cell, start + (slot / 7) as f32 * row_h + row_h / 2.0);
                     if day == today {
-                        painter.circle_filled(center, (row_h / 2.0).min(cell / 2.0) - 1.0, theme.colors.accent());
+                        painter.circle_filled(center, (row_h / 2.0).min(cell / 2.0) - 2.0, theme.colors.accent());
                     }
                     let color = if day == today { theme.colors.on_accent() } else { theme.colors.text_secondary() };
                     painter.text(center, Align2::CENTER_CENTER, day.to_string(), ty.regular(ty.meta), color);
@@ -110,19 +135,32 @@ pub fn draw(
                 }
             }
             WidgetKind::Monitor => {
+                // "System Monitor" mark, then CPU / RAM / Disk with a coloured
+                // bar between the label and the percentage.
+                painter.circle_filled(Pos2::new(rect.left() + pad + 6.0, y + 8.0), 7.0, theme.colors.accent());
+                crate::widgets::icon(&painter, Rect::from_center_size(Pos2::new(rect.left() + pad + 6.0, y + 8.0), Vec2::splat(9.0)), crate::widgets::Icon::Monitor, theme.colors.on_accent());
+                painter.text(Pos2::new(rect.left() + pad + 18.0, y + 8.0), Align2::LEFT_CENTER, "System Monitor", ty.medium(ty.meta), theme.colors.text_primary());
+                y += 26.0;
+                let mem = monitor.mem_used as f32 / monitor.mem_total.max(1) as f32;
+                let disk = monitor.disk_used as f32 / monitor.disk_total.max(1) as f32;
                 let rows = [
-                    ("Processor", monitor.cpu / 100.0, format!("{:.0}%", monitor.cpu)),
-                    ("Memory", monitor.mem_used as f32 / monitor.mem_total.max(1) as f32, format!("{:.1} of {:.0} GB", monitor.mem_used as f64 / 1e9, monitor.mem_total as f64 / 1e9)),
-                    ("Storage", monitor.disk_used as f32 / monitor.disk_total.max(1) as f32, format!("{:.0} GB free", (monitor.disk_total.saturating_sub(monitor.disk_used)) as f64 / 1e9)),
+                    ("CPU", monitor.cpu / 100.0, format!("{:.0}%", monitor.cpu), theme.colors.accent()),
+                    ("RAM", mem, format!("{:.0}%", mem * 100.0), theme.colors.info()),
+                    ("Disk", disk, format!("{:.0}%", disk * 100.0), theme.colors.success()),
                 ];
-                let row_h = ((rect.bottom() - pad - y) / 3.0).clamp(20.0, 34.0);
-                for (label, fraction, value) in rows {
-                    painter.text(Pos2::new(rect.left() + pad, y), Align2::LEFT_TOP, label, ty.regular(ty.caption), theme.colors.text_secondary());
-                    painter.text(Pos2::new(rect.right() - pad, y), Align2::RIGHT_TOP, value, ty.regular(ty.caption), theme.colors.text_primary());
-                    let bar = Rect::from_min_size(Pos2::new(rect.left() + pad, y + row_h - 9.0), Vec2::new(rect.width() - pad * 2.0, 4.0));
-                    painter.rect_filled(bar, 2.0, theme.colors.surface(3));
-                    let fill = Rect::from_min_size(bar.min, Vec2::new(bar.width() * fraction.clamp(0.0, 1.0), bar.height()));
-                    painter.rect_filled(fill, 2.0, if fraction > 0.9 { theme.colors.warning() } else { theme.colors.accent() });
+                let row_h = ((rect.bottom() - 8.0 - y) / 3.0).clamp(18.0, 32.0);
+                for (label, fraction, value, color) in rows {
+                    let cy = y + row_h / 2.0;
+                    painter.text(Pos2::new(rect.left() + pad, cy), Align2::LEFT_CENTER, label, ty.regular(ty.meta), theme.colors.text_secondary());
+                    painter.text(Pos2::new(rect.right() - pad, cy), Align2::RIGHT_CENTER, value, ty.medium(ty.meta), theme.colors.text_primary());
+                    let left = rect.left() + pad + 44.0;
+                    let right = rect.right() - pad - 48.0;
+                    if right - left > 20.0 {
+                        let bar = Rect::from_min_size(Pos2::new(left, cy - 1.5), Vec2::new(right - left, 3.0));
+                        painter.rect_filled(bar, 2.0, theme.colors.surface(3));
+                        let fill = Rect::from_min_size(bar.min, Vec2::new(bar.width() * fraction.clamp(0.0, 1.0), bar.height()));
+                        painter.rect_filled(fill, 2.0, color);
+                    }
                     y += row_h;
                 }
             }
@@ -131,7 +169,7 @@ pub fn draw(
                 let mut x = rect.left() + pad;
                 for (id, name) in favorites {
                     let chip = Rect::from_min_size(Pos2::new(x, y), Vec2::new(rect.width() / 2.2 - 8.0, 26.0));
-                    painter.rect_filled(chip, theme.radii().component("control"), theme.colors.surface(2));
+                    painter.rect_filled(chip, theme.radii().component("control"), theme.colors.surface(3));
                     painter.text(chip.center(), Align2::CENTER_CENTER, name, ty.regular(ty.meta), theme.colors.text_secondary());
                     let resp = ui.interact(chip, egui::Id::new(("widget-app", widget.id, &id)), Sense::click());
                     if resp.clicked() {
@@ -164,6 +202,13 @@ pub fn draw(
     }
     if let Some(id) = remove {
         widgets.remove(id);
+    }
+    if open_calendar {
+        cmds.push(Cmd::ToggleCalendar(true));
+        cmds.push(Cmd::Open(crate::app::WindowId::Calendar));
+    }
+    if open_monitor {
+        cmds.push(Cmd::Open(crate::app::WindowId::Monitor));
     }
     if let Some(id) = open_app {
         if let Some(window) = crate::app::WindowId::from_key(&id) {

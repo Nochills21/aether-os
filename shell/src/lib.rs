@@ -10,6 +10,7 @@
 extern crate self as aether_shell;
 
 pub mod a11y;
+pub mod ai_client;
 pub mod apps;
 pub mod compositor;
 pub mod a11y_tree;
@@ -39,6 +40,7 @@ pub mod tokens;
 pub mod updates;
 pub mod widgets_system;
 pub mod browser;
+pub mod calendar;
 pub mod groups;
 pub mod notifications;
 pub mod observability;
@@ -58,3 +60,4 @@ pub mod organization;
 pub mod security;
 pub mod skills;
 pub mod store;
+pub mod tasky;

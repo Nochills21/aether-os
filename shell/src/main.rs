@@ -3,6 +3,7 @@
 //! parsed from `design/theme.toml`.
 
 mod activity;
+mod ai_client;
 mod a11y;
 mod apps;
 mod compositor;
@@ -47,6 +48,7 @@ mod pacing;
 mod prefs;
 mod branding;
 mod browser;
+mod calendar;
 mod hardware;
 mod power;
 mod connect;

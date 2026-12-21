@@ -3,6 +3,7 @@ pub mod desktop_widgets;
 pub mod hub;
 pub mod browser;
 pub mod builder;
+pub mod calendar;
 pub mod control;
 pub mod files;
 pub mod groups;

@@ -2,6 +2,7 @@
 //! in the middle, and the details of the selected task on the right (or in
 //! place of the list when the window is narrow).
 
+use crate::ai_client::{self, Job};
 use crate::fonts::Type;
 use crate::tasky::{self, Repeat, Tasky, Unit, View};
 use crate::tokens::Theme;
@@ -13,7 +14,38 @@ const SIDEBAR_W: f32 = 196.0;
 const ROW_H: f32 = 46.0;
 const DETAIL_W: f32 = 330.0;
 
-pub fn draw(tasky: &mut Tasky, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect, focus: &mut Focus) {
+/// State of the two local-AI views. Requests run on a worker thread, so the
+/// window keeps painting while the model writes, and every result here comes
+/// from a real answer or a real error from the local server.
+pub struct AiState {
+    pub planner_job: Option<Job>,
+    pub meeting_job: Option<Job>,
+    pub planner_result: Option<String>,
+    pub meeting_result: Option<String>,
+    pub planner_error: Option<String>,
+    pub meeting_error: Option<String>,
+    /// Meeting notes or transcript typed or pasted by the person.
+    pub meeting: String,
+    /// How many action items the last click added to Tasky.
+    pub added: Option<usize>,
+}
+
+impl Default for AiState {
+    fn default() -> Self {
+        Self {
+            planner_job: None,
+            meeting_job: None,
+            planner_result: None,
+            meeting_result: None,
+            planner_error: None,
+            meeting_error: None,
+            meeting: String::new(),
+            added: None,
+        }
+    }
+}
+
+pub fn draw(tasky: &mut Tasky, ai: &mut AiState, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect, focus: &mut Focus) {
     let painter = ui.painter().clone();
     painter.rect_filled(body, 0.0, theme.colors.surface(0));
     if body.width() < 420.0 || body.height() < 280.0 {
@@ -25,6 +57,11 @@ pub fn draw(tasky: &mut Tasky, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect
     painter.rect_filled(sidebar, 0.0, theme.colors.surface(1));
     painter.line_segment([sidebar.right_top(), sidebar.right_bottom()], Stroke::new(1.0, theme.colors.border_subtle()));
     draw_sidebar(tasky, theme, ty, ui, sidebar, focus, today);
+
+    if matches!(tasky.view, View::AiPlanner | View::AiMeeting) {
+        draw_ai(tasky, ai, theme, ty, ui, main, focus, today);
+        return;
+    }
 
     let wide = main.width() >= 700.0;
     let selected = tasky.selected.clone().filter(|id| tasky.task(id).is_some());
@@ -80,6 +117,10 @@ fn draw_sidebar(tasky: &mut Tasky, theme: &Theme, ty: &Type, ui: &mut Ui, area: 
     for (view, label) in smart {
         y = sidebar_row(tasky, theme, ty, ui, &ctx, area, y, focus, today, view, label.to_string());
     }
+    // Local AI views sit right under the task views so they are one click away.
+    for (view, label) in [(View::AiPlanner, "AI Planner"), (View::AiMeeting, "AI Meeting")] {
+        y = sidebar_row(tasky, theme, ty, ui, &ctx, area, y, focus, today, view, label.to_string());
+    }
     y += 10.0;
     painter.text(Pos2::new(area.left() + 18.0, y), Align2::LEFT_TOP, "Lists", ty.medium(ty.caption), theme.colors.text_tertiary());
     y += ty.caption + 8.0;
@@ -132,6 +173,8 @@ fn sidebar_row(tasky: &mut Tasky, theme: &Theme, ty: &Type, ui: &mut Ui, ctx: &e
         View::Starred => Icon::Check,
         View::Completed => Icon::Check,
         View::List(_) => Icon::Doc,
+        View::AiPlanner => Icon::Aether,
+        View::AiMeeting => Icon::Doc,
     };
     widgets::icon(&painter, Rect::from_center_size(Pos2::new(row.left() + 18.0, row.center().y), Vec2::splat(15.0)), icon, if active { theme.colors.accent() } else { theme.colors.text_secondary() });
     let text_right = row.right() - if count > 0 { 40.0 } else { 10.0 };
@@ -515,3 +558,164 @@ fn draw_detail(tasky: &mut Tasky, id: &str, theme: &Theme, ty: &Type, ui: &mut U
         response.request_focus();
     }
 }
+
+/// The AI Planner and AI Meeting Summary views. Both call the local model
+/// through `ai_client`; the answer shown is the model's own text, and an error
+/// explains how to start the server. Action items become real tasks.
+#[allow(clippy::too_many_arguments)]
+fn draw_ai(tasky: &mut Tasky, ai: &mut AiState, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus, today: NaiveDate) {
+    let ctx = ui.ctx().clone();
+    let painter = ui.painter().clone();
+    let inner = area.shrink2(Vec2::new(24.0, 22.0));
+    if inner.width() < 200.0 || inner.height() < 200.0 {
+        return;
+    }
+    // Collect finished jobs first, so the view changes state in one place.
+    if let Some(job) = ai.planner_job.as_mut() {
+        match job.try_take() {
+            None => ctx.request_repaint_after(std::time::Duration::from_millis(150)),
+            Some(Ok(text)) => {
+                ai.planner_result = Some(text);
+                ai.planner_error = None;
+                ai.planner_job = None;
+            }
+            Some(Err(message)) => {
+                ai.planner_error = Some(message);
+                ai.planner_job = None;
+            }
+        }
+    }
+    if let Some(job) = ai.meeting_job.as_mut() {
+        match job.try_take() {
+            None => ctx.request_repaint_after(std::time::Duration::from_millis(150)),
+            Some(Ok(text)) => {
+                ai.meeting_result = Some(text);
+                ai.meeting_error = None;
+                ai.meeting_job = None;
+            }
+            Some(Err(message)) => {
+                ai.meeting_error = Some(message);
+                ai.meeting_job = None;
+            }
+        }
+    }
+    let planner = tasky.view == View::AiPlanner;
+    painter.text(Pos2::new(inner.left(), inner.top()), Align2::LEFT_TOP, tasky.view_title(&tasky.view), ty.semibold(ty.heading), theme.colors.text_primary());
+    painter.text(Pos2::new(inner.left(), inner.top() + 30.0), Align2::LEFT_TOP, "Runs on the local model started with `aether-ai serve`. Nothing leaves this computer.", ty.regular(ty.caption), theme.colors.text_tertiary());
+    let mut y = inner.top() + 58.0;
+    if planner {
+        let open = tasky.data.tasks.iter().filter(|t| !t.done).count();
+        painter.text(Pos2::new(inner.left(), y), Align2::LEFT_TOP, format!("{open} open task{plural} ready to plan.", plural = if open == 1 { "" } else { "s" }), ty.regular(ty.meta), theme.colors.text_secondary());
+        y += 26.0;
+        let running = ai.planner_job.is_some();
+        let button = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(190.0, 36.0));
+        let label = if running { "Planning..." } else { "Build a plan for today" };
+        let resp = widgets::button_in(ui, theme, ty, focus, button, label, ButtonKind::Primary);
+        if !running && open > 0 && widgets::activated(&ctx, &resp, focus.ring == Some(button)) {
+            let prompt = tasky::planner_prompt(tasky, today);
+            ai.planner_result = None;
+            ai.planner_error = None;
+            ai.planner_job = Some(Job::spawn("AI Planner", tasky::planner_system(), prompt, 420));
+        }
+        if !running && open == 0 {
+            painter.text(Pos2::new(button.right() + 12.0, button.center().y), Align2::LEFT_CENTER, "Add a task first.", ty.regular(ty.caption), theme.colors.text_tertiary());
+        }
+        y += 48.0;
+        if running {
+            let secs = ai.planner_job.as_ref().map(|job| job.elapsed_secs()).unwrap_or(0);
+            painter.text(Pos2::new(inner.left(), y), Align2::LEFT_TOP, format!("The local model is reading your tasks... {secs}s"), ty.regular(ty.meta), theme.colors.text_secondary());
+        } else if let Some(error) = &ai.planner_error {
+            draw_ai_block(&painter, theme, ty, ui, Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), inner.bottom() - y)), error, true, "tasky-planner-error");
+        } else if let Some(text) = &ai.planner_result {
+            draw_ai_block(&painter, theme, ty, ui, Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), inner.bottom() - y)), text, false, "tasky-planner-result");
+        } else {
+            for (index, line) in widgets::wrap_lines(&painter, "The planner reads your open tasks, their due days and priorities, and asks the model for an ordered plan with time blocks and what to defer.", ty.regular(ty.meta), inner.width() - 20.0).into_iter().take(4).enumerate() {
+                painter.text(Pos2::new(inner.left(), y + index as f32 * 20.0), Align2::LEFT_TOP, line, ty.regular(ty.meta), theme.colors.text_tertiary());
+            }
+        }
+    } else {
+        // Notes box: paste or type a transcript, then ask for the summary.
+        let field = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 128.0));
+        let input = field.shrink2(Vec2::new(10.0, 8.0));
+        painter.rect_filled(field, theme.radii().component("input"), theme.colors.surface(1));
+        painter.rect_stroke(field, theme.radii().component("input"), Stroke::new(1.0, theme.colors.border_strong()));
+        let resp = ui.put(
+            input,
+            egui::TextEdit::multiline(&mut ai.meeting)
+                .id(egui::Id::new("tasky-ai-meeting"))
+                .hint_text("Paste meeting notes or a transcript here")
+                .font(ty.regular(ty.meta))
+                .frame(false)
+                .desired_width(input.width())
+                .desired_rows(5)
+                .text_color(theme.colors.text_primary()),
+        );
+        if resp.has_focus() {
+            widgets::focus_ring(&painter, theme, field);
+        }
+        y = field.bottom() + 10.0;
+        let running = ai.meeting_job.is_some();
+        let button = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(176.0, 36.0));
+        let label = if running { "Summarising..." } else { "Summarise meeting" };
+        let resp = widgets::button_in(ui, theme, ty, focus, button, label, ButtonKind::Primary);
+        if !running && !ai.meeting.trim().is_empty() && widgets::activated(&ctx, &resp, focus.ring == Some(button)) {
+            let prompt = tasky::meeting_prompt(&ai.meeting);
+            ai.meeting_result = None;
+            ai.meeting_error = None;
+            ai.added = None;
+            ai.meeting_job = Some(Job::spawn("AI Meeting Summary", tasky::meeting_system(), prompt, 512));
+        }
+        y += 46.0;
+        let items = ai.meeting_result.as_deref().map(tasky::parse_action_items).unwrap_or_default();
+        if !items.is_empty() && !running {
+            let add_button = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(240.0, 32.0));
+            let label = format!("Add {} action item{} to Tasky", items.len(), if items.len() == 1 { "" } else { "s" });
+            let resp = widgets::button_in(ui, theme, ty, focus, add_button, &label, ButtonKind::Secondary);
+            if widgets::activated(&ctx, &resp, focus.ring == Some(add_button)) {
+                let mut added = 0usize;
+                for item in &items {
+                    if tasky.add(item, today).is_some() {
+                        added += 1;
+                    }
+                }
+                ai.added = Some(added);
+            }
+            y += 40.0;
+        }
+        if let Some(added) = ai.added {
+            painter.text(Pos2::new(inner.left(), y), Align2::LEFT_TOP, format!("Added {added} task{plural} to the Inbox. Open Inbox to see them.", plural = if added == 1 { "" } else { "s" }), ty.regular(ty.meta), theme.colors.success());
+            y += 24.0;
+        }
+        if running {
+            let secs = ai.meeting_job.as_ref().map(|job| job.elapsed_secs()).unwrap_or(0);
+            painter.text(Pos2::new(inner.left(), y), Align2::LEFT_TOP, format!("The local model is reading the notes... {secs}s"), ty.regular(ty.meta), theme.colors.text_secondary());
+        } else if let Some(error) = &ai.meeting_error {
+            draw_ai_block(&painter, theme, ty, ui, Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), inner.bottom() - y)), error, true, "tasky-meeting-error");
+        } else if let Some(text) = &ai.meeting_result {
+            draw_ai_block(&painter, theme, ty, ui, Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), inner.bottom() - y)), text, false, "tasky-meeting-result");
+        } else {
+            let hint = format!("Paste notes above and press Summarise meeting. You get a summary, the decisions, the action items and the follow-ups. The action items can be added to Tasky in one click. Server: {}", ai_client::endpoint());
+            for (index, line) in widgets::wrap_lines(&painter, &hint, ty.regular(ty.meta), inner.width() - 20.0).into_iter().take(4).enumerate() {
+                painter.text(Pos2::new(inner.left(), y + index as f32 * 20.0), Align2::LEFT_TOP, line, ty.regular(ty.meta), theme.colors.text_tertiary());
+            }
+        }
+    }
+}
+
+/// A scrollable model answer or error card. Text wraps inside the card and the
+/// card never paints outside the area the view gave it.
+#[allow(clippy::too_many_arguments)]
+fn draw_ai_block(painter: &egui::Painter, theme: &Theme, ty: &Type, ui: &mut Ui, rect: Rect, text: &str, is_error: bool, salt: &str) {
+    if rect.height() < 44.0 || rect.width() < 80.0 {
+        return;
+    }
+    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
+    painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, if is_error { theme.colors.danger() } else { theme.colors.border_subtle() }));
+    let inner = rect.shrink(12.0);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+    child.set_clip_rect(inner);
+    egui::ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(&mut child, |ui| {
+        ui.label(egui::RichText::new(text).font(ty.regular(ty.body)).color(if is_error { theme.colors.danger() } else { theme.colors.text_primary() }));
+    });
+}
+

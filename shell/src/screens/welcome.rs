@@ -86,16 +86,32 @@ fn step_description(step: usize) -> String {
     }
 }
 
-/// The wizard card, centred and sized to the screen.
+/// The wizard card, centred and sized to the screen. The old fixed 380 px
+/// minimum height was taller than a 720p screen at 2x scale (360 logical
+/// points), so the card and its buttons were cut off. It now always fits the
+/// logical screen, with a 12 px margin top and bottom.
 pub fn card_rect(screen: Rect) -> Rect {
-    let width = (screen.width() - 48.0).clamp(320.0, 600.0);
-    let height = (screen.height() - 96.0).clamp(380.0, 500.0);
+    let width = (screen.width() - 32.0).clamp(300.0, 600.0);
+    let height = (screen.height() - 24.0).clamp(240.0, 500.0);
     Rect::from_center_size(screen.center(), Vec2::new(width, height))
 }
 
-/// Where the step's content starts, below the title and description.
+/// Room kept for the step title and its wrapped description. It scales with
+/// the card, so a short card starts its content higher instead of pushing the
+/// fields under the footer buttons.
 fn content_top(screen: Rect) -> f32 {
-    card_rect(screen).top() + 172.0
+    let card = card_rect(screen);
+    card.top() + (card.height() * 0.37).clamp(124.0, 176.0)
+}
+
+/// Height of an account field and the label-to-field pitch, squeezed to fit
+/// between the header and the footer on short screens.
+fn field_metrics(screen: Rect) -> (f32, f32) {
+    let top = content_top(screen);
+    let footer = next_button_rect(screen, 2).top() - 10.0;
+    let pitch = (((footer - top - 20.0) / 3.0).clamp(44.0, FIELD_PITCH)).floor();
+    let height = (pitch - 20.0).clamp(26.0, FIELD_H);
+    (height, pitch)
 }
 
 /// The network step: nearby Wi-Fi networks, joined in place. Picking one
@@ -242,7 +258,8 @@ fn wifi_step(
 /// Text field `index` of the account step; its label sits just above it.
 pub fn field_rect(screen: Rect, index: usize) -> Rect {
     let card = card_rect(screen);
-    Rect::from_min_size(Pos2::new(card.left() + 32.0, content_top(screen) + 20.0 + index as f32 * FIELD_PITCH), Vec2::new(card.width() - 64.0, FIELD_H))
+    let (height, pitch) = field_metrics(screen);
+    Rect::from_min_size(Pos2::new(card.left() + 32.0, content_top(screen) + 20.0 + index as f32 * pitch), Vec2::new(card.width() - 64.0, height))
 }
 
 pub fn next_button_rect(screen: Rect, _step: usize) -> Rect {
@@ -419,6 +436,9 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
     let left = card.left() + 32.0;
     let right = card.right() - 32.0;
     let mut submit_with_enter = false;
+    // Top of the footer buttons: every step fits its rows between the header
+    // and this line, so a short card never runs under the buttons.
+    let footer_top = next_button_rect(screen, step).top();
 
     match step {
         0 => {
@@ -427,31 +447,46 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
                 (widgets::Icon::Lock, "Set your password"),
                 (widgets::Icon::Wifi, "Connect to a network"),
             ];
+            let pitch = (((footer_top - 12.0 - top) / 3.0).clamp(30.0, 40.0)).floor();
             for (i, (icon, text)) in lines.iter().enumerate() {
-                let y = top + 8.0 + i as f32 * 40.0;
+                let y = top + 4.0 + i as f32 * pitch;
                 widgets::icon(&painter, Rect::from_center_size(Pos2::new(left + 10.0, y + 10.0), Vec2::splat(18.0)), *icon, theme.colors.accent());
                 painter.text(Pos2::new(left + 34.0, y + 10.0), Align2::LEFT_CENTER, *text, ty.regular(ty.body), theme.colors.text_primary());
             }
         }
         1 => {
-            let row = |i: usize| top + i as f32 * 72.0;
-            painter.text(Pos2::new(left, row(0)), Align2::LEFT_TOP, "Theme", ty.medium(ty.meta), theme.colors.text_secondary());
-            let theme_rect = Rect::from_min_size(Pos2::new(left, row(0) + 22.0), Vec2::new(200.0, 36.0));
+            // Three rows. On a tall card each row has a label above its
+            // control; on a short card (720p at 2x) label and control share
+            // one line so nothing is cut off or painted over the next row.
+            let avail = (footer_top - 12.0 - top).max(60.0);
+            let pitch = (avail / 3.0).floor().clamp(34.0, 72.0);
+            let inline = pitch < 62.0;
+            let row = |i: usize| top + i as f32 * pitch;
+            let control_y = |i: usize| if inline { row(i) + (pitch - 30.0) * 0.5 } else { row(i) + 22.0 };
+            let control_h = if inline { 30.0 } else { 36.0 };
+            let label_w = if inline { 120.0_f32.min((right - left) * 0.32) } else { 0.0 };
+            let control_left = left + label_w;
+            let control_w = if inline { (right - control_left).min(190.0) } else { (right - left).min(220.0) };
+            painter.text(Pos2::new(left, if inline { row(0) + pitch * 0.5 } else { row(0) }), if inline { Align2::LEFT_CENTER } else { Align2::LEFT_TOP }, "Theme", ty.medium(ty.meta), theme.colors.text_secondary());
+            let theme_rect = Rect::from_min_size(Pos2::new(control_left, control_y(0)), Vec2::new(control_w, control_h));
             if let Some(pick) = crate::screens::settings::segmented_with_id(ui, theme, ty, focus, theme_rect, &["Light", "Dark"], if theme.mode == Mode::Dark { 1 } else { 0 }, "welcome-theme") {
                 cmds.push(Cmd::SetMode(if pick == 0 { Mode::Light } else { Mode::Dark }));
             }
-            painter.text(Pos2::new(left, row(1)), Align2::LEFT_TOP, "Accent colour", ty.medium(ty.meta), theme.colors.text_secondary());
+            painter.text(Pos2::new(left, if inline { row(1) + pitch * 0.5 } else { row(1) }, ), if inline { Align2::LEFT_CENTER } else { Align2::LEFT_TOP }, "Accent colour", ty.medium(ty.meta), theme.colors.text_secondary());
             let current = theme.accent;
+            let swatch = if inline { 26.0 } else { 32.0 };
+            let step = if inline { 31.0 } else { 38.0 };
             for (i, (name, hex)) in ACCENTS.iter().enumerate() {
                 let rgb = crate::prefs::parse_hex(hex).unwrap_or([0, 0, 0]);
                 let fill = crate::tokens::parse_hex(hex).unwrap_or(theme.colors.border_strong());
-                let rect = Rect::from_min_size(Pos2::new(left + i as f32 * 38.0, row(1) + 22.0), Vec2::splat(32.0));
+                let top_y = if inline { row(1) + (pitch - swatch) * 0.5 } else { row(1) + 22.0 };
+                let rect = Rect::from_min_size(Pos2::new(control_left + i as f32 * step, top_y), Vec2::splat(swatch));
                 let resp = ui.interact(rect, egui::Id::new(("welcome-accent", i)), Sense::click());
                 let focused = focus.register(resp.id, rect);
-                painter.circle_filled(rect.center(), 12.0, fill);
+                painter.circle_filled(rect.center(), swatch * 0.375, fill);
                 let chosen = current == Some(rgb) || (current.is_none() && i == 0);
                 if chosen {
-                    painter.circle_stroke(rect.center(), 15.0, Stroke::new(2.0, theme.colors.text_primary()));
+                    painter.circle_stroke(rect.center(), swatch * 0.47, Stroke::new(2.0, theme.colors.text_primary()));
                 }
                 if focused {
                     widgets::focus_ring(&painter, theme, rect);
@@ -461,13 +496,14 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
                     cmds.push(Cmd::Desktop(DesktopCmd::Accent(if i == 0 { None } else { Some(hex.to_string()) })));
                 }
             }
-            painter.text(Pos2::new(left, row(2)), Align2::LEFT_TOP, "Size of text and controls", ty.medium(ty.meta), theme.colors.text_secondary());
+            painter.text(Pos2::new(left, if inline { row(2) + pitch * 0.5 } else { row(2) }), if inline { Align2::LEFT_CENTER } else { Align2::LEFT_TOP }, "Text size", ty.medium(ty.meta), theme.colors.text_secondary());
             let labels = ["Auto", "100%", "125%", "150%", "175%", "200%"];
             let selected = match info.scale {
                 None => 0,
                 Some(v) => crate::prefs::SCALE_STEPS.iter().position(|x| (*x - v).abs() < 0.01).map(|i| i + 1).unwrap_or(0),
             };
-            let scale_rect = Rect::from_min_size(Pos2::new(left, row(2) + 22.0), Vec2::new((right - left).min(420.0), 36.0));
+            let scale_w = if inline { (right - control_left).min(240.0) } else { (right - left).min(420.0) };
+            let scale_rect = Rect::from_min_size(Pos2::new(control_left, control_y(2)), Vec2::new(scale_w, control_h));
             if let Some(pick) = crate::screens::settings::segmented_with_id(ui, theme, ty, focus, scale_rect, &labels, selected, "welcome-scale") {
                 cmds.push(Cmd::Desktop(DesktopCmd::Scale(if pick == 0 { None } else { Some(crate::prefs::SCALE_STEPS[pick - 1]) })));
             }
@@ -476,8 +512,9 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
         3 => wifi_step(state, theme, ty, ui, &painter, focus, cmds, info, network, left, right, top, next_button_rect(screen, step).top() - 12.0),
         _ => {
             let keys = [("Super", "Open applications and search"), ("Super + L", "Lock the screen"), ("Alt + Tab", "Switch windows"), ("Super + Left / Right", "Put a window on half the screen")];
+            let pitch = (((footer_top - 12.0 - top) / 4.0).clamp(28.0, 38.0)).floor();
             for (i, (key, what)) in keys.iter().enumerate() {
-                let y = top + i as f32 * 38.0;
+                let y = top + i as f32 * pitch;
                 let chip_font = ty.mono(ty.meta);
                 let w = painter.layout_no_wrap(key.to_string(), chip_font.clone(), Color32::WHITE).size().x + 16.0;
                 let chip = Rect::from_min_size(Pos2::new(left, y), Vec2::new(w, 26.0));
@@ -492,6 +529,7 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
     // page of the live system.
     let next_rect = next_button_rect(screen, step);
     let prev_rect = prev_button_rect(screen, step);
+    let footer_top = next_rect.top();
     let next_label = match step {
         0 => "Get started",
         2 if installed_system() => "Confirm",
@@ -588,7 +626,7 @@ fn account_fields(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut U
         painter.text(Pos2::new(rect.left(), rect.top() - 6.0), Align2::LEFT_BOTTOM, *label, ty.medium(ty.meta), theme.colors.text_secondary());
         painter.rect_filled(rect, radius, theme.colors.surface(0));
         painter.rect_stroke(rect, radius, Stroke::new(1.0, theme.colors.border_strong()));
-        let inner = rect.shrink2(Vec2::new(12.0, 8.0));
+        let inner = rect.shrink2(Vec2::new(12.0, (rect.height() - ty.body * 1.25).max(2.0) * 0.5));
         let response = widgets::put(ui, inner, |ui| {
             ui.add(
                 egui::TextEdit::singleline(*value)

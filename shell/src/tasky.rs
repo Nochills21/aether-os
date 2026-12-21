@@ -108,6 +108,10 @@ pub enum View {
     Starred,
     Completed,
     List(String),
+    /// The local model builds a plan from the open tasks.
+    AiPlanner,
+    /// The local model turns meeting notes into a summary and action items.
+    AiMeeting,
 }
 
 pub struct Tasky {
@@ -246,7 +250,7 @@ impl Tasky {
             View::Upcoming => task.due = Some(day_text(today + Duration::days(1))),
             View::Starred => task.starred = true,
             View::List(list) => task.list = Some(list.clone()),
-            View::Inbox | View::Completed => {}
+            View::Inbox | View::Completed | View::AiPlanner | View::AiMeeting => {}
         }
         self.data.tasks.push(task);
         self.save();
@@ -424,6 +428,7 @@ impl Tasky {
             View::Starred => task.starred,
             View::List(id) => task.list.as_deref() == Some(id.as_str()),
             View::Completed => unreachable!(),
+            View::AiPlanner | View::AiMeeting => false,
         }
     }
 
@@ -461,7 +466,231 @@ impl Tasky {
             View::Starred => "Starred".into(),
             View::Completed => "Completed".into(),
             View::List(id) => self.data.lists.iter().find(|l| &l.id == id).map(|l| l.name.clone()).unwrap_or_else(|| "List".into()),
+            View::AiPlanner => "AI Planner".into(),
+            View::AiMeeting => "AI Meeting Summary".into(),
         }
+    }
+}
+
+const PLANNER_SYSTEM: &str = "You are the planning part of Tasky, a task manager on AetherOS. You plan real work from a list of real tasks. Use plain text with short lines. Never invent tasks that are not in the list.";
+const MEETING_SYSTEM: &str = "You are the meeting summariser inside Tasky on AetherOS. You use only facts from the notes you are given and answer in plain text.";
+
+fn priority_word(priority: u8) -> &'static str {
+    match priority {
+        1 => "low",
+        2 => "medium",
+        3 => "high",
+        _ => "none",
+    }
+}
+
+/// Prompt for the AI Planner: today's date and every open task, with the list,
+/// due day, priority and star. Closed tasks are left out so the plan is about
+/// work that is still to do.
+pub fn planner_prompt(tasky: &Tasky, today: NaiveDate) -> String {
+    let mut lines = vec![format!(
+        "Today is {} ({}).",
+        day_text(today),
+        today.format("%A")
+    )];
+    let mut open: Vec<&Task> = tasky.data.tasks.iter().filter(|task| !task.done).collect();
+    open.sort_by_key(|task| (task.due.clone().unwrap_or_else(|| "9999-99-99".into()), std::cmp::Reverse(task.priority)));
+    if open.is_empty() {
+        lines.push("There are no open tasks.".into());
+    } else {
+        lines.push("Open tasks (title | list | due | priority | starred):".into());
+        for task in open.iter().take(40) {
+            let list = task
+                .list
+                .as_ref()
+                .and_then(|id| tasky.data.lists.iter().find(|l| &l.id == id))
+                .map(|l| l.name.clone())
+                .unwrap_or_else(|| "Inbox".into());
+            lines.push(format!(
+                "- {} | {} | {} | {} | {}",
+                task.title.replace('\n', " "),
+                list,
+                task.due.clone().unwrap_or_else(|| "none".into()),
+                priority_word(task.priority),
+                if task.starred { "yes" } else { "no" }
+            ));
+        }
+    }
+    format!(
+        "{}\n\nBuild a realistic plan for today. Put the two or three most important tasks first, then give a short ordered schedule with rough time blocks, then name what to defer. Keep it under 220 words.",
+        lines.join("\n")
+    )
+}
+
+/// Prompt for the Meeting Summary: the notes go in whole, untouched.
+pub fn meeting_prompt(notes: &str) -> String {
+    format!(
+        "Read the meeting notes between the markers and answer with exactly these four headings:\nSummary: two to four sentences.\nDecisions: bullet points, or \"None recorded\".\nAction items: bullet points, each starting with \"- [ ] \" and naming an owner or due date only if the notes give one.\nFollow-ups: bullet points, or \"None\".\n\n--- BEGIN NOTES ---\n{}\n--- END NOTES ---",
+        notes.trim()
+    )
+}
+
+fn heading_key(line: &str) -> String {
+    line.trim()
+        .trim_start_matches(['#', '*', ' '])
+        .trim_end_matches(['*', ':', ' '])
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn is_bullet(line: &str) -> bool {
+    let text = line.trim_start();
+    if text.starts_with('-') || text.starts_with('*') || text.starts_with('•') {
+        return true;
+    }
+    let digits: String = text.chars().take_while(|c| c.is_ascii_digit()).collect();
+    !digits.is_empty() && matches!(text[digits.len()..].chars().next(), Some('.') | Some(')'))
+}
+
+fn clean_item(line: &str) -> Option<String> {
+    let mut text = line.trim();
+    if !is_bullet(text) {
+        return None;
+    }
+    // Drop one bullet marker, then an optional checkbox or number.
+    text = text.trim_start_matches(['-', '*', '•']).trim_start();
+    let digits: String = text.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if !digits.is_empty() {
+        let rest = &text[digits.len()..];
+        if let Some(after) = rest.strip_prefix('.').or_else(|| rest.strip_prefix(')')) {
+            text = after.trim_start();
+        }
+    }
+    for box_mark in ["[ ]", "[x]", "[X]"] {
+        if let Some(rest) = text.strip_prefix(box_mark) {
+            text = rest.trim_start();
+        }
+    }
+    text = text.trim_start_matches(['-', '*', '•']).trim();
+    let text = text.replace("**", "");
+    let text = text.trim().trim_matches('"').trim();
+    if text.len() < 3 || text.eq_ignore_ascii_case("none") || text.to_ascii_lowercase().starts_with("none recorded") || text.to_ascii_lowercase().starts_with("none given") {
+        return None;
+    }
+    Some(text.chars().take(120).collect())
+}
+
+/// Pull the action items out of a model answer. Bullets under the "Action
+/// items" heading win; when the model leaves the heading out, checkbox lines
+/// (`- [ ] ...`) anywhere in the answer are used. Duplicates are dropped.
+/// Returns at most 15 items, each at most 120 characters.
+pub fn parse_action_items(reply: &str) -> Vec<String> {
+    let headings = ["summary", "decisions", "action items", "actions", "follow-ups", "follow ups", "followups", "notes"];
+    let lines: Vec<&str> = reply.lines().collect();
+    let has_heading = lines.iter().any(|line| heading_key(line) == "action items" || heading_key(line) == "actions");
+    let mut out: Vec<String> = Vec::new();
+    if has_heading {
+        let mut inside = false;
+        for line in &lines {
+            let key = heading_key(line);
+            if key == "action items" || key == "actions" {
+                inside = true;
+                continue;
+            }
+            if inside {
+                if headings.contains(&key.as_str()) {
+                    break;
+                }
+                if let Some(item) = clean_item(line) {
+                    out.push(item);
+                }
+            }
+        }
+    } else {
+        for line in &lines {
+            if line.contains("[ ]") || line.trim_start().starts_with("- [x]") || line.trim_start().starts_with("- [X]") {
+                if let Some(item) = clean_item(line) {
+                    out.push(item);
+                }
+            }
+        }
+    }
+    let mut unique: Vec<String> = Vec::new();
+    for item in out {
+        if !unique.iter().any(|existing| existing.eq_ignore_ascii_case(&item)) {
+            unique.push(item);
+        }
+    }
+    unique.truncate(15);
+    unique
+}
+
+/// System prompt for the AI Planner job.
+pub fn planner_system() -> &'static str {
+    PLANNER_SYSTEM
+}
+
+/// System prompt for the Meeting Summary job.
+pub fn meeting_system() -> &'static str {
+    MEETING_SYSTEM
+}
+
+#[cfg(test)]
+mod ai_tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn tasky_with_tasks() -> Tasky {
+        let mut t = Tasky::new();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+        let a = t.add("Pay the electricity bill", today).unwrap();
+        let b = t.add("Write the release notes", today).unwrap();
+        t.toggle(&b, today);
+        t.set_due(&a, Some(NaiveDate::from_ymd_opt(2026, 12, 22).unwrap()));
+        t.cycle_priority(&a);
+        t
+    }
+
+    #[test]
+    fn planner_prompt_lists_open_tasks_only() {
+        let t = tasky_with_tasks();
+        let prompt = planner_prompt(&t, NaiveDate::from_ymd_opt(2026, 12, 21).unwrap());
+        assert!(prompt.contains("Today is 2026-12-21 (Monday)"));
+        assert!(prompt.contains("Pay the electricity bill | Inbox | 2026-12-22 | low | no"), "{prompt}");
+        assert!(!prompt.contains("Write the release notes"), "closed tasks must not be planned");
+    }
+
+    #[test]
+    fn action_items_are_read_under_their_heading() {
+        let reply = "Summary: The team agreed on the launch date.\nDecisions:\n- Launch on 12 January\nAction items:\n- [ ] **Maya** sends the press kit by Friday\n* [ ] Sam books the venue\n2. [ ] Update the pricing page\n- [ ] Maya sends the press kit by Friday\nFollow-ups:\n- Confirm the caterer";
+        let items = parse_action_items(reply);
+        assert_eq!(items, vec!["Maya sends the press kit by Friday".to_string(), "Sam books the venue".to_string(), "Update the pricing page".to_string()]);
+    }
+
+    #[test]
+    fn checkbox_lines_work_without_a_heading_and_junk_is_skipped() {
+        let reply = "Here is what I found:\n- [ ] Send the invoice\n- [ ] Send the invoice\n- [x] Book the room\n- None\n-";
+        assert_eq!(parse_action_items(reply), vec!["Send the invoice".to_string(), "Book the room".to_string()]);
+        assert!(parse_action_items("No tasks here.").is_empty());
+        let long = format!("Action items:\n- [ ] {}", "x".repeat(300));
+        assert_eq!(parse_action_items(&long)[0].chars().count(), 120);
+        let many: String = (1..=25).map(|n| format!("- [ ] Task number {n}\n")).collect();
+        assert_eq!(parse_action_items(&many).len(), 15);
+    }
+
+    #[test]
+    fn meeting_prompt_keeps_the_notes_between_markers() {
+        let prompt = meeting_prompt("  We chose the violet theme.\nMaya sends the kit.  ");
+        assert!(prompt.contains("--- BEGIN NOTES ---\nWe chose the violet theme.\nMaya sends the kit.\n--- END NOTES ---"));
+        assert!(prompt.contains("Action items:"));
+    }
+
+    #[test]
+    fn ai_views_are_titled_and_hold_no_tasks() {
+        let mut t = tasky_with_tasks();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+        t.view = View::AiPlanner;
+        assert_eq!(t.view_title(&View::AiPlanner), "AI Planner");
+        assert_eq!(t.view_title(&View::AiMeeting), "AI Meeting Summary");
+        assert!(t.visible(&View::AiPlanner, today).is_empty());
+        assert_eq!(t.count(&View::AiMeeting, today), 0);
+        let id = t.add("Added from a meeting", today).unwrap();
+        assert_eq!(t.task(&id).unwrap().list, None, "tasks added from AI views land in the Inbox");
     }
 }
 

@@ -76,7 +76,7 @@ the only indicator that survives keyboard-only use.
 
 ## Contrast contract
 
-The linter runs 195 checks per run, 48 of them colour pairs (24 per theme).
+The linter runs 208 checks per run, 48 of them colour pairs (24 per theme).
 Representative results, measured rather than asserted:
 
 | Pair | Theme | Ratio | Requirement |
