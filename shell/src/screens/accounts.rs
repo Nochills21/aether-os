@@ -149,15 +149,7 @@ pub fn draw_signin(state: &mut SignInState, accounts: &mut Accounts, theme: &The
     let left = card.left() + 28.0;
     let right = card.right() - 28.0;
     let width = right - left;
-    let now = chrono::Local::now();
     painter.text(Pos2::new(left, card.top() + 22.0), Align2::LEFT_TOP, "AetherOS", ty.semibold(ty.heading), theme.colors.text_primary());
-    painter.text(
-        Pos2::new(right, card.top() + 26.0),
-        Align2::RIGHT_TOP,
-        now.format("%a %-d %b  %H:%M").to_string(),
-        ty.regular(ty.meta),
-        theme.colors.text_tertiary(),
-    );
 
     if state.create {
         draw_create(state, accounts, theme, ty, ui, card, &painter, focus, cmds);
@@ -322,6 +314,14 @@ fn draw_create(state: &mut SignInState, accounts: &mut Accounts, theme: &Theme, 
     let left = card.left() + 28.0;
     let right = card.right() - 28.0;
     let width = right - left;
+    let now = chrono::Local::now();
+    painter.text(
+        Pos2::new(right, card.top() + 26.0),
+        Align2::RIGHT_TOP,
+        now.format("%a %-d %b  %H:%M").to_string(),
+        ty.regular(ty.meta),
+        theme.colors.text_tertiary(),
+    );
     painter.text(Pos2::new(left, card.top() + 52.0), Align2::LEFT_TOP, "Create a local account", ty.regular(ty.meta), theme.colors.text_secondary());
 
     painter.text(Pos2::new(left, card.top() + 78.0), Align2::LEFT_TOP, "Name", ty.medium(ty.caption), theme.colors.text_tertiary());
@@ -340,7 +340,7 @@ fn draw_create(state: &mut SignInState, accounts: &mut Accounts, theme: &Theme, 
         let response = ui.interact(rect, egui::Id::new(("create-avatar", tile)), Sense::click());
         let focused = focus.register(response.id, rect);
         let chosen = state.avatar == tile;
-        let preview = Account { avatar: tile, glyph: Account { name: state.name.clone(), ..Account::default() }.glyph_or_letter(), ..Account::default() };
+        let preview = crate::accounts::avatar_preview(&state.name, tile);
         draw_avatar(painter, theme, ty, rect, Some(&preview), chosen || focused);
         if widgets::activated(ui.ctx(), &response, focused) {
             state.avatar = tile;
@@ -485,7 +485,8 @@ pub fn draw_user_menu(state: &mut UserMenuState, accounts: &mut Accounts, theme:
         return;
     };
     let width = 296.0_f32.min(screen.width() - 24.0);
-    let height = if state.change.is_some() { 428.0 } else { 300.0 };
+    // Tall enough for every row, including the sign-out button and an error.
+    let height = if state.change.is_some() { 462.0 } else { 348.0 } + if state.error.is_some() { 16.0 } else { 0.0 };
     let anchor = Rect::from_center_size(Pos2::new(screen.right() - 74.0, theme.doc.spacing.unit * 0.0 + 8.0), Vec2::splat(0.0));
     let x = (anchor.center().x - width).clamp(12.0, screen.right() - width - 12.0);
     let y = 44.0_f32.min(screen.bottom() - height - 12.0).max(8.0);
@@ -565,7 +566,7 @@ pub fn draw_user_menu(state: &mut UserMenuState, accounts: &mut Accounts, theme:
         cmds.push(Cmd::AccountSignOut);
     }
     if let Some(error) = &state.error {
-        painter.text(Pos2::new(left, rect.bottom() - 8.0), Align2::LEFT_BOTTOM, widgets::ellipsis(&painter, error, ty.regular(ty.caption), width_in), ty.regular(ty.caption), theme.colors.danger());
+        painter.text(Pos2::new(left, rect.bottom() - 6.0), Align2::LEFT_BOTTOM, widgets::ellipsis(&painter, error, ty.regular(ty.caption), width_in), ty.regular(ty.caption), theme.colors.danger());
     }
 
     // A click anywhere else closes the menu.
@@ -599,7 +600,7 @@ fn draw_password_form(state: &mut UserMenuState, account: Account, theme: &Theme
     if let Some(message) = &error {
         painter.text(Pos2::new(left, top + 140.0), Align2::LEFT_TOP, widgets::ellipsis(painter, message, ty.regular(ty.caption), width), ty.regular(ty.caption), theme.colors.danger());
     } else {
-        painter.text(Pos2::new(left, top + 140.0), Align2::LEFT_TOP, "At least 8 characters. The current password is checked first.", ty.regular(ty.caption), theme.colors.text_tertiary());
+        painter.text(Pos2::new(left, top + 140.0), Align2::LEFT_TOP, widgets::ellipsis(painter, "At least 8 characters. The current password is checked first.", ty.regular(ty.caption), width), ty.regular(ty.caption), theme.colors.text_tertiary());
     }
     let save = Rect::from_min_size(Pos2::new(left, top + 164.0), Vec2::new(width, 34.0));
     let save_resp = widgets::button_in(ui, theme, ty, focus, save, "Save new password", widgets::ButtonKind::Primary);

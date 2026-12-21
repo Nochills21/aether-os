@@ -1072,40 +1072,46 @@ fn library_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, pain
                 let tile = Rect::from_center_size(Pos2::new(row.left() + 22.0, row.center().y), Vec2::splat(28.0));
                 painter.rect_filled(tile, theme.radii().component("control"), if download_state == DownloadState::Blocked { theme.colors.surface(3) } else { theme.colors.accent_muted() });
                 widgets::icon(painter, Rect::from_center_size(tile.center(), Vec2::splat(14.0)), Icon::Download, if download_state == DownloadState::Blocked { theme.colors.danger() } else { theme.colors.accent() });
+                // The right column is measured first, so a long file name or a
+                // long risk word can never run into the other side of the row.
+                let risk_text = risk.label();
+                let risk_w = painter.layout_no_wrap(risk_text.to_string(), ty.medium(ty.caption), theme.colors.text_primary()).size().x;
                 painter.text(
-                    Pos2::new(row.left() + 46.0, row.top() + 14.0),
-                    Align2::LEFT_TOP,
-                    widgets::ellipsis(painter, &name, ty.medium(ty.meta), row.width() - 260.0),
-                    ty.medium(ty.meta),
-                    theme.colors.text_primary(),
-                );
-                painter.text(
-                    Pos2::new(row.left() + 46.0, row.top() + 33.0),
-                    Align2::LEFT_TOP,
-                    widgets::ellipsis(painter, &format!("{} · {size} · {}", download_state.label(), if note.is_empty() { risk.note() } else { &note }), ty.regular(ty.caption), row.width() - 260.0),
-                    ty.regular(ty.caption),
-                    if download_state == DownloadState::Blocked { theme.colors.danger() } else { theme.colors.text_tertiary() },
-                );
-                painter.text(
-                    Pos2::new(row.right() - 150.0, row.center().y - 8.0),
+                    Pos2::new(row.right() - 12.0, row.top() + 12.0),
                     Align2::RIGHT_CENTER,
-                    risk.label(),
+                    risk_text,
                     ty.medium(ty.caption),
                     if risk == Risk::None { theme.colors.text_tertiary() } else { theme.colors.warning() },
                 );
                 painter.text(
-                    Pos2::new(row.right() - 12.0, row.center().y - 8.0),
+                    Pos2::new(row.right() - 12.0, row.top() + 28.0),
                     Align2::RIGHT_CENTER,
-                    widgets::ellipsis(painter, &display_url(&url), ty.regular(ty.caption), 130.0),
+                    widgets::ellipsis(painter, &display_url(&url), ty.regular(ty.caption), 170.0),
                     ty.regular(ty.caption),
                     theme.colors.text_tertiary(),
                 );
-                let show = Rect::from_min_size(Pos2::new(row.right() - 150.0, row.bottom() - 26.0), Vec2::new(88.0, 20.0));
+                let name_w = (row.width() - 46.0 - risk_w - 44.0).max(120.0);
+                painter.text(
+                    Pos2::new(row.left() + 46.0, row.top() + 9.0),
+                    Align2::LEFT_TOP,
+                    widgets::ellipsis(painter, &name, ty.medium(ty.meta), name_w),
+                    ty.medium(ty.meta),
+                    theme.colors.text_primary(),
+                );
+                let detail_w = (row.width() - 46.0 - 224.0).max(120.0);
+                painter.text(
+                    Pos2::new(row.left() + 46.0, row.top() + 27.0),
+                    Align2::LEFT_TOP,
+                    widgets::ellipsis(painter, &format!("{} · {size} · {}", download_state.label(), if note.is_empty() { risk.note() } else { &note }), ty.regular(ty.caption), detail_w),
+                    ty.regular(ty.caption),
+                    if download_state == DownloadState::Blocked { theme.colors.danger() } else { theme.colors.text_tertiary() },
+                );
+                let show = Rect::from_min_size(Pos2::new(row.right() - 150.0, row.bottom() - 25.0), Vec2::new(88.0, 20.0));
                 if small_button(ui, theme, ty, focus, show, "Show folder", ButtonKind::Ghost) {
                     let path = std::env::var("HOME").map(|home| std::path::PathBuf::from(home).join("Downloads")).unwrap_or_else(|_| std::path::PathBuf::from("/tmp"));
                     state.request_open_folder(path, "the downloads folder");
                 }
-                let remove = Rect::from_min_size(Pos2::new(row.right() - 56.0, row.bottom() - 26.0), Vec2::new(46.0, 20.0));
+                let remove = Rect::from_min_size(Pos2::new(row.right() - 56.0, row.bottom() - 25.0), Vec2::new(46.0, 20.0));
                 if small_button(ui, theme, ty, focus, remove, "Remove", ButtonKind::Ghost) {
                     state.remove_download(index);
                     return;
@@ -1125,15 +1131,18 @@ fn performance_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, 
     let gap = 10.0;
     let card_w = (width - gap * 3.0) / 4.0;
     for (index, (label, value, note)) in stats.iter().enumerate() {
-        let rect = Rect::from_min_size(Pos2::new(left + index as f32 * (card_w + gap), top), Vec2::new(card_w, 72.0));
+        let rect = Rect::from_min_size(Pos2::new(left + index as f32 * (card_w + gap), top), Vec2::new(card_w, 64.0));
         painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
         painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
-        painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 9.0), Align2::LEFT_TOP, *label, ty.regular(ty.caption), theme.colors.text_tertiary());
-        painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 27.0), Align2::LEFT_TOP, widgets::ellipsis(painter, value, ty.semibold(ty.body), rect.width() - 24.0), ty.semibold(ty.body), theme.colors.text_primary());
-        painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 50.0), Align2::LEFT_TOP, widgets::ellipsis(painter, note, ty.regular(ty.caption), rect.width() - 24.0), ty.regular(ty.caption), theme.colors.text_tertiary());
+        painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 8.0), Align2::LEFT_TOP, *label, ty.regular(ty.caption), theme.colors.text_tertiary());
+        painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 24.0), Align2::LEFT_TOP, widgets::ellipsis(painter, value, ty.semibold(ty.body), rect.width() - 24.0), ty.semibold(ty.body), theme.colors.text_primary());
+        painter.text(Pos2::new(rect.left() + 12.0, rect.top() + 45.0), Align2::LEFT_TOP, widgets::ellipsis(painter, note, ty.regular(ty.caption), rect.width() - 24.0), ty.regular(ty.caption), theme.colors.text_tertiary());
     }
 
-    let mut y = top + 84.0;
+    // Sizes are chosen so every card fits a 1280x800 window (the smallest
+    // live capture) without a card being cut at the bottom. With the approval
+    // card open, a card that would not fit is left out whole, never clipped.
+    let mut y = top + 72.0;
     let mut card = |h: f32, y: &mut f32| {
         let rect = Rect::from_min_size(Pos2::new(left, *y), Vec2::new(width, h));
         painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
@@ -1142,23 +1151,23 @@ fn performance_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, 
         rect
     };
 
-    if y < bottom {
-        let rect = card(158.0, &mut y);
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 13.0), Align2::LEFT_TOP, "Tab sleeping", ty.medium(ty.body), theme.colors.text_primary());
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 34.0), Align2::LEFT_TOP, "Idle tabs give their memory back. Pinned, audible and active tabs are left alone.", ty.regular(ty.caption), theme.colors.text_tertiary());
-        let mut row = rect.top() + 60.0;
+    if y + 146.0 <= bottom - 34.0 {
+        let rect = card(146.0, &mut y);
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 11.0), Align2::LEFT_TOP, "Tab sleeping", ty.medium(ty.body), theme.colors.text_primary());
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 30.0), Align2::LEFT_TOP, "Idle tabs give their memory back. Pinned, audible and active tabs are left alone.", ty.regular(ty.caption), theme.colors.text_tertiary());
+        let mut row = rect.top() + 52.0;
         stepper(ui, theme, ty, focus, "Sleep after", format!("{} min", state.prefs.sleep_after_min), Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 26.0)), "zl-sleep-after", |delta| {
             let next = state.prefs.sleep_after_min as i32 + delta * 5;
             state.prefs.sleep_after_min = next.clamp(5, 240) as u32;
             state.save();
         });
-        row += 30.0;
+        row += 28.0;
         stepper(ui, theme, ty, focus, "Memory limit", format!("{} MB", state.prefs.memory_limit_mb), Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 26.0)), "zl-pressure", |delta| {
             let next = state.prefs.memory_limit_mb as i32 + delta * 100;
             state.prefs.memory_limit_mb = next.clamp(400, 8192) as u32;
             state.save();
         });
-        row += 34.0;
+        row += 32.0;
         let sleep_now = Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(132.0, 26.0));
         if small_button(ui, theme, ty, focus, sleep_now, "Sleep idle tabs", ButtonKind::Secondary) {
             let slept = state.sleep_idle(true);
@@ -1172,16 +1181,16 @@ fn performance_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, 
         }
     }
 
-    if y < bottom - 40.0 {
-        let rect = card(218.0, &mut y);
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 13.0), Align2::LEFT_TOP, "Engine tuning", ty.medium(ty.body), theme.colors.text_primary());
-        let mut row = rect.top() + 38.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Background timer throttling", "Clamps hidden-tab timers to one second; visible tabs keep their real timers.", &mut state.prefs.background_throttle, "zl-throttle");
+    if y + 196.0 <= bottom - 34.0 {
+        let rect = card(196.0, &mut y);
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 11.0), Align2::LEFT_TOP, "Engine tuning", ty.medium(ty.body), theme.colors.text_primary());
+        let mut row = rect.top() + 32.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 32.0)), "Background timer throttling", "Clamps hidden-tab timers to one second; visible tabs keep their real timers.", &mut state.prefs.background_throttle, "zl-throttle");
+        row += 32.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 32.0)), "Hardware video decoding", "VAAPI where the driver exposes it. Software decoding stays the fallback, so video still plays.", &mut state.prefs.hardware_decode, "zl-hwdec");
+        row += 32.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 32.0)), "GPU acceleration", "WebRender compositing when the GPU supports it; it is never forced beyond what Gecko can use.", &mut state.prefs.gpu_accel, "zl-gpu");
         row += 34.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Hardware video decoding", "VAAPI where the driver exposes it. Software decoding stays the fallback, so video still plays.", &mut state.prefs.hardware_decode, "zl-hwdec");
-        row += 34.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "GPU acceleration", "WebRender compositing when the GPU supports it; it is never forced beyond what Gecko can use.", &mut state.prefs.gpu_accel, "zl-gpu");
-        row += 38.0;
         stepper(ui, theme, ty, focus, "Content processes", state.prefs.process_count.to_string(), Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 26.0)), "zl-procs", |delta| {
             let next = state.prefs.process_count as i32 + delta;
             state.prefs.process_count = next.clamp(1, 8) as u8;
@@ -1193,24 +1202,28 @@ fn performance_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, 
             state.prefs.cache_mb = next.clamp(128, 4096) as u32;
             state.save();
         });
-        let clear = Rect::from_min_size(Pos2::new(rect.right() - 118.0, rect.top() + 12.0), Vec2::new(102.0, 26.0));
+        let clear = Rect::from_min_size(Pos2::new(rect.right() - 118.0, rect.top() + 8.0), Vec2::new(102.0, 24.0));
         if small_button(ui, theme, ty, focus, clear, "Clear cache", ButtonKind::Ghost) {
             state.request_clear_cache();
         }
     }
 
-    if y < bottom {
-        let rect = Rect::from_min_size(Pos2::new(left, y), Vec2::new(width, 92.0));
+    if y + 86.0 <= bottom - 34.0 {
+        let rect = Rect::from_min_size(Pos2::new(left, y), Vec2::new(width, 86.0));
         painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 13.0), Align2::LEFT_TOP, "What is measured, and what is not", ty.medium(ty.meta), theme.colors.text_secondary());
-        let measure = widgets::wrap_lines(painter, "Browser memory and CPU are read from Gecko's processes, apart from this shell. Frame times appear only when a page reported them. Aether runs no benchmark and makes no site incompatible to produce a number.", ty.regular(ty.caption), rect.width() - 32.0);
+        painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 11.0), Align2::LEFT_TOP, "What is measured, and what is not", ty.medium(ty.meta), theme.colors.text_secondary());
+        let measure = widgets::wrap_lines(painter, "Browser memory and CPU are read from Gecko's processes, apart from this shell. Frame times appear only when a page reported them. Aether runs no benchmark and makes no site incompatible to produce a number.", ty.regular(ty.caption), rect.width() - 200.0);
         for (index, line) in measure.iter().take(2).enumerate() {
-            painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 36.0 + index as f32 * 15.0), Align2::LEFT_TOP, line, ty.regular(ty.caption), theme.colors.text_tertiary());
+            painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 32.0 + index as f32 * 15.0), Align2::LEFT_TOP, line, ty.regular(ty.caption), theme.colors.text_tertiary());
         }
-        let apply = Rect::from_min_size(Pos2::new(rect.right() - 174.0, rect.top() + 8.0), Vec2::new(158.0, 26.0));
-        if small_button(ui, theme, ty, focus, apply, if state.prefs_dirty() { "Apply to profile •" } else { "Apply to profile" }, ButtonKind::Primary) {
-            state.request_apply_prefs();
-        }
+    }
+
+    // The apply button sits at the foot of the page, like the Write button on
+    // Privacy, so it stays visible on every window size.
+    let apply = Rect::from_min_size(Pos2::new(left + width - 158.0, bottom - 30.0), Vec2::new(158.0, 28.0));
+    if small_button(ui, theme, ty, focus, apply, if state.prefs_dirty() { "Apply to profile •" } else { "Apply to profile" }, ButtonKind::Primary) {
+        state.request_apply_prefs();
     }
 }
 
@@ -1224,18 +1237,21 @@ fn privacy_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, pain
         rect
     };
 
-    if y < bottom - 120.0 {
-        let rect = card(206.0, &mut y);
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 13.0), Align2::LEFT_TOP, "Connection and tracking", ty.medium(ty.body), theme.colors.text_primary());
-        let mut row = rect.top() + 40.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "HTTPS-only mode", "A plain HTTP page is upgraded or refused, with a per-site exception you must confirm.", &mut state.prefs.https_only, "zl-https");
-        row += 36.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Total cookie protection", "Each site gets its own cookie jar, so a tracker cannot follow you across sites.", &mut state.prefs.cookie_isolation, "zl-cookies");
-        row += 36.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Safe Browsing", "Google's list is consulted by Gecko for malware and phishing. It is a network lookup, not a local list.", &mut state.prefs.safe_browsing, "zl-safebrowsing");
-        row += 40.0;
+    // Every card fits above the Write button in a 1280x800 window. A card that
+    // would not fit (for example while the approval card is open) is left out
+    // whole, so no control is ever cut in half.
+    if y + 168.0 <= bottom - 34.0 {
+        let rect = card(168.0, &mut y);
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 9.0), Align2::LEFT_TOP, "Connection and tracking", ty.medium(ty.body), theme.colors.text_primary());
+        let mut row = rect.top() + 34.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 30.0)), "HTTPS-only mode", "A plain HTTP page is upgraded or refused, with a per-site exception you must confirm.", &mut state.prefs.https_only, "zl-https");
+        row += 30.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 30.0)), "Total cookie protection", "Each site gets its own cookie jar, so a tracker cannot follow you across sites.", &mut state.prefs.cookie_isolation, "zl-cookies");
+        row += 30.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 30.0)), "Safe Browsing", "Google's list is consulted by Gecko for malware and phishing. It is a network lookup, not a local list.", &mut state.prefs.safe_browsing, "zl-safebrowsing");
+        row += 26.0;
         painter.text(Pos2::new(rect.left() + 16.0, row), Align2::LEFT_TOP, "TRACKING PROTECTION", ty.medium(ty.caption), theme.colors.text_tertiary());
-        let seg = Rect::from_min_size(Pos2::new(rect.left() + 16.0, row + 18.0), Vec2::new((rect.width() - 32.0).min(300.0), 28.0));
+        let seg = Rect::from_min_size(Pos2::new(rect.left() + 16.0, row + 14.0), Vec2::new((rect.width() - 32.0).min(300.0), 26.0));
         if let Some(index) = segmented(ui, theme, ty, focus, seg, &Tracking::ALL.map(|value| value.label()), Tracking::ALL.iter().position(|value| *value == state.prefs.tracking).unwrap_or(2), "zl-tracking") {
             state.prefs.tracking = Tracking::ALL[index];
             state.save();
@@ -1243,48 +1259,48 @@ fn privacy_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, pain
         painter.text(Pos2::new(seg.right() + 12.0, seg.center().y), Align2::LEFT_CENTER, widgets::ellipsis(painter, state.prefs.tracking.summary(), ty.regular(ty.caption), rect.right() - seg.right() - 28.0), ty.regular(ty.caption), theme.colors.text_tertiary());
     }
 
-    if y < bottom - 110.0 {
-        let rect = card(162.0, &mut y);
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 13.0), Align2::LEFT_TOP, "Downloads and sessions", ty.medium(ty.body), theme.colors.text_primary());
-        let mut row = rect.top() + 40.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Warn before handling new file types", "Executables, scripts, archives and disk images get a plain-language warning before anything runs.", &mut state.prefs.download_warnings, "zl-dlwarn");
-        row += 36.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Private browsing by default", "New windows start private. Aether's own session still keeps the tab list unless you close it.", &mut state.prefs.private_default, "zl-private");
-        row += 36.0;
-        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 34.0)), "Clear cookies and cache on exit", "Gecko clears them at shutdown; bookmarks and history stay unless you clear them yourself.", &mut state.prefs.clear_on_exit, "zl-clear-exit");
+    if y + 124.0 <= bottom - 34.0 {
+        let rect = card(124.0, &mut y);
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 9.0), Align2::LEFT_TOP, "Downloads and sessions", ty.medium(ty.body), theme.colors.text_primary());
+        let mut row = rect.top() + 34.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 30.0)), "Warn before handling new file types", "Executables, scripts, archives and disk images get a plain-language warning before anything runs.", &mut state.prefs.download_warnings, "zl-dlwarn");
+        row += 30.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 30.0)), "Private browsing by default", "New windows start private. Aether's own session still keeps the tab list unless you close it.", &mut state.prefs.private_default, "zl-private");
+        row += 30.0;
+        toggle_row(ui, theme, ty, focus, Rect::from_min_size(Pos2::new(rect.left() + 16.0, row), Vec2::new(rect.width() - 32.0, 30.0)), "Clear cookies and cache on exit", "Gecko clears them at shutdown; bookmarks and history stay unless you clear them yourself.", &mut state.prefs.clear_on_exit, "zl-clear-exit");
     }
 
-    if y < bottom - 80.0 {
-        let rect = card(76.0, &mut y);
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 11.0), Align2::LEFT_TOP, "Sandbox and blocklists", ty.medium(ty.meta), theme.colors.text_secondary());
+    if y + 60.0 <= bottom - 34.0 {
+        let rect = card(60.0, &mut y);
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 7.0), Align2::LEFT_TOP, "Sandbox and blocklists", ty.medium(ty.meta), theme.colors.text_secondary());
         let sandbox = state.support.sandbox_label();
         let ublock = match &state.support.ublock {
-            Some(name) => format!("uBlock Origin is installed ({name}); Aether never disables it or its lists.").to_string(),
+            Some(name) => format!("uBlock Origin is installed ({name}); Aether never disables it or its lists."),
             None => "uBlock Origin is not in this profile. Extensions install from addons.mozilla.org; Aether does not sideload them.".into(),
         };
         painter.text(
-            Pos2::new(rect.left() + 16.0, rect.top() + 32.0),
+            Pos2::new(rect.left() + 16.0, rect.top() + 25.0),
             Align2::LEFT_TOP,
-            format!("Gecko content sandbox {sandbox}. Gecko owns it; Aether never weakens it."),
+            widgets::ellipsis(painter, &format!("Gecko content sandbox {sandbox}. Gecko owns it; Aether never weakens it."), ty.regular(ty.caption), rect.width() - 32.0),
             ty.regular(ty.caption),
             theme.colors.text_secondary(),
         );
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 52.0), Align2::LEFT_TOP, widgets::ellipsis(painter, &ublock, ty.regular(ty.caption), rect.width() - 32.0), ty.regular(ty.caption), theme.colors.text_tertiary());
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 41.0), Align2::LEFT_TOP, widgets::ellipsis(painter, &ublock, ty.regular(ty.caption), rect.width() - 32.0), ty.regular(ty.caption), theme.colors.text_tertiary());
     }
 
-    if y < bottom - 40.0 {
-        let rect = card(110.0, &mut y);
-        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 11.0), Align2::LEFT_TOP, "Permissions, all sites", ty.medium(ty.meta), theme.colors.text_secondary());
+    if y + 86.0 <= bottom - 34.0 {
+        let rect = card(86.0, &mut y);
+        painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 8.0), Align2::LEFT_TOP, "Permissions, all sites", ty.medium(ty.meta), theme.colors.text_secondary());
         let mut x = rect.left() + 16.0;
         for kind in PermissionKind::ALL {
             let value = state.permission(kind);
             let w = 118.0;
-            let chip = Rect::from_min_size(Pos2::new(x, rect.top() + 32.0), Vec2::new(w, 46.0));
+            let chip = Rect::from_min_size(Pos2::new(x, rect.top() + 22.0), Vec2::new(w, 38.0));
             x += w + 6.0;
             painter.rect_filled(chip, theme.radii().component("control"), theme.colors.surface(2));
-            painter.text(Pos2::new(chip.left() + 8.0, chip.top() + 7.0), Align2::LEFT_TOP, kind.label(), ty.regular(ty.caption), theme.colors.text_tertiary());
+            painter.text(Pos2::new(chip.left() + 8.0, chip.top() + 4.0), Align2::LEFT_TOP, kind.label(), ty.regular(ty.caption), theme.colors.text_tertiary());
             painter.text(
-                Pos2::new(chip.left() + 8.0, chip.top() + 24.0),
+                Pos2::new(chip.left() + 8.0, chip.top() + 19.0),
                 Align2::LEFT_TOP,
                 value.label(),
                 ty.medium(ty.meta),
@@ -1294,7 +1310,7 @@ fn privacy_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, pain
                 state.cycle_permission(kind);
             }
         }
-        painter.text(Pos2::new(rect.left() + 16.0, rect.bottom() - 8.0), Align2::LEFT_BOTTOM, "Click a permission to cycle Allow, Ask, Block.", ty.regular(ty.caption), theme.colors.text_tertiary());
+        painter.text(Pos2::new(rect.left() + 16.0, rect.bottom() - 6.0), Align2::LEFT_BOTTOM, "Click a permission to cycle Allow, Ask, Block.", ty.regular(ty.caption), theme.colors.text_tertiary());
     }
 
     let apply = Rect::from_min_size(Pos2::new(left + width - 158.0, bottom - 30.0), Vec2::new(158.0, 28.0));

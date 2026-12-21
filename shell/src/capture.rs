@@ -1488,6 +1488,38 @@ pub fn jobs() -> Vec<Job> {
 
 
 
+/// Captures for the local account screens: sign-in, create, user menu, the
+/// inline password form and the first-run avatar picker. Ask for them with
+/// `--capture-all <dir> --capture-filter account-`.
+fn account_jobs() -> Vec<Job> {
+    let mut jobs = Vec::new();
+    for (w, h) in [(1280.0, 800.0), (1920.0, 1080.0)] {
+        for (setup, name) in [
+            ("account_signin", "signin"),
+            ("account_create", "create"),
+            ("account_menu", "menu"),
+            ("account_password", "password"),
+            ("account_wizard", "wizard"),
+        ] {
+            jobs.push(Job {
+                screen: Screen::Desktop,
+                setup,
+                size: (w, h),
+                file: format!("account-{name}-{}x{}.png", w as u32, h as u32),
+                ..Job::default()
+            });
+        }
+    }
+    jobs.push(Job {
+        screen: Screen::Desktop,
+        setup: "account_menu",
+        mode: Mode::Light,
+        file: "account-menu-light-1280x800.png".into(),
+        ..Job::default()
+    });
+    jobs
+}
+
 pub fn run_capture_session(mut args: Args, theme: Theme) -> Result<(), Box<dyn std::error::Error>> {
 
     let dir = args.capture_all.clone().unwrap_or_else(|| PathBuf::from("design/renders/live"));
@@ -1519,6 +1551,12 @@ pub fn run_capture_session(mut args: Args, theme: Theme) -> Result<(), Box<dyn s
     };
 
     let jobs: Vec<Job> = match args.capture_filter.as_deref() {
+
+        // The local account screens have their own list, so asking for them
+
+        // never changes the default live capture set.
+
+        Some(filter) if filter.starts_with("account-") => account_jobs().into_iter().filter(|job| job.file.contains(filter)).collect(),
 
         Some(filter) if !filter.is_empty() => jobs().into_iter().filter(|job| job.file.contains(filter)).collect(),
 
@@ -2110,6 +2148,49 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
 
         }
 
+        "account_signin" | "account_create" | "account_menu" | "account_password" | "account_wizard" => {
+            // Never read or write the operator's real accounts: this manager
+            // lives in memory only.
+            let mut accounts = crate::accounts::Accounts::memory(Vec::new(), None);
+            for (index, (name, password)) in [("Ada Lovelace", "correct horse"), ("Grace Hopper", "another horse"), ("Thaer", "third password")].iter().enumerate() {
+                if let Ok(account) = accounts.create(name, password) {
+                    if let Some(saved) = accounts.accounts.iter_mut().find(|entry| entry.id == account.id) {
+                        saved.avatar = (index as u8 * 2) % crate::accounts::AVATAR_TILES as u8;
+                    }
+                }
+            }
+            accounts.signed_out = true;
+            core.accounts = accounts;
+            match setup {
+                "account_signin" => core.signin.show(&core.accounts, None),
+                "account_create" => {
+                    core.signin.show(&core.accounts, None);
+                    core.signin.create_mode();
+                    core.signin.name = "Noor".into();
+                    core.signin.avatar = 4;
+                }
+                "account_menu" => {
+                    core.signin.close();
+                    core.accounts.signed_out = false;
+                    core.accounts.active = Some("ada-lovelace".into());
+                    core.user_menu.open = true;
+                }
+                "account_password" => {
+                    core.signin.close();
+                    core.accounts.signed_out = false;
+                    core.accounts.active = Some("ada-lovelace".into());
+                    core.user_menu.open = true;
+                    core.user_menu.change = Some(crate::screens::accounts::PasswordForm::default());
+                }
+                _ => {
+                    core.signin.close();
+                    core.welcome_open = true;
+                    core.welcome_state.step = 2;
+                    core.welcome_state.name = "aether".into();
+                    core.welcome_state.avatar = 2;
+                }
+            }
+        }
         "browser_browse" => {
 
             core.browser = crate::browser::demo_browser();
