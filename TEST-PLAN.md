@@ -107,3 +107,57 @@ bash scripts/sign-release.sh verify dist/aetheros-0.0.1-amd64-signed.iso \
   --pub /srv/aether-sb-keys/aetheros-release.pub
 bash scripts/qa-secure-boot.sh dist/aetheros-0.0.1-amd64-signed.iso /srv/aether-sb-qa
 ```
+
+## Batch 7 performance pass (21 December 2026)
+
+This plan keeps the desktop adaptation: AetherOS has no web pages, browser UI
+or hosted preview, so Playwright, axe-core, Lighthouse, linkinator, Hallmark
+slop-lint, Convio browser checks and 360–1920 px browser widths are set aside
+with that reason. Native journeys are checked with Rust tests, offscreen
+captures, the interaction suite and host timings. The new ISO was not booted,
+so guest runtime journeys remain open.
+
+### Journeys and edge cases
+
+| Journey | Steps | Edge cases | Correct result | Evidence |
+|---|---|---|---|---|
+| Core startup | Run `aether-shell --print-state --state <fresh empty state>` | First cold run; warm repeats; empty state file | Exit 0; valid state output; median lower than base `d4ad3ef` | `design/renders/perf/PASS_2026-12-21.md`, `release/perf-2026-12-21/startup-{before,after}.json` |
+| Saved desktop startup | Run `--screen desktop --size 1280x800 --borderless --exit-after 50` in isolated state folders | 10 repeats; slow outlier 3.52 s | Exit 0; desktop draws; layout matches baseline | `release/perf-2026-12-21/startup-after.json`, `release/perf-2026-12-21/captures/` |
+| Files default pane and browse | Open Files after default-pane load; switch/view rows and tiles | Deferred first load; nested folders; sort folders first then name; offscreen rows skipped; breadcrumb cache invalidated on folder change | First draw loads same entries; filtered list matches case-folded query; no visible layout change | `shell/src/screens/files.rs` unit tests (3), `release/perf-2026-12-21/captures/{before,after}-files.png` |
+| Launcher search and list | Open launcher, type search, scroll list | ASCII case fold; Unicode `Éclair`/`éCLAIR`; empty query shows all; offscreen items | Correct matches and order; no duplicate clones; same layout | `shell/src/apps.rs` and `shell/src/screens/launcher.rs` unit tests, `captures/*launcher.png` |
+| Settings wallpaper list | Open Settings and change accent/wallpaper view | Empty custom picture list; "Look again"; no per-frame clone | Renders current slice; no crash; same controls | `shell/src/screens/settings.rs`, `captures/*settings.png`, clean-clone gate |
+| Monitor startup | Construct MonitorState and draw | One sample replaces ten scans with 350 ms sleeps; history starts at 59 zeros + sample | Same chart shape; startup does not block on extra scans | `shell/src/screens/monitor.rs` unit test |
+| Frame pacing | `--bench-frames 600` in four glass modes, paced and unpaced | Glass vs lightweight vs instant; 60 Hz deadline; long-frame tails | No regression against base `d4ad3ef`; record mean/p95/max/jank | `release/perf-2026-12-21/pacing-{before,after}-600.md`, `FRAME_PACING.md` |
+| Memory and idle | `--memory-demo` before/after; `measure-shell-idle.ps1` 3 runs each side | Cold, multitasking, idle; window/desktop variation | Memory flat; idle CPU reported as variable, not claimed | `MEMORY.md` row 21, `release/perf-2026-12-21/idle.txt` |
+| Host gate regression | `bash tests/run-all.sh` in clean clone; `cargo test --tests --quiet`; `cargo test --lib --quiet` | Windows vs Linux host; AI runtime absent | Shell 760 passed, 0 failed, 1 ignored (25 binaries); lib 241 passed; gate 31 passed, 0 failed, 1 skipped; counts PASS 46/16 | `release/batch7-2026-12-21/build.log`, `release/perf-2026-12-21/shell-tests.log` |
+| Image build and content | Clean clone `c4f1400` WSL rustc 1.89.0 `build-iso.sh --no-cosmic --clean`; `check-iso.sh` | `snow 0.10.2` dependency MSRV; unsigned image | Build exit 0; check-iso exit 0 (60 PASS); hashes recorded | `release/batch7-2026-12-21/` |
+| Accessibility equivalent | `lint-design.sh`; interaction suite; design proofs | Contrast/scale/type/radius; keyboard interactions; 3 proof sizes | 208 checks, 0 warnings; 518 Linux / 519 Windows interaction assertions; proofs current | clean-clone gate, `design/renders/*.svg` |
+| Guest runtime (QEMU/live/install) | Boot `06e2ccdc…` in QEMU/KVM and run first-boot/install journeys | UEFI/BIOS, persistence, PAM, LUKS | **NOT RUN in Batch 7** | Carried open in `docs/LAUNCH_CHECKLIST.md` |
+
+### Regression pass over nearby features
+
+The full shell suite covers Files, launcher, Settings, Monitor, desktop,
+windows, notifications, lock screen, taskbar, Calendar, Tasky, Assistant,
+Connect and shell state. AI files were not changed. The clean-clone gate adds
+boot assets, design lint, lint counts, blueprint truth, layout proofs, clean
+export checks, installer/rescue/recovery/store/power/connect/hardware tests,
+AI tests, and synthetic desktop interactions. Design-token lint and captures
+confirm the Files/launcher/Settings layout stayed intact.
+
+### Commands to re-run
+
+```bash
+# Host tests (repo root; shell/)
+cargo test --tests --quiet --manifest-path shell/Cargo.toml
+cargo test --lib --quiet --manifest-path shell/Cargo.toml
+python tests/test_tracked_assets.py
+python tests/test_design_renders.py
+python tests/test_power.py
+python tests/check_counts.py
+
+# Clean-clone build and gates (WSL Debian 13.5, rustc 1.89.0)
+RUSTUP_TOOLCHAIN=1.89.0 WORK_DIR=/srv/aether-2026-12-21/work \
+  LIVE_WORK=/srv/aether-2026-12-21/live \
+  bash scripts/build-iso.sh --no-cosmic --clean
+bash scripts/check-iso.sh dist/aetheros-0.0.1-amd64.iso
+```

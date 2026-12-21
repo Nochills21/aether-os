@@ -113,3 +113,55 @@ No final B11 check failed. The Secure Boot signing follow-up had no failed check
 
 See the commands in `TEST-PLAN.md`. The full installer regression and
 performance runs are in `release/b10-2026-12-18/REPRODUCIBILITY.md`.
+
+## Batch 7 performance pass report (21 December 2026)
+
+Image: `dist/aetheros-0.0.1-amd64.iso`, 1,804,861,440 bytes, SHA-256
+`06e2ccdc56066ceae310d3cb16875d15ae5e79353e43fd77e99868d6903c2810`, source
+commit `c4f1400` (built with WSL rustc/cargo 1.89.0). Plan: `TEST-PLAN.md`
+Batch 7 section. Evidence: `release/batch7-2026-12-21/`,
+`release/perf-2026-12-21/`, `design/renders/perf/PASS_2026-12-21.md`.
+
+### Results
+
+| Journey / check | Result | Notes and raw evidence |
+|---|---|---|
+| Core startup `--print-state` | **PASS** | Median 1607.8 → 695.2 ms (−56.8%); warm 693.4–696.7 ms; cold first run 1784.9 ms; five runs per side in isolated state folders (`startup-{before,after}.json`) |
+| Saved desktop GUI startup `--exit-after 50` | **PASS** | Median 2952.9 → 1584.0 ms (−46.4%); 10 after runs; outlier 3.52 s kept in the record |
+| Theme dump `--dump-theme` | **PASS** | Median 116.0 → 93.0 ms (−19.8%) |
+| Files deferred load / visible index / Unicode filter | **PASS** | 3 new unit tests pass; full suite 760 pass; cropped Files diff 0.67% of pixels, layout intact |
+| Launcher flat list / folded matching | **PASS** | New apps and launcher tests pass; Unicode and empty-query cases covered; launcher capture unchanged in layout |
+| Settings borrowed wallpaper slice | **PASS** | Full gate and Settings capture pass; no per-frame clone remains |
+| Monitor one-sample startup | **PASS** | New unit test passes; 59 zero history points + one sample |
+| Frame pacing 600 frames, 4 modes | **PASS (flat)** | Unpaced means 6.74–7.47 → 6.70–6.98 ms; paced 16.67–16.81 → 16.68–16.72 ms; paced long frames 2–3 → 0 in this run (`pacing-{before,after}-600.md`) |
+| Memory demo row 21 | **PASS (flat)** | Cold 187.2/185.6 → 187.1/182.8 MiB WS/private; idle 195.9/175.4 → 197.9/177.7 MiB (`MEMORY.md`) |
+| Saved desktop idle, 3 runs per side | **OBSERVED, no CPU claim** | RSS end 187.3–190.3 vs 186.1–189.2 MB; private 170.6–171.6 vs 170.2–171.5 MB; CPU 125–1625 vs 1312–2453 ms/15 s; window/desktop variation (`idle.txt`) |
+| Shell tests | **PASS** | Windows `cargo test --tests --quiet`: 760 passed, 0 failed, 1 ignored across 25 binaries; lib 241 passed (`shell-tests.log`) |
+| Clean-clone WSL gate | **PASS** | `run-all: 31 passed, 0 failed, 1 skipped`; counts PASS 46 claims over 16 files; boot assets 236/0; design lint 208 checks 0 warnings |
+| ISO build and `check-iso.sh` | **PASS** | Build exit 0; `check-iso.sh` exit 0 with 60 PASS lines; shell SHA `38d10117…`; connect SHA `6c55d0e5…`; `sha256sum -c` OK |
+| Accessibility equivalent | **PASS (static/interaction)** | Contrast/type/scale/radius lint 208 checks, 0 warnings; 518 Linux / 519 Windows synthetic-input assertions; no axe/Lighthouse because no web DOM |
+| QEMU/KVM guest journeys (live boot, persistence, install, PAM, LUKS) | **NOT RUN** | New image was not booted in this pass; carried open in `docs/LAUNCH_CHECKLIST.md` |
+| Cross-browser / Lighthouse / linkinator / Hallmark / Convio browser | **NOT APPLICABLE** | Native desktop image with no web pages, preview URL or browser UI |
+
+### Failures found and fixed before this report
+
+- Windows full gate exposed stale baseline inputs: boot theme/tokens copies
+  did not match `design/`, 57 layout proofs were stale after the Violet
+  theme, `check-boot-assets.sh` expected `snow 0.10.0` while the crate pinned
+  the fixed `0.10.2`, and the power-profile notice did not contain the text
+  the compiled self-test expects. All are fixed in `c4f1400`; the clean-clone
+  WSL gate and targeted Windows tests pass.
+- The first WSL ISO attempt failed at the Connect build because `snow 0.10.2`
+  resolves to `aes 0.9.4` (rustc 1.89) and `sha2 0.11.3` (rustc 1.88).
+  Fixed by declaring `rust-version = "1.89"` and building with rustc/cargo
+  1.89.0 (meets the >= 1.87 requirement); the clean clone then built exit 0.
+
+### Still open
+
+- New ISO `06e2ccdc…` is built, checksummed and passes `check-iso.sh`, but it
+  was **not booted**. Guest runtime, installed PAM, Calamares/LUKS, persistence
+  and physical hardware remain unverified on this image.
+- Idle CPU is not claimed as improved; frame pacing and memory are flat.
+  Performance numbers are Windows host only, not Linux guest/hardware.
+- `osv-scanner` and `semgrep` were not available this pass; gitleaks was clean
+  (102 commits). Residual dependency notes remain in `SECURITY-REVIEW.md`.

@@ -183,3 +183,63 @@ From `osv-results-after-fix.json`: 9 package entries, 0 Critical, 0 High, 1 Medi
 ## Stage 5 done-when
 
 The report is delivered in this file and the final response. All Critical and High findings (M-01, M-02, M-03, M-04 security impact) have source fixes with regression checks and fresh scan evidence, with the explicit caveats above that no rebuilt image, Linux-target build, or hardware was available to test them end to end. No finding is marked verified beyond what the listed commands actually showed.
+
+## Batch 7 performance pass security review — 21 December 2026
+
+Scope: diff `d4ad3ef..c4f1400` on `mission/aether-os-2026-12` (shell
+performance pass, gate repairs, docs and evidence). Image source commit:
+`c4f1400`. No AI, browser or account files were changed.
+
+### Attack surface
+
+- No new network endpoint, listener, authentication check, credential store,
+  shell command, `unsafe` block, FFI call, upload or web deployment was added.
+- `shell/src/app.rs` and `shell/src/desktop_settings.rs`: the installed-app scan
+  runs the existing `apps::scan()` on a worker thread and returns the list over
+  an `mpsc` channel. It reads the same application directories as before; no
+  new path, permission or shared mutable state is added.
+- `shell/src/screens/files.rs`: deferred loading still calls the existing
+  `std::fs::read_dir` on the same folder with the same path handling. The
+  cached breadcrumb and virtualized rows/tiles change layout work only.
+  `visible_indices()` and the new matching helpers are pure string filters
+  (ASCII folding, Unicode fallback); unit tests cover ASCII and non-ASCII
+  folding and the empty search.
+- `shell/src/screens/monitor.rs`: startup takes one sample instead of ten.
+  `shell/src/screens/settings.rs` borrows the existing wallpaper slice.
+  `shell/src/screens/launcher.rs` holds references to the existing list.
+  `shell/src/power.rs` changes one user-facing notice string.
+- `scripts/measure-shell-idle.ps1` (developer measurement script, not shipped
+  in the ISO): creates an empty temporary state file named with the script
+  PID in the user's temp folder and removes it in `finally`. No secret is
+  written. A same-user pre-created file could only affect that local
+  measurement, not another user or the image.
+
+### Findings
+
+| ID | Severity | Area | Finding | Status |
+| --- | --- | --- | --- | --- |
+| OBS-01 | Info | Developer measurement script | Temporary idle-state filename is predictable in `%TEMP%`; file is empty and deleted in `finally`, script is not in the ISO | Accepted; no privilege or data exposure. |
+| DEP-01 | Medium (prior MR-01) | Aether Connect dependency | `snow 0.10.2` fixes RUSTSEC-2026-0626; `c4f1400` only raises `rust-version` to `1.89` because resolved dependencies need rustc 1.88/1.89 | Fixed and built in the new ISO with rustc 1.89.0; connect SHA-256 `6c55d0e5…`. |
+| DEP-02 | Low (prior residual) | Shell dependency | `curve25519-dalek 4.1.3` RUSTSEC-2026-0620 (AVX-512 backend not built) and unmaintained-crate notices | Open residual, unchanged; lockfiles unchanged since `d4ad3ef`. |
+
+Critical: 0. High: 0. Medium: 0 new. Low: 0 new. One informational note
+(OBS-01). No critical or high finding is open.
+
+### Scanners and checks run
+
+- `gitleaks git -v` (with `.gitleaks.toml`): **102 commits scanned, 10.13 MB,
+  no leaks found, exit 0.**
+- `osv-scanner`: not installed in this environment and not rerun in this pass.
+  Both `Cargo.lock` files are unchanged since `d4ad3ef`; the earlier 21 December
+  audit recorded the Connect lock clean after the `snow 0.10.2` fix and the
+  shell lock residuals above. The ISO build compiled `snow 0.10.2` on rustc
+  1.89.0.
+- `semgrep`: not installed. Manual diff review found no new `unsafe`,
+  `Command`, network, secret, auth or file-upload code (the changed diff has
+  no matches for those patterns).
+- `npm audit` and OWASP ZAP: not applicable; the project has no npm frontend or
+  web deployment.
+- Build/gate evidence: clean-clone WSL gate 31 passed, 0 failed, 1 skipped;
+  shell tests 760 passed, 0 failed, 1 ignored across 25 binaries; counts PASS
+  (46 claims over 16 files); `check-iso.sh` exit 0 with 60 PASS lines. The new
+  ISO was not booted; no guest runtime security test was run.
