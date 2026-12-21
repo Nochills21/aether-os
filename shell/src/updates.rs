@@ -242,7 +242,7 @@ impl Updates {
     pub fn pending(&self) -> Option<Pending> {
         let text = std::fs::read_to_string(self.store.join("pending.txt")).ok()?;
         let parts: Vec<&str> = text.trim().split('|').collect();
-        if parts.len() != 3 {
+        if parts.len() != 3 || !safe_component(parts[0]) || !safe_component(parts[1]) || !safe_sha256(parts[2]) {
             return None;
         }
         Some(Pending {
@@ -367,6 +367,21 @@ pub fn compare(manifest: &str, running: &[Component]) -> Vec<Available> {
     out
 }
 
+/// A version or file name that is safe to join under a folder. No separators,
+/// no parent segments, no control characters.
+fn safe_component(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value != "."
+        && value != ".."
+        && !value.contains("..")
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+}
+
+fn safe_sha256(value: &str) -> bool {
+    value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 /// Parse `name|version|note|file|sha256` lines. A line without a file and a hash
 /// is a version note, not an installable package.
 pub fn parse_packages(manifest: &str) -> Vec<Package> {
@@ -381,7 +396,7 @@ pub fn parse_packages(manifest: &str) -> Vec<Package> {
             continue;
         }
         let (name, version, note, file, sha256) = (parts[0].trim(), parts[1].trim(), parts[2].trim(), parts[3].trim(), parts[4].trim());
-        if name.is_empty() || file.is_empty() || file.contains('/') || file.contains('\\') || file.contains("..") {
+        if name.is_empty() || !safe_component(version) || !safe_component(file) || !safe_sha256(sha256) {
             continue;
         }
         out.push(Package { name: name.into(), version: version.into(), note: note.into(), file: file.into(), sha256: sha256.to_lowercase() });
@@ -692,10 +707,22 @@ mod tests {
 
     #[test]
     fn packages_need_a_file_and_a_hash() {
-        let manifest = "Aether shell|9.0.0|New|aether-shell.exe|abc\nDesign tokens|1.0.0|same\nBad|1.0|note|../escape|abc\n";
-        let packages = parse_packages(manifest);
+        let digest = "a".repeat(64);
+        let manifest = format!(
+            "Aether shell|9.0.0|New|aether-shell.exe|{digest}\nDesign tokens|1.0.0|same\nBad|1.0|note|../escape|{digest}\nBad|../escape|note|ok.exe|{digest}\nBad|1.0|note|ok.exe|abc\n"
+        );
+        let packages = parse_packages(&manifest);
         assert_eq!(packages.len(), 1);
         assert_eq!(packages[0].file, "aether-shell.exe");
-        assert_eq!(packages[0].sha256, "abc");
+        assert_eq!(packages[0].sha256, digest);
+
+        // A pending record with a traversal component is ignored.
+        let dir = sandbox("pending-traversal");
+        let store = dir.join("state");
+        std::fs::create_dir_all(store.join("ready")).unwrap();
+        std::fs::write(store.join("pending.txt"), format!("../escape|payload.exe|{digest}\n")).unwrap();
+        let updates = Updates::with_store(dir.clone(), store);
+        assert!(updates.pending().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

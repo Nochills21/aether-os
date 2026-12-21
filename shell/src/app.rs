@@ -229,6 +229,16 @@ pub enum Cmd {
     Quit,
     Welcome,
     InstallAetherOS,
+    /// Account menu, sign-in screen and per-user preferences (local only).
+    AccountToggleMenu,
+    AccountSignIn,
+    AccountCreate,
+    AccountSignedIn,
+    AccountSignOut,
+    AccountNew,
+    AccountPasswordChange,
+    AccountAvatar,
+    AccountPref(String, String),
     Undo,
     OpenPath(PathBuf),
     CopyPath(PathBuf),
@@ -538,6 +548,10 @@ pub struct ShellCore {
     pub builder: crate::builder::Builder,
     pub spaces: crate::spaces::Spaces,
     pub welcome_state: crate::screens::welcome::WelcomeState,
+    /// Local accounts, the sign-in screen and the user menu.
+    pub accounts: crate::accounts::Accounts,
+    pub signin: crate::screens::accounts::SignInState,
+    pub user_menu: crate::screens::accounts::UserMenuState,
     pub night_light_fade: f32,
     pub frames: u64,
     pub last_theme_error: Option<String>,
@@ -774,6 +788,15 @@ impl ShellCore {
             builder: crate::builder::Builder::new(),
             spaces: crate::spaces::Spaces::load(Some(&crate::prefs::default_path().with_file_name("spaces.conf"))),
             welcome_state: crate::screens::welcome::WelcomeState::default(),
+            accounts: crate::accounts::Accounts::load(
+                args.state_path
+                    .as_ref()
+                    .and_then(|path| path.parent())
+                    .map(|parent| parent.join("accounts.json"))
+                    .unwrap_or_else(crate::accounts::default_path),
+            ),
+            signin: crate::screens::accounts::SignInState::default(),
+            user_menu: crate::screens::accounts::UserMenuState::default(),
             night_light_fade: 0.0,
             frames: 0,
             last_theme_error: None,
@@ -853,6 +876,8 @@ impl ShellCore {
         windows[5].rect = centered(940.0, 620.0);
         windows[6].rect = centered(960.0, 640.0);
         core.windows = windows;
+        // A person who signed out last time sees the sign-in screen again.
+        core.signin.open = core.accounts.needs_sign_in();
         // Files opens in the person's home. Captures keep the design folder,
         // so renders do not depend on the machine they run on.
         let capturing = core.args.capture.is_some() || core.args.capture_all.is_some();
@@ -2191,6 +2216,24 @@ impl ShellCore {
         self.console.info("shell", "Aether Hub state loaded");
     }
 
+    /// Put the signed-in person's saved preferences into the running desktop.
+    /// Only keys the account actually has are touched.
+    pub fn apply_account_prefs(&mut self) {
+        if let Some(theme) = self.accounts.current_pref("theme") {
+            let mode = if theme == "light" { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark };
+            if self.theme.mode != mode {
+                self.handle(Cmd::SetMode(mode));
+            }
+        }
+        if let Some(scale) = self.accounts.current_pref("scale").and_then(|value| value.parse::<f32>().ok()) {
+            let known = crate::prefs::SCALE_STEPS.iter().any(|step| (*step - scale).abs() < 0.01);
+            let changed = self.prefs.scale.map(|current| (current - scale).abs() > 0.01).unwrap_or(true);
+            if known && changed {
+                self.handle(Cmd::Desktop(crate::desktop_settings::DesktopCmd::Scale(Some(scale))));
+            }
+        }
+    }
+
     pub fn save_extras(&self) {
         let writes = [
             ("focus.txt", self.focus_profiles.render()),
@@ -3050,6 +3093,93 @@ impl ShellCore {
                 }
             }
             Cmd::Toast(message) => self.toast = Some((message, Instant::now())),
+            Cmd::AccountToggleMenu => {
+                self.user_menu.toggle();
+                self.launcher_open = false;
+                self.control_open = false;
+                self.menu = None;
+            }
+            Cmd::AccountSignIn => {
+                if let Some(id) = self.signin.selected.clone() {
+                    match self.accounts.sign_in(&id, &self.signin.password) {
+                        Ok(()) => {
+                            self.signin.close();
+                            self.signin.attempts.reset();
+                            self.user_menu.close();
+                            self.apply_account_prefs();
+                        }
+                        Err(error) => {
+                            self.signin.attempts.record_failure(Instant::now());
+                            self.signin.password.clear();
+                            self.signin.focus = true;
+                            self.signin.error = Some(error);
+                        }
+                    }
+                }
+            }
+            Cmd::AccountCreate => {
+                if self.signin.password != self.signin.confirm {
+                    self.signin.error = Some("The two passwords do not match.".into());
+                } else {
+                    let name = self.signin.name.clone();
+                    let password = self.signin.password.clone();
+                    match self.accounts.create(&name, &password) {
+                        Ok(account) => {
+                            self.accounts.set_avatar(&account.id, self.signin.avatar);
+                            self.signin.close();
+                            self.user_menu.close();
+                            self.apply_account_prefs();
+                            self.toast = Some((format!("{} is ready on this computer", account.name), Instant::now()));
+                        }
+                        Err(error) => self.signin.error = Some(error),
+                    }
+                }
+            }
+            Cmd::AccountSignedIn => self.apply_account_prefs(),
+            Cmd::AccountSignOut => {
+                self.accounts.sign_out();
+                self.user_menu.close();
+                self.signin.show(&self.accounts, None);
+                self.launcher_open = false;
+                self.control_open = false;
+                self.palette.open = false;
+            }
+            Cmd::AccountNew => {
+                self.user_menu.close();
+                self.signin.create_mode();
+            }
+            Cmd::AccountPasswordChange => {
+                if let (Some(form), Some(id)) = (self.user_menu.change.clone(), self.accounts.active.clone()) {
+                    if form.new != form.confirm {
+                        if let Some(current) = self.user_menu.change.as_mut() {
+                            current.error = Some("The two new passwords do not match.".into());
+                        }
+                    } else {
+                        match self.accounts.change_password(&id, &form.current, &form.new) {
+                            Ok(()) => {
+                                self.user_menu.change = None;
+                                self.toast = Some(("Password changed".into(), Instant::now()));
+                            }
+                            Err(error) => {
+                                if let Some(current) = self.user_menu.change.as_mut() {
+                                    current.error = Some(error);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Cmd::AccountAvatar => {
+                if let Some(account) = self.accounts.current().cloned() {
+                    self.accounts.set_avatar(&account.id, account.avatar.wrapping_add(1));
+                }
+            }
+            Cmd::AccountPref(key, value) => {
+                if let Some(id) = self.accounts.current().map(|account| account.id.clone()) {
+                    self.accounts.set_pref(&id, &key, &value);
+                }
+                self.apply_account_prefs();
+            }
             Cmd::IntegrationAction(action) => {
                 let message = match self.integration.run_action(action) {
                     Ok(done) => done,
@@ -4824,7 +4954,13 @@ impl ShellCore {
                 }
                 if self.welcome_open {
                     let info = crate::screens::welcome::Context { scale: self.prefs.scale, online: self.monitor.network_up() };
-                    crate::screens::welcome::draw(&mut self.welcome_state, &self.theme, &ty, ui, &mut self.focus, &mut cmds, &info, &mut self.network);
+                    crate::screens::welcome::draw(&mut self.welcome_state, &self.theme, &ty, ui, &mut self.focus, &mut cmds, &info, &mut self.network, &mut self.accounts);
+                }
+                if self.user_menu.open {
+                    crate::screens::accounts::draw_user_menu(&mut self.user_menu, &mut self.accounts, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds, self.theme.mode);
+                }
+                if self.signin.open {
+                    crate::screens::accounts::draw_signin(&mut self.signin, &mut self.accounts, &self.theme, &ty, ui, screen, &mut self.focus, &mut cmds);
                 }
                 // Finishing screen after the wizard: a real progress bar with
                 // the step that is actually being prepared, so the desktop
@@ -5984,7 +6120,12 @@ impl ShellCore {
         // Right side, laid out from the edge inwards so nothing can overlap:
         // lock, clock, notifications, battery, volume, network.
         let lock = Rect::from_center_size(Pos2::new(rect.right() - 22.0, rect.center().y), Vec2::splat(26.0));
-        let mut right = lock.left() - 10.0;
+        let avatar = Rect::from_center_size(Pos2::new(lock.left() - 20.0, rect.center().y), Vec2::splat(24.0));
+        let account = self.accounts.current().cloned();
+        if crate::screens::accounts::avatar_button(ui, &self.theme, &ty, &mut self.focus, avatar, account.as_ref(), self.user_menu.open) {
+            cmds.push(Cmd::AccountToggleMenu);
+        }
+        let mut right = avatar.left() - 10.0;
         let clock = chrono::Local::now().format(if self.prefs.panel_seconds { "%a %-d %b  %H:%M:%S" } else { "%a %-d %b  %H:%M" }).to_string();
         let clock_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_secondary());
         let clock_hit = Rect::from_center_size(clock_rect.center(), clock_rect.size() + Vec2::new(12.0, 12.0));

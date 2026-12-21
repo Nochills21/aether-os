@@ -12,6 +12,7 @@ mod shell_ipc;
 mod auth;
 mod a11y_tree;
 mod app;
+mod accounts;
 mod audio_center;
 mod automations;
 mod capture_studio;

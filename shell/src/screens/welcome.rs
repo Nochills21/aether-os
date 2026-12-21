@@ -304,6 +304,9 @@ pub fn validate_account(name: &str, password: &str) -> Result<(), String> {
     if password.chars().count() > 64 {
         return Err("Keep the password under 64 characters.".into());
     }
+    if password.chars().any(|c| c.is_control()) {
+        return Err("Do not use line breaks or control characters in the password.".into());
+    }
     Ok(())
 }
 
@@ -401,7 +404,29 @@ pub struct Context {
     pub online: bool,
 }
 
-pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, focus: &mut Focus, cmds: &mut Vec<Cmd>, info: &Context, network: &mut crate::network::Network) {
+/// Create or update the local account that first-run setup configures.
+///
+/// The account manager owns the name, the password digest and the avatar; the
+/// system password (live image or PAM) stays with `apply_account`. A second
+/// run of the wizard updates the same account instead of adding another.
+pub fn register_account(accounts: &mut crate::accounts::Accounts, name: &str, password: &str) -> Result<(), String> {
+    match accounts.find_by_name(name) {
+        Some(account) => {
+            let id = account.id.clone();
+            if accounts.verify(&id, password).is_ok() {
+                Ok(())
+            } else {
+                // `apply_account` has already verified or set the system
+                // password; keep the local profile digest in step.
+                accounts.sync_verified_password(&id, password)
+            }
+        }
+        None => accounts.create(name, password).map(|_| ()),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, focus: &mut Focus, cmds: &mut Vec<Cmd>, info: &Context, network: &mut crate::network::Network, accounts: &mut crate::accounts::Accounts) {
     let ctx = ui.ctx().clone();
     let screen = ctx.screen_rect();
     let card = card_rect(screen);
@@ -559,7 +584,8 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
                 if state.password != state.password_confirm {
                     return Err("The two passwords do not match.".into());
                 }
-                apply_account(&state.name, &state.password)
+                apply_account(&state.name, &state.password)?;
+                register_account(accounts, state.name.trim(), &state.password)
             });
             match checked {
                 Ok(()) => {

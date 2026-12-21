@@ -1267,6 +1267,21 @@ pub fn load_from(path: &Path) -> SavedBrowser {
         .unwrap_or_default()
 }
 
+/// One earlier page in the window's own back and forward stacks. Aether only
+/// tracks pages it opened; Gecko keeps its own history inside a page.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct NavStep {
+    pub title: String,
+    pub url: String,
+}
+
+impl Default for NavStep {
+    fn default() -> Self {
+        Self { title: String::new(), url: String::new() }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Browser state
 // ---------------------------------------------------------------------------
@@ -1295,6 +1310,14 @@ pub struct Browser {
     pub loading: bool,
     pub demo: bool,
     pub last_change: String,
+    /// Pages this window can go back to, newest last.
+    pub nav_back: Vec<NavStep>,
+    /// Pages this window can go forward to, newest last.
+    pub nav_forward: Vec<NavStep>,
+    /// The last tab that was closed, so it can be reopened.
+    pub closed: Option<Tab>,
+    /// Short feedback line for the last navigation or tab action.
+    pub nav_status: Option<String>,
     saved: SavedBrowser,
     runner: Arc<dyn Runner>,
     config_path: PathBuf,
@@ -1388,6 +1411,10 @@ impl Browser {
             loading: false,
             demo: false,
             last_change: String::new(),
+            nav_back: Vec::new(),
+            nav_forward: Vec::new(),
+            closed: None,
+            nav_status: None,
             saved,
             runner,
             config_path,
@@ -1599,14 +1626,105 @@ impl Browser {
     }
 
     pub fn open_tab(&mut self, url: &str, private: bool, title: &str) -> u64 {
+        self.push_history();
         let tab = self.new_tab_record(url, title, private);
         let id = tab.id;
         self.tabs.push(tab);
         self.active = Some(id);
         self.address = url.to_string();
         self.record_visit(url, title);
+        self.ai_note = None;
+        self.nav_status = Some(if url == "about:newtab" && !private {
+            "New tab".into()
+        } else {
+            format!("Opened {}", display_url(url))
+        });
         self.save();
         id
+    }
+
+    /// Record the active page so Back can return to it. The new-tab page is
+    /// never recorded.
+    fn push_history(&mut self) {
+        let Some(tab) = self.active_tab().cloned() else { return };
+        if tab.url == "about:newtab" {
+            return;
+        }
+        if self.nav_back.last().map(|step| step.url == tab.url).unwrap_or(false) {
+            self.nav_forward.clear();
+            return;
+        }
+        self.nav_back.push(NavStep { title: tab.title, url: tab.url });
+        if self.nav_back.len() > 64 {
+            self.nav_back.remove(0);
+        }
+        self.nav_forward.clear();
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        !self.nav_back.is_empty()
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        !self.nav_forward.is_empty()
+    }
+
+    /// Put a recorded page into the active tab without touching the stacks.
+    fn step_to(&mut self, step: NavStep) {
+        if let Some(tab) = self.active_tab_mut() {
+            tab.url = step.url.clone();
+            tab.title = step.title.clone();
+            tab.sleeping = false;
+            tab.last_active = now();
+        }
+        self.address = step.url.clone();
+        self.record_visit(&step.url, &step.title);
+        self.ai_note = None;
+    }
+
+    /// Step back to the previous page in this window.
+    pub fn go_back(&mut self) -> bool {
+        let Some(step) = self.nav_back.pop() else { return false };
+        if let Some(tab) = self.active_tab().cloned() {
+            if tab.url != "about:newtab" {
+                self.nav_forward.push(NavStep { title: tab.title, url: tab.url });
+            }
+        }
+        self.step_to(step);
+        self.nav_status = Some("Went back one page.".into());
+        self.save();
+        true
+    }
+
+    /// Step forward again after going back.
+    pub fn go_forward(&mut self) -> bool {
+        let Some(step) = self.nav_forward.pop() else { return false };
+        if let Some(tab) = self.active_tab().cloned() {
+            if tab.url != "about:newtab" {
+                self.nav_back.push(NavStep { title: tab.title, url: tab.url });
+            }
+        }
+        self.step_to(step);
+        self.nav_status = Some("Went forward one page.".into());
+        self.save();
+        true
+    }
+
+    /// Go to an address in the active tab. The tab's previous page goes on the
+    /// back stack, so Back and Forward work in this window.
+    pub fn navigate(&mut self, url: &str, title: &str) {
+        self.push_history();
+        if let Some(tab) = self.active_tab_mut() {
+            tab.url = url.to_string();
+            tab.title = title.to_string();
+            tab.sleeping = false;
+            tab.last_active = now();
+        }
+        self.address = url.to_string();
+        self.record_visit(url, title);
+        self.ai_note = None;
+        self.nav_status = Some(format!("Opened {}", display_url(url)));
+        self.save();
     }
 
     /// Turn what a person typed into a tab. Search terms go to the configured
@@ -1614,23 +1732,33 @@ impl Browser {
     pub fn submit_address(&mut self) -> Option<Target> {
         let target = parse_input(&self.address)?;
         self.address.clear();
-        match target.clone() {
+        let (url, title) = match target.clone() {
             Target::Url(url) => {
-                let private = self.active_tab().map(|tab| tab.private).unwrap_or(self.prefs.private_default);
-                self.open_tab(&url, private, &display_url(&url));
+                let title = display_url(&url);
+                (url, title)
             }
-            Target::Search(query) => {
-                let url = search_url(&query);
-                let private = self.active_tab().map(|tab| tab.private).unwrap_or(self.prefs.private_default);
-                self.open_tab(&url, private, &query);
-            }
+            Target::Search(query) => (search_url(&query), query),
+        };
+        // A brand-new tab becomes the page that was asked for; a tab that
+        // already shows something keeps it on the back stack and opens a new
+        // tab, so a search never loses the page it started from.
+        let fresh = self
+            .active_tab()
+            .map(|tab| tab.url == "about:newtab")
+            .unwrap_or(true);
+        if fresh {
+            self.navigate(&url, &title);
+        } else {
+            let private = self.active_tab().map(|tab| tab.private).unwrap_or(self.prefs.private_default);
+            self.open_tab(&url, private, &title);
         }
         Some(target)
     }
 
     pub fn close_tab(&mut self, id: u64) {
         let Some(index) = self.tabs.iter().position(|tab| tab.id == id) else { return };
-        self.tabs.remove(index);
+        // Keep the last closed tab so it can be reopened from the tab panel.
+        self.closed = Some(self.tabs.remove(index));
         if self.active == Some(id) {
             let next = self.tabs.get(index.saturating_sub(1)).or_else(|| self.tabs.get(index));
             self.active = next.map(|tab| tab.id);
@@ -1666,6 +1794,43 @@ impl Browser {
             tab.audible = !tab.audible;
         }
         self.save();
+    }
+
+    /// Reopen the tab that was closed last. Nothing is invented: the title,
+    /// address and private flag are the ones the closed tab had.
+    pub fn reopen_closed(&mut self) -> bool {
+        let Some(tab) = self.closed.take() else { return false };
+        let mut reopened = self.new_tab_record(&tab.url, &tab.title, tab.private);
+        reopened.pinned = tab.pinned;
+        let id = reopened.id;
+        self.tabs.push(reopened);
+        self.active = Some(id);
+        self.address = tab.url.clone();
+        self.nav_status = Some(format!("Reopened {}", display_url(&tab.url)));
+        self.menu = None;
+        self.save();
+        true
+    }
+
+    /// Move a tab one place left or right among the tab list.
+    pub fn move_tab(&mut self, id: u64, delta: i32) -> bool {
+        let Some(index) = self.tabs.iter().position(|tab| tab.id == id) else { return false };
+        let target = index as i32 + delta;
+        if target < 0 || target as usize >= self.tabs.len() {
+            return false;
+        }
+        self.tabs.swap(index, target as usize);
+        self.menu = None;
+        self.nav_status = Some(format!("Moved the tab to position {} of {}.", target as usize + 1, self.tabs.len()));
+        self.save();
+        true
+    }
+
+    /// Open a second tab on the same address.
+    pub fn duplicate_tab(&mut self, id: u64) -> Option<u64> {
+        let tab = self.tabs.iter().find(|tab| tab.id == id)?.clone();
+        self.open_tab(&tab.url, tab.private, &tab.title);
+        self.active
     }
 
     /// Sleep tabs that have been idle past the configured window. The active
@@ -1797,6 +1962,74 @@ impl Browser {
             .enumerate()
             .filter(|(_, entry)| needle.is_empty() || entry.title.to_lowercase().contains(&needle) || entry.url.to_lowercase().contains(&needle))
             .collect()
+    }
+
+    /// Downloads that match the library filter, newest first.
+    pub fn filtered_downloads(&self) -> Vec<(usize, &Download)> {
+        let needle = self.query.trim().to_lowercase();
+        self.downloads
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                needle.is_empty()
+                    || entry.name.to_lowercase().contains(&needle)
+                    || entry.url.to_lowercase().contains(&needle)
+                    || entry.note.to_lowercase().contains(&needle)
+            })
+            .collect()
+    }
+
+    /// How many downloads are saved, still running, and refused or failed.
+    pub fn download_counts(&self) -> (usize, usize, usize) {
+        let done = self.downloads.iter().filter(|entry| entry.state == DownloadState::Done).count();
+        let active = self.downloads.iter().filter(|entry| entry.state == DownloadState::Active).count();
+        let stopped = self.downloads.len() - done - active;
+        (done, active, stopped)
+    }
+
+    pub fn remove_download(&mut self, index: usize) {
+        if index < self.downloads.len() {
+            let entry = self.downloads.remove(index);
+            self.last_change = format!("Removed {} from the download list. The file itself is untouched.", entry.name);
+            self.save();
+        }
+    }
+
+    /// Remove every finished record from the list. No file is deleted.
+    pub fn clear_downloads(&mut self) -> usize {
+        let before = self.downloads.len();
+        self.downloads.retain(|entry| entry.state == DownloadState::Active);
+        let removed = before - self.downloads.len();
+        self.last_change = if removed == 0 {
+            "No finished download to clear.".into()
+        } else {
+            format!("Removed {removed} finished download{} from the list. Files are untouched.", if removed == 1 { "" } else { "s" })
+        };
+        self.save();
+        removed
+    }
+
+    /// Browsing history as day groups, for the library view: Today,
+    /// Yesterday, then the date. Entry order is kept and the index still
+    /// points at the real entry, so removing one works from a group.
+    pub fn history_groups(&self) -> Vec<(String, Vec<(usize, &HistoryEntry)>)> {
+        use chrono::TimeZone;
+        let today = chrono::Local::now().date_naive();
+        let mut groups: Vec<(String, Vec<(usize, &HistoryEntry)>)> = Vec::new();
+        for (index, entry) in self.filtered_history() {
+            let date = chrono::Local.timestamp_opt(entry.at as i64, 0).single().map(|moment| moment.date_naive());
+            let label = match date {
+                Some(date) if date == today => "Today".to_string(),
+                Some(date) if today.pred_opt() == Some(date) => "Yesterday".to_string(),
+                Some(date) => date.format("%a %-d %b %Y").to_string(),
+                None => "Earlier".to_string(),
+            };
+            match groups.last_mut() {
+                Some((last, entries)) if last == &label => entries.push((index, entry)),
+                _ => groups.push((label, vec![(index, entry)])),
+            }
+        }
+        groups
     }
 
     pub fn filtered_bookmarks(&self) -> Vec<(usize, &Bookmark)> {

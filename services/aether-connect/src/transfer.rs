@@ -340,6 +340,9 @@ pub fn client_fetch(
         .and_then(|value| value.parse::<u64>().ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing fetch size"))?;
     let remote = parts.next().unwrap_or_default().to_ascii_lowercase();
+    if total > MAX_FILE_SIZE {
+        return Ok(TransferOutcome::Error("file is too large".into()));
+    }
     if offset > total {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "resume offset is past the file end"));
     }
@@ -507,6 +510,39 @@ mod tests {
             let mode = fs::metadata(server_paths.received.join("big.bin")).unwrap().permissions().mode();
             assert_eq!(mode & 0o111, 0, "received file must not be executable");
         }
+    }
+
+    #[test]
+    fn client_fetch_refuses_a_peer_declared_size_above_the_cap() {
+        let server_home = TempHome::new("oversize-server");
+        let client_home = TempHome::new("oversize-client");
+        let server_paths = Paths::from_home(&server_home.0);
+        let server_identity = Identity::load_or_create(&server_paths).unwrap();
+        let server_private = server_identity.private_bytes().unwrap();
+        let server_public = server_identity.public_bytes().unwrap();
+        let client_paths = Paths::from_home(&client_home.0);
+        let client_identity = Identity::load_or_create(&client_paths).unwrap();
+        let client_private = client_identity.private_bytes().unwrap();
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut session = transport::Session::accept(stream, &server_private).unwrap();
+            let command = session.recv_text().unwrap();
+            assert!(command.starts_with("FETCH "), "unexpected command: {command}");
+            session
+                .send_text(&format!("READY 0 {} {}", u64::MAX, "0".repeat(64)))
+                .unwrap();
+        });
+
+        let stream = transport::tcp_connect("127.0.0.1", address.port()).unwrap();
+        let mut session = transport::Session::connect(stream, &client_private, &server_public).unwrap();
+        let cancel = AtomicBool::new(false);
+        let outcome = client_fetch(&mut session, &client_paths, "peer", "huge.bin", false, &cancel, &mut |_, _| {}).unwrap();
+        assert!(matches!(&outcome, TransferOutcome::Error(message) if message.contains("too large")), "outcome was {outcome:?}");
+        server.join().unwrap();
+        assert!(!client_paths.received.join("huge.bin.part").exists());
     }
 
     #[cfg(unix)]

@@ -6,8 +6,23 @@
 set -u
 
 SHELL_BIN=/usr/bin/aether-shell
-RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
+# The sign-in marker must live in a directory only this user can write. When
+# XDG_RUNTIME_DIR is absent, use a fresh private directory instead of /tmp, so
+# another local user cannot pre-create a marker and fake a sign-in.
+MARKER_DIR=""
+RUNTIME="${XDG_RUNTIME_DIR:-}"
+if [ -z "$RUNTIME" ] || [ ! -d "$RUNTIME" ] || [ ! -w "$RUNTIME" ]; then
+    MARKER_DIR=$(mktemp -d "${TMPDIR:-/tmp}/aether-greeter.XXXXXX") || exit 1
+    chmod 0700 "$MARKER_DIR"
+    RUNTIME="$MARKER_DIR"
+fi
 export AETHER_GREETER_OK="$RUNTIME/aether-greeter-ok"
+clean_marker_dir() {
+    if [ -n "$MARKER_DIR" ]; then
+        rm -rf "$MARKER_DIR"
+    fi
+}
+trap clean_marker_dir EXIT HUP INT TERM
 
 try_greeter() {
     rm -f "$AETHER_GREETER_OK"
@@ -29,4 +44,5 @@ if command -v cage >/dev/null 2>&1 && [ -x "$SHELL_BIN" ]; then
     try_greeter WLR_RENDERER=gles2 WLR_DRM_NO_MODIFIERS=1
     try_greeter WLR_RENDERER=pixman WLR_RENDERER_ALLOW_SOFTWARE=1 LIBGL_ALWAYS_SOFTWARE=1
 fi
+clean_marker_dir
 exec /usr/sbin/agreety --cmd /usr/bin/aether-session

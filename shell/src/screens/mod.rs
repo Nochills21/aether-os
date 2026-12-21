@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod assistant;
 pub mod desktop_widgets;
 pub mod hub;

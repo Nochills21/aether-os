@@ -2209,6 +2209,11 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     h.click(name.center());
     c.truth("clicking the user name field gives it keyboard focus", h.text_focus(), "no text focus");
     c.eq("the account step starts with the live account name", h.core.welcome_state.name.clone(), welcome::live_account());
+    c.truth(
+        "a password with a line break is refused",
+        welcome::validate_account("aether", "secret12\nroot:other").is_err(),
+        "control character accepted",
+    );
 
     // The field starts with the live account name, so select-all replaces it.
     h.key(Key::A, ctrl(false));

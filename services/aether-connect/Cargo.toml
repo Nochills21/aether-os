@@ -2,7 +2,7 @@
 name = "aether-connect"
 version = "1.0.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.87"
 description = "Aether Connect: local-link discovery, Noise IK pairing and file transfer service"
 license = "GPL-3.0-or-later"
 
@@ -15,7 +15,7 @@ name = "aether-connect"
 path = "src/main.rs"
 
 [dependencies]
-snow = "=0.10.0"
+snow = "=0.10.2"
 sha2 = "0.10"
 getrandom = "0.2"
 hex = "0.4"

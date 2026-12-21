@@ -1,4 +1,67 @@
-# Aether OS Security Review
+# AetherOS Security Review — 21 December 2026
+
+Run: `prj_2e1b7ef29440bd7c283d` (Convio security audit, stages 1-5)
+
+Branch: `mission/aether-os-2026-12`
+
+Audit baseline: `8cef926`, plus the working-tree fixes listed below
+
+Scope and evidence: `docs/SECURITY_AUDIT_SCOPE_2026-12-21.md`, `docs/SECURITY_AUDIT_MAP_2026-12-21.md`, `docs/SECURITY_AUDIT_SCANS_2026-12-21.md`, `docs/SECURITY_AUDIT_MANUAL_REVIEW_2026-12-21.md`
+
+This review records the 21 December 2026 audit: static scans, dependency review, a hand review of 11 high-risk areas, fixes in severity order and after-fix checks. The 19 December 2026 review is kept below as history.
+
+## Result
+
+- **Critical: 0 found.**
+- **High: 0 found.**
+- **Medium / Medium-Low: 2 found (MR-01, MR-02), both fixed and verified by tests and a clean OSV scan of `services/aether-connect`.**
+- **Low: 6 found (MR-03 to MR-08); 5 fixed (MR-03 to MR-07), 1 accepted residual (MR-08).**
+- **Info: 3 recorded residuals (MR-09 to MR-11); no code change.**
+- **Dependencies after fixes:** `services/aether-connect/Cargo.lock` has no OSV advisory (`snow 0.10.2`, `curve25519-dalek 5.1.0`). `shell/Cargo.lock` retains `curve25519-dalek 4.1.3` (low, AVX-512 backend limit) and six unmaintained-crate notices. No Critical or High advisory remains in either lock file.
+- **Protected AI unchanged:** `ai/**`, `shell/src/ai_client.rs` and `shell/src/screens/assistant.rs` have no diff against the audit baseline.
+
+## Findings and fixes
+
+| ID | Severity | Area | Evidence | Impact | Fix / verification / status |
+| --- | --- | --- | --- | --- | --- |
+| MR-01 | Medium | Aether Connect dependency | `services/aether-connect/Cargo.toml` pinned `snow = "=0.10.0"`; OSV RUSTSEC-2026-0626 / GHSA-hxgq-9wwm-g797 (CVSS 4.8), fixed in 0.10.2 | Handshake error rollback can cause unauthenticated DoS and leak a sealed public key on the opt-in listener | **Fixed.** Pin changed to `snow = "=0.10.2"`; lockfile regenerated and now uses `curve25519-dalek 5.1.0`, which also clears RUSTSEC-2026-0620 in this crate. `rust-version` raised from 1.85 to 1.87 because `snow 0.10.2` declares rustc 1.87. **Verified:** `cargo test` in `services/aether-connect` passed 25 unit + 2 loopback tests; OSV re-scan reports no advisory for the connect lock. **NOT TESTED:** Linux/WSL build with rustc >= 1.87 and a real two-device handshake (host toolchain was rustc 1.100.1). |
+| MR-02 | Medium-Low | Aether Connect file transfer | `services/aether-connect/src/transfer.rs::client_fetch` parsed the peer's `READY total` and only checked `offset <= total`; it did not apply `MAX_FILE_SIZE` (16 GiB) | A paired peer with the `files` capability could declare an enormous `total` and stream past the cap, filling the receiver's disk | **Fixed.** `client_fetch` now refuses `total > MAX_FILE_SIZE` with `TransferOutcome::Error("file is too large")` before opening the `.part` file; the existing `offset > total` check stays. New test `client_fetch_refuses_a_peer_declared_size_above_the_cap` covers a `u64::MAX` `READY`. **Verified:** 25 unit + 2 loopback tests pass; no `.part` file is left. |
+| MR-03 | Low | Extension repository and weather `curl` | `shell/src/extrepo.rs::curl` and `shell/src/weather.rs::curl` checked `stdout.len()` only after curl exited | A fast misbehaving server could spike shell memory before the post-check; signed-index/hash checks still applied | **Fixed.** Both wrappers now pass `--max-filesize` built from `MAX_BYTES` (512 KiB extrepo, 256 KiB weather); the post-check remains as defence in depth. **Verified:** shell tests and release build pass. **NOT TESTED:** an actual oversized HTTP response at runtime. |
+| MR-04 | Low | First-run wizard password input | `shell/src/screens/welcome.rs::validate_account` checked length only; `apply_account` feeds `"{name}:{password}\n"` to `chpasswd` on live media | A newline or control character passed validation and could alter `chpasswd` line parsing (malformed password or extra line). Live media already gives the live user passwordless sudo; installed systems use PAM | **Fixed.** `validate_account` rejects any `c.is_control()` with "Do not use line breaks or control characters in the password." Added the matching interaction assertion. **Verified:** `--test-interactions` passes 519 assertions. **NOT TESTED:** live `chpasswd` path in a guest. |
+| MR-05 | Low | Local accounts module | `shell/src/accounts.rs` repeated SHA-256 20,000 times with a non-CSPRNG salt; `remove(id, "")` skipped password verification when empty; `set_initial_password` overwrote an existing password. The working tree wires this module into the shell's local profile sign-in screen and user menu, separate from PAM, greetd and OS sessions | A local profile could lose or reset its password without proving the old one; weak offline hashing if the module later gates privileged actions | **Fixed guards; KDF residual accepted.** `remove` verifies whenever the account has a password; `set_initial_password` only accepts passwordless accounts; first-run setup uses internal `sync_verified_password` only after `apply_account` verifies/sets the system password, preserving repeat setup. **Verified:** shell tests pass, including 10 account integration tests; assertions now cover refused empty-password removal and refused second `set_initial_password`. **Residual:** SHA-256 KDF stays because this is a local shell profile boundary, not OS authentication; migrate to Argon2id before it gates privileged actions. |
+| MR-06 | Low | Local update store paths | `shell/src/updates.rs`: `parse_packages` did not validate `version`; `pending()` trusted `version`, `file` and `sha256` from `pending.txt` before joining paths and removing directories | A local write to the user update store could make `apply`/`promote` write outside the ready directory or remove an unintended directory; same-user only today | **Fixed.** Added `safe_component` (non-empty, <=128 bytes, ASCII alphanumeric plus `. - _ +`, no `..`) and `safe_sha256` (64 hex); `parse_packages` validates version, file and sha256; `pending()` validates all three. Existing update tests extended with traversal, bad-digest and pending-manifest cases. **Verified:** shell tests pass. |
+| MR-07 | Low | Greeter wrapper marker | `build/live/config/includes.chroot/usr/lib/aether/greeter` fell back to `/tmp/aether-greeter-ok` when `XDG_RUNTIME_DIR` was unset | A local user could pre-create the marker in sticky `/tmp`, making a crashed greeter look successful and skipping renderer/agetty fallbacks (graphical sign-in DoS) | **Fixed.** The fallback now creates a private `mktemp -d "${TMPDIR:-/tmp}/aether-greeter.XXXXXX"` directory (mode 0700), removes stale markers, traps EXIT/HUP/INT/TERM and cleans the directory before `exec agreety`. **Verified:** `sh -n` and ShellCheck at warning severity report 0 findings. **NOT TESTED:** greeter runtime in a guest. |
+| MR-08 | Low | Rescue backup and log targets | `usr/bin/aether-rescue` accepts any absolute path outside `/home` as an rsync target; `collect_logs` writes fixed names into a user-supplied root directory and follows existing symlinks there | A mistyped target or malicious symlink in the chosen export directory can overwrite files outside the backup/log folder. Root-operated recovery tool only, with typed confirmation | **Accepted residual.** No change in this pass; restrict targets to `/media`, `/mnt`, `/run/media` and use a fresh temp directory for logs in a future change. Not a privilege-boundary bypass. |
+| MR-09 | Info | Aether Connect listener limits | `server.rs` handles one session synchronously; `serve_send` can replace a same-named received file after digest verification | A stalled on-link handshake can delay other peers until the 10 s handshake timeout; a file-enabled paired peer can replace a same-named received file | **Open design residual.** Mitigated by off-link rejection, opt-in `files`, short timeouts and digest checks. |
+| MR-10 | Info | AI client reply buffering | `shell/src/ai_client.rs::request` reads the loopback HTTP reply to EOF with no byte cap | A local process on the loopback AI port can return a large reply and consume shell memory | **Open residual, protected file, not edited.** Recorded for the AI owners. |
+| MR-11 | Info | AppArmor and firewall management | No custom Aether AppArmor profile; default-deny nftables exists but the shell has no rule editor; AI AppArmor path mismatch | Confinement and user-facing port control remain thin; no bypass of the default-deny policy found | **Open product gap, unchanged.** |
+
+## After-fix checks
+
+All commands ran on the Windows host unless marked otherwise.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Aether Connect tests | `cargo test --quiet` in `services/aether-connect/` | **25 unit + 2 loopback passed, 0 failed** (includes new MR-02 test) |
+| Shell tests | `cargo test --tests --quiet` in `shell/` | **753 passed, 0 failed, 1 ignored** across 25 binaries (includes 10 account tests) |
+| Shell release build | `cargo build --release` in `shell/` | **exit 0** |
+| Interaction suite | `aether-shell.exe --test-interactions` | **519 passed, 0 failed** (includes MR-04 newline refusal) |
+| Dependency scan after fixes | OSV-Scanner 2.8.0, `scan source -r . --format json` | **Connect lock clean**; shell lock has 7 package entries (curve25519-dalek low + 6 unmaintained), 0 Critical/High; `snow 0.10.2` and connect `curve25519-dalek 5.1.0` |
+| Shell syntax / lint | `sh -n` and ShellCheck 0.10.0 (`-S warning`) on `greeter` | **0 findings** |
+| Documented counts gate | `python tests/check_counts.py` | **PASS** (see final report / run log) |
+| Secrets after fixes | Gitleaks 8.30.1 `dir --redact --config .gitleaks.toml` on `shell/src`, `services/aether-connect`, the live script directory, `docs`, `README.md` and this report | **No leaks found** in every path; Stage 3 full history scan was also clean |
+| Protected AI diff | `git diff --stat -- ai shell/src/ai_client.rs shell/src/screens/assistant.rs` | **empty** |
+
+## Remaining risk and NOT TESTED
+
+- **Toolchain:** `aether-connect` now needs rustc **>= 1.87** (`snow 0.10.2`). The earlier WSL build host used rustc 1.85.1; it must be upgraded before the next Linux/ISO build. No Linux-target build was run in this pass.
+- **NOT TESTED:** fresh ISO, guest boot, installed PAM flow, live `chpasswd`, greeter marker fallback in a running guest, real oversized curl response, Aether Connect two-device/phone/Bluetooth/mDNS/firewall tests, Secure Boot/MOK, real hardware, AppArmor/firewall enforcement, hosted backend (none exists).
+- **Accepted/open residuals:** MR-05 weak KDF for the local profile UI, MR-08 rescue targets, MR-09 single-session listener/same-name replacement, MR-10 protected AI read loop, MR-11 AppArmor/firewall gap, shell `curve25519-dalek 4.1.3` low advisory and unmaintained-crate notices, developer rustup bootstrap checksum.
+- No absolute security guarantee is claimed. All findings above are source- and test-evidence based.
+
+---
+
+# Prior review — 19 December 2026 (archived)
 
 Date: 2026-12-19
 Run: `prj_e736bf0639a2f96fe0c6` (Convio security audit, stages 1-5)

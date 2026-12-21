@@ -187,8 +187,9 @@ fn curl(url: &str) -> Result<String, String> {
     if !url.starts_with("https://") {
         return Err("Only https addresses are fetched.".into());
     }
+    let limit = MAX_BYTES.to_string();
     let output = Command::new("curl")
-        .args(["--fail", "--silent", "--show-error", "--max-time", "15", "--proto", "=https", url])
+        .args(["--fail", "--silent", "--show-error", "--max-time", "15", "--proto", "=https", "--max-filesize", limit.as_str(), url])
         .output()
         .map_err(|error| format!("curl could not start: {error}"))?;
     if !output.status.success() {

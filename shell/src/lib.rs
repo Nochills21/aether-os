@@ -10,6 +10,7 @@
 extern crate self as aether_shell;
 
 pub mod a11y;
+pub mod accounts;
 pub mod ai_client;
 pub mod apps;
 pub mod compositor;

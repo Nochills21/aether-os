@@ -226,8 +226,9 @@ fn curl(url: &str) -> Result<Vec<u8>, String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("Only http and https URLs are fetched.".into());
     }
+    let limit = MAX_BYTES.to_string();
     let output = Command::new("curl")
-        .args(["--fail", "--silent", "--show-error", "--location", "--max-time", "20", "--proto", "=http,https", url])
+        .args(["--fail", "--silent", "--show-error", "--location", "--max-time", "20", "--proto", "=http,https", "--max-filesize", limit.as_str(), url])
         .output()
         .map_err(|error| format!("curl could not start: {error}"))?;
     if !output.status.success() {
