@@ -1,0 +1,15 @@
+Saved desktop idle samples, Windows host, 12 logical processors
+scripts/measure-shell-idle.ps1 -SettleSeconds 8 -WindowSeconds 15
+Temporary empty state file; first-run wizard skipped.
+
+Baseline (base d4ad3ef release build), 3 runs:
+1. RSS 189.3 -> 190.3 MB, private 170.6 MB, CPU 1625.0 ms/15s (0.90% of 12 cores)
+2. RSS 189.7 -> 188.3 MB, private 171.2 MB, CPU 515.6 ms/15s (0.29%)
+3. RSS 190.1 -> 187.3 MB, private 171.6 MB, CPU 125.0 ms/15s (0.07%)
+
+After (perf pass release build), 3 runs:
+1. RSS 188.9 -> 186.1 MB, private 170.6 MB, CPU 1421.9 ms/15s (0.79%)
+2. RSS 189.2 -> 186.8 MB, private 171.5 MB, CPU 1312.5 ms/15s (0.73%)
+3. RSS 189.0 -> 186.1 MB, private 170.2 MB, CPU 2453.1 ms/15s (1.36%)
+
+CPU samples spread widely with desktop/window conditions; no reliable CPU change is claimed.

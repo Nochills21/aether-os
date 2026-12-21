@@ -1,0 +1,7 @@
+Windows host release builds (rustc/cargo 1.100.1):
+- Baseline d4ad3ef: exit 0, finished in 4m 57s.
+- After pass: exit 0, finished in 4m 40s.
+Shell tests (cargo test --tests --quiet): 25 binaries, 760 passed, 0 failed, 1 ignored.
+Lib tests (cargo test --lib --quiet): 241 passed.
+New tests: 6 (monitor 1, files 3, apps 1, launcher 1).
+See shell-tests.log for the full test output.

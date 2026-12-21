@@ -120,8 +120,8 @@ the app is open. **Aether Connect does not claim full iOS integration.**
 - **Transfer folder hygiene.** `.part` files are opened with `O_NOFOLLOW` on
   Unix (B9), so a symlink planted at the partial-file path is refused rather
   than followed. The B9 review and its open items are in `SECURITY-REVIEW.md`:
-  `snow` 0.10.0 stays pinned for the rustc 1.85.1 build host (medium advisory,
-  mitigated by one-shot IK handshakes and the pairing throttles above).
+  `snow` 0.10.2 is pinned (fixes RUSTSEC-2026-0626; its resolved dependencies
+  require rustc 1.89 or newer; the build host uses rustc 1.89.0).
 
 ## 5. Architecture
 

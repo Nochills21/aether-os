@@ -150,8 +150,9 @@ privilege prompts, firewall/AppArmor defaults, Aether Connect and the
 supply chain. Result: no open critical or high finding. Fixed in B9: Connect
 beacon source filtering, bounded and expiring pairing entries, wrong-code
 throttling, `O_NOFOLLOW` on `.part` files, the over-broad `aether-*` hostname
-rule, and token-shaped test fixtures. Open but explained: `snow` 0.10.0
-(medium, mitigated; fixed version needs rustc 1.87), `curve25519-dalek` 4.1.3
+rule, and token-shaped test fixtures. Now fixed in the 21 December candidate:
+`snow` 0.10.2 (RUSTSEC-2026-0626; the build host now uses rustc 1.89.0). Open
+but explained: `curve25519-dalek` 4.1.3
 (low; affected backend only compiled by nightly rustc), `quick-xml` 0.30.0
 (high CVSS but build-time only, not reachable at runtime) and six unmaintained
 crate notices. `gitleaks` is clean after documented allowlists. The Security

@@ -1,68 +1,68 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
-<rect width="2560" height="1600" fill="#11100E"/>
-<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
-<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
-<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
-<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
-<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
-<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
-<rect x="0.0" y="40.0" width="196.0" height="1560.0" rx="4.0" fill="#181613" />
-<line x1="196.0" y1="40.0" x2="196.0" y2="1600.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="16.0" y="68.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Aether Connect</text>
-<rect x="8.0" y="74.0" width="180.0" height="30.0" rx="4.0" fill="#27231E" />
-<rect x="8.0" y="74.0" width="2.5" height="30.0" rx="2.0" fill="#7C5CE8" />
-<text x="24.0" y="95.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Overview</text>
-<text x="24.0" y="129.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Devices</text>
-<text x="24.0" y="163.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Transfers</text>
-<text x="24.0" y="197.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Security</text>
-<text x="16.0" y="88.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">local link · encrypted</text>
-<text x="16.0" y="1508.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Transport</text>
-<text x="16.0" y="1526.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Noise IK · per-device keys</text>
-<text x="16.0" y="1546.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Local link only.</text>
-<text x="16.0" y="1561.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Pairing asks first.</text>
-<text x="16.0" y="1576.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">No credentials sync.</text>
-<text x="224.0" y="86.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Overview</text>
-<rect x="2436.0" y="70.0" width="96.0" height="28.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="2484.0" y="88.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Scan again</text>
-<text x="224.0" y="108.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Who is connected, what they may do, and what is moving right now.</text>
-<rect x="224.0" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="236.0" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Paired</text>
-<text x="236.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">3</text>
-<text x="236.0" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">mutually authenticated</text>
-<rect x="803.5" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="815.5" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Connected</text>
-<text x="815.5" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">2</text>
-<text x="815.5" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">on this network</text>
-<rect x="1383.0" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="1395.0" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Active transfers</text>
-<text x="1395.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">1</text>
-<text x="1395.0" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">2 verified</text>
-<rect x="1962.5" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="1974.5" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Nearby</text>
-<text x="1974.5" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">1</text>
-<text x="1974.5" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">waiting to pair</text>
-<text x="224.0" y="238.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">CONNECTED DEVICES</text>
-<rect x="224.0" y="250.0" width="2308.0" height="56.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="236.0" y="270.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Pixel 8</text>
-<text x="236.0" y="288.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Phone · Android · Wi-Fi · Bluetooth · 6 capabilities</text>
-<text x="2520.0" y="282.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="right" xml:space="preserve">64%   connected</text>
-<rect x="224.0" y="314.0" width="2308.0" height="56.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="236.0" y="334.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Studio</text>
-<text x="236.0" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Laptop · Linux · Local network · Wi-Fi · 3 capabilities</text>
-<text x="2520.0" y="346.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="right" xml:space="preserve">88%   connected</text>
-<rect x="224.0" y="378.0" width="2308.0" height="56.0" rx="4.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="236.0" y="398.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">iPad Air</text>
-<text x="236.0" y="416.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Tablet · iOS · Wi-Fi · 2 capabilities · clipboard restricted</text>
-<text x="2520.0" y="410.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="right" xml:space="preserve">51%   paired</text>
-<rect x="224.0" y="442.0" width="2308.0" height="88.0" rx="8.0" fill="#181613" stroke="#2C2822" stroke-width="1.0" />
-<text x="238.0" y="460.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">AETHER AI</text>
-<text x="312.0" y="460.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Kitchen tablet is nearby and not paired</text>
-<text x="238.0" y="478.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Android advertises Wi-Fi. Pairing needs the same code on both screens.</text>
-<rect x="238.0" y="494.0" width="2158.0" height="24.0" rx="4.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
-<text x="248.0" y="510.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Send the review to my phone</text>
-<rect x="2408.0" y="494.0" width="98.0" height="24.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="2457.0" y="510.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Plan it</text>
-<text x="16.0" y="1488.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">AETHER CONNECT</text>
-<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - connect · 2560x1600 · layout proof, not a screenshot</text>
+<rect width="2560" height="1600" fill="#050816"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#0A1026" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<rect x="0.0" y="40.0" width="196.0" height="1560.0" rx="4.0" fill="#0A1026" />
+<line x1="196.0" y1="40.0" x2="196.0" y2="1600.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="16.0" y="68.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Aether Connect</text>
+<rect x="8.0" y="74.0" width="180.0" height="30.0" rx="4.0" fill="#1A2247" />
+<rect x="8.0" y="74.0" width="2.5" height="30.0" rx="2.0" fill="#6C4CF5" />
+<text x="24.0" y="95.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Overview</text>
+<text x="24.0" y="129.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Devices</text>
+<text x="24.0" y="163.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Transfers</text>
+<text x="24.0" y="197.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Security</text>
+<text x="16.0" y="88.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">local link · encrypted</text>
+<text x="16.0" y="1508.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#96A0CF" text-anchor="start" xml:space="preserve">Transport</text>
+<text x="16.0" y="1526.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Noise IK · per-device keys</text>
+<text x="16.0" y="1546.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Local link only.</text>
+<text x="16.0" y="1561.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Pairing asks first.</text>
+<text x="16.0" y="1576.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">No credentials sync.</text>
+<text x="224.0" y="86.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Overview</text>
+<rect x="2436.0" y="70.0" width="96.0" height="28.0" rx="4.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="2484.0" y="88.5" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="middle" xml:space="preserve">Scan again</text>
+<text x="224.0" y="108.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Who is connected, what they may do, and what is moving right now.</text>
+<rect x="224.0" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="236.0" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Paired</text>
+<text x="236.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">3</text>
+<text x="236.0" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">mutually authenticated</text>
+<rect x="803.5" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="815.5" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Connected</text>
+<text x="815.5" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">2</text>
+<text x="815.5" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">on this network</text>
+<rect x="1383.0" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="1395.0" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Active transfers</text>
+<text x="1395.0" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">1</text>
+<text x="1395.0" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">2 verified</text>
+<rect x="1962.5" y="130.0" width="569.5" height="80.0" rx="8.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="1974.5" y="150.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Nearby</text>
+<text x="1974.5" y="180.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">1</text>
+<text x="1974.5" y="200.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">waiting to pair</text>
+<text x="224.0" y="238.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#96A0CF" text-anchor="start" xml:space="preserve">CONNECTED DEVICES</text>
+<rect x="224.0" y="250.0" width="2308.0" height="56.0" rx="4.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="236.0" y="270.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Pixel 8</text>
+<text x="236.0" y="288.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Phone · Android · Wi-Fi · Bluetooth · 6 capabilities</text>
+<text x="2520.0" y="282.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="right" xml:space="preserve">64%   connected</text>
+<rect x="224.0" y="314.0" width="2308.0" height="56.0" rx="4.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="236.0" y="334.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Studio</text>
+<text x="236.0" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Laptop · Linux · Local network · Wi-Fi · 3 capabilities</text>
+<text x="2520.0" y="346.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="right" xml:space="preserve">88%   connected</text>
+<rect x="224.0" y="378.0" width="2308.0" height="56.0" rx="4.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="236.0" y="398.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="start" xml:space="preserve">iPad Air</text>
+<text x="236.0" y="416.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Tablet · iOS · Wi-Fi · 2 capabilities · clipboard restricted</text>
+<text x="2520.0" y="410.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="right" xml:space="preserve">51%   paired</text>
+<rect x="224.0" y="442.0" width="2308.0" height="88.0" rx="8.0" fill="#0A1026" stroke="#242D55" stroke-width="1.0" />
+<text x="238.0" y="460.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#96A0CF" text-anchor="start" xml:space="preserve">AETHER AI</text>
+<text x="312.0" y="460.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Kitchen tablet is nearby and not paired</text>
+<text x="238.0" y="478.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Android advertises Wi-Fi. Pairing needs the same code on both screens.</text>
+<rect x="238.0" y="494.0" width="2158.0" height="24.0" rx="4.0" fill="#111834" stroke="#242D55" stroke-width="1.0" />
+<text x="248.0" y="510.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Send the review to my phone</text>
+<rect x="2408.0" y="494.0" width="98.0" height="24.0" rx="4.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="2457.0" y="510.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="middle" xml:space="preserve">Plan it</text>
+<text x="16.0" y="1488.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#96A0CF" text-anchor="start" xml:space="preserve">AETHER CONNECT</text>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#96A0CF" text-anchor="end" opacity="0.85">AetherOS - connect · 2560x1600 · layout proof, not a screenshot</text>
 </svg>

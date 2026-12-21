@@ -1,13 +1,14 @@
 # AetherOS design tokens - the single source of truth for colour, type,
 # spacing, radii, elevation and motion.
 #
-# Art direction: "Quiet Precision" - warm neutral grounds, one copper accent,
-# borders instead of shadow stacks, typography doing the hierarchy work.
-# See docs/DESIGN_DIRECTION.md for the reasoning and the screen specs.
+# Art direction: "Aether Violet" - deep navy and near-black surfaces, electric
+# violet and lavender accents, and one calm blue family for system state. The
+# desktop reference (design/reference/aether-desktop-reference.png) is the
+# visual target. See docs/DESIGN_DIRECTION.md for the reasoning.
 #
 # Consumers: scripts/generate-theme.py (aether.css, aether.qss, aether.ron),
 # scripts/render-screens.py (layout proofs), scripts/lint-design.sh (the gate),
-# and the runtime theme loader (aether-theme, not built yet).
+# and the shell's runtime theme loader (shell/src/tokens.rs).
 #
 # Contract enforced by scripts/lint-design.sh:
 #   - dark and light define exactly the same tokens
@@ -20,13 +21,11 @@
 
 schema = 1
 name = "AetherOS"
-version = "1.1.0"
+version = "2.0.0"
 
 # --------------------------------------------------------------------------
 # Type. IBM Plex Sans and Plex Mono are SIL Open Font License 1.1, shipped in
-# the ISO as fonts-ibm-plex. Plex has a humanist skeleton and a few deliberate
-# quirks (the open R, the flat-topped a) that keep the UI from reading as the
-# default grotesque every product uses.
+# the ISO as fonts-ibm-plex.
 # --------------------------------------------------------------------------
 [fonts]
 ui = "IBM Plex Sans"
@@ -57,9 +56,8 @@ gutter = 16
 window-padding = 24
 
 # --------------------------------------------------------------------------
-# Radii. A closed scale. `xs` is for thumbnails and swatches, `sm` for inputs
-# and buttons, `md` for cards and menus, `lg` for windows and dialogs. `full`
-# is the pill sentinel, restricted to switches, chips and avatars.
+# Radii. A closed scale. Glass cards on the desktop use the large step so
+# they read as soft panels; controls and inputs sit one step below.
 # --------------------------------------------------------------------------
 [radii]
 none = 0
@@ -69,24 +67,22 @@ md = 8
 lg = 12
 full = 999
 
-# Which step each component class uses. Every value must exist in the scale
-# above; the linter rejects a component radius that is not a token value.
 [radii.component]
 window = 12
 dialog = 12
-menu = 8
-popover = 8
-card = 8
-control = 4
-input = 4
-thumbnail = 2
+menu = 12
+popover = 12
+card = 12
+widget = 12
+control = 8
+input = 8
+thumbnail = 4
 switch = 999
 avatar = 999
 
 # --------------------------------------------------------------------------
-# Motion. Short and functional. Nothing moves unless it explains a state
-# change; the reduced-motion path cross-fades opacity and never translates,
-# scales or parallaxes.
+# Motion. Short and functional. Reduced motion cross-fades opacity and never
+# translates, scales or parallaxes.
 # --------------------------------------------------------------------------
 [motion]
 instant-ms = 0
@@ -97,8 +93,8 @@ easing = "cubic-bezier(0.2, 0, 0, 1)"
 reduced-motion = "opacity-only"
 
 [effects]
-# Depth comes from tonal surfaces and a 1 px border. No blur, no glow, no
-# translucency, no drop shadow larger than 2 px.
+# Theme tokens describe the opaque layers. Translucent glass lives in
+# design/materials.toml (Aether Flow) and is built from these colour tokens.
 max-blur-px = 0
 translucency = "none"
 shadow-max-px = 2
@@ -114,63 +110,79 @@ scrollbar-min-thumb = 32
 double-click-ms = 400
 
 # --------------------------------------------------------------------------
-# Palettes. Warm graphite in dark, warm paper in light. surface-0 is the
-# window background; surface-4 is the highest layer (menus, dialogs). In dark
-# mode lightness rises with elevation; in light mode it rises toward white.
-# Every pair below is measured by the linter.
+# Palettes. Deep navy and near-black in dark mode, cool lavender paper in
+# light mode. surface-0 is the desktop and window background; surface-4 is
+# the highest layer (menus, dialogs). In dark mode lightness rises with
+# elevation; in light mode it rises toward white.
+#
+# `app-*` are decorative tile colours for application icons. They are never
+# used for text, state or focus. Every pair below is measured by the linter.
 # --------------------------------------------------------------------------
 [palette.dark]
-surface-0 = "#11100E"
-surface-1 = "#181613"
-surface-2 = "#1F1C18"
-surface-3 = "#27231E"
-surface-4 = "#302B25"
+surface-0 = "#050816"
+surface-1 = "#0A1026"
+surface-2 = "#111834"
+surface-3 = "#1A2247"
+surface-4 = "#232D5C"
 
-text-primary = "#F2EDE4"
-text-secondary = "#B9B1A4"
-text-tertiary = "#9A9184"
-text-disabled = "#6E675D"
+text-primary = "#F1F3FF"
+text-secondary = "#BCC4EA"
+text-tertiary = "#96A0CF"
+text-disabled = "#6B75A6"
 
-# Violet: hue ~254 deg, the one saturated family in the product (approved by
-# the owner on 2026-12-20; the mockup uses the same family).
-accent = "#7C5CE8"
-accent-hover = "#6A4ADB"
-accent-muted = "#2B2247"
+# Electric violet: hue ~251 deg, the one saturated family in the product.
+accent = "#6C4CF5"
+accent-hover = "#6240E8"
+accent-muted = "#231C55"
 on-accent = "#FFFFFF"
-selection = "#2B2247"
+selection = "#2A2266"
 
-border-subtle = "#2C2822"
-border-strong = "#7A7164"
-focus-ring = "#B39CFF"
+border-subtle = "#242D55"
+border-strong = "#6673B8"
+focus-ring = "#B9A8FF"
 
-danger = "#E58A7E"
-success = "#8FBF9A"
-warning = "#DDB26A"
-info = "#93B8CE"
+danger = "#FF8FA3"
+success = "#6FE0B0"
+warning = "#FFC66E"
+info = "#7FC4FF"
+
+app-blue = "#4C8DFF"
+app-violet = "#7C5CFF"
+app-teal = "#2EC4B6"
+app-amber = "#FFB454"
+app-rose = "#FF6B9A"
+app-green = "#45D69A"
 
 [palette.light]
-surface-0 = "#F1EAE0"
-surface-1 = "#F7F2EA"
-surface-2 = "#FBF7F1"
-surface-3 = "#FEFCF8"
+surface-0 = "#EEEDFA"
+surface-1 = "#F4F3FD"
+surface-2 = "#FAF9FF"
+surface-3 = "#FFFFFF"
 surface-4 = "#FFFFFF"
 
-text-primary = "#1C1813"
-text-secondary = "#4E463C"
-text-tertiary = "#6A6054"
-text-disabled = "#8A8175"
+text-primary = "#151233"
+text-secondary = "#443F6B"
+text-tertiary = "#5F5B88"
+text-disabled = "#8B87AE"
 
-accent = "#6A45D6"
-accent-hover = "#5636BE"
-accent-muted = "#E9E3FB"
+accent = "#5838D6"
+accent-hover = "#4729BF"
+accent-muted = "#E6E1FF"
 on-accent = "#FFFFFF"
-selection = "#E9E3FB"
+selection = "#E4DEFF"
 
-border-subtle = "#DCD2C4"
-border-strong = "#8B8175"
-focus-ring = "#5B36C9"
+border-subtle = "#D6D2ED"
+border-strong = "#6A6694"
+focus-ring = "#4C2DD0"
 
-danger = "#9C3A30"
-success = "#2F6B45"
-warning = "#7A5310"
-info = "#2B5D7D"
+danger = "#A82D46"
+success = "#176B4D"
+warning = "#7A5210"
+info = "#1F5C8F"
+
+app-blue = "#2F6FE8"
+app-violet = "#6A48F0"
+app-teal = "#148F84"
+app-amber = "#C77A12"
+app-rose = "#D43A70"
+app-green = "#178A5E"

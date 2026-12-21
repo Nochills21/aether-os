@@ -7,6 +7,7 @@ use crate::fonts::Type;
 use crate::tokens::Theme;
 use crate::widgets::{self, Focus, Icon};
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use std::cell::RefCell;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -43,6 +44,8 @@ pub struct FilesState {
     pub second: Option<Box<FilesState>>,
     /// 0 = left/single pane, 1 = right pane in dual mode.
     pub active: usize,
+    pending_load: bool,
+    crumb_cache: RefCell<Option<(PathBuf, String)>>,
 }
 
 impl FilesState {
@@ -62,6 +65,8 @@ impl FilesState {
             dual: false,
             second: None,
             active: 0,
+            pending_load: false,
+            crumb_cache: RefCell::new(None),
         }
     }
 
@@ -71,6 +76,22 @@ impl FilesState {
         state.load_now();
         state.loading_until = Some(Instant::now() + Duration::from_millis(320));
         state
+    }
+
+    /// Build a pane without scanning yet. The first draw reads the folder, so
+    /// boot does not pay for a directory scan the person may never open.
+    pub fn deferred(path: PathBuf) -> Self {
+        let mut state = Self::new();
+        state.dir = path;
+        state.pending_load = true;
+        state
+    }
+
+    /// Finish a deferred scan before the pane is drawn or read.
+    pub fn ensure_loaded(&mut self) {
+        if self.pending_load {
+            self.load_now();
+        }
     }
 
     /// Loading is a real interval around a real directory scan; the UI shows it
@@ -174,6 +195,7 @@ impl FilesState {
     }
 
     pub fn load_now(&mut self) {
+        self.pending_load = false;
         self.entries.clear();
         match std::fs::read_dir(&self.dir) {
             Ok(read) => {
@@ -198,7 +220,7 @@ impl FilesState {
                     })
                     .flatten()
                     .collect();
-                entries.sort_by(|a, b| (!a.is_dir, a.name.to_lowercase()).cmp(&(!b.is_dir, b.name.to_lowercase())));
+                entries.sort_by_cached_key(|a| (!a.is_dir, a.name.to_lowercase()));
                 self.entries = entries;
                 self.error = None;
                 self.selected = self.selected.min(self.entries.len().saturating_sub(1));
@@ -255,39 +277,59 @@ impl FilesState {
 
     /// A breadcrumb relative to the source tree, never a host path.
     pub fn crumb(&self) -> String {
+        if let Some((dir, cached)) = self.crumb_cache.borrow().as_ref() {
+            if *dir == self.dir {
+                return cached.clone();
+            }
+        }
+        let fallback = || {
+            self.dir
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| self.dir.display().to_string())
+        };
         let root = self
             .dir
             .ancestors()
             .find(|p| p.join("design/theme.toml").is_file())
             .map(|p| p.to_path_buf());
-        if let Some(root) = root {
-            if let Ok(relative) = self.dir.strip_prefix(&root) {
-                let mut parts: Vec<String> = relative
-                    .components()
-                    .map(|c| c.as_os_str().to_string_lossy().to_string())
-                    .collect();
-                if parts.is_empty() {
-                    parts.push(root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "AetherOS".into()));
+        let crumb = match root {
+            Some(root) => match self.dir.strip_prefix(&root) {
+                Ok(relative) => {
+                    let mut parts: Vec<String> = relative
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().to_string())
+                        .collect();
+                    if parts.is_empty() {
+                        parts.push(root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "AetherOS".into()));
+                    }
+                    parts.join(" / ")
                 }
-                return parts.join(" / ");
-            }
-        }
-        self.dir
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.dir.display().to_string())
+                Err(_) => fallback(),
+            },
+            None => fallback(),
+        };
+        *self.crumb_cache.borrow_mut() = Some((self.dir.clone(), crumb.clone()));
+        crumb
     }
 
     pub fn selected_path(&self) -> Option<PathBuf> {
         self.entries.get(self.selected).map(|e| e.path.clone())
     }
 
-    pub fn visible(&self) -> Vec<&FileEntry> {
+    /// Indices of entries that match the current search, in display order.
+    pub fn visible_indices(&self) -> Vec<usize> {
         let needle = self.search.to_lowercase();
         self.entries
             .iter()
-            .filter(|e| needle.is_empty() || e.name.to_lowercase().contains(&needle))
+            .enumerate()
+            .filter(|(_, entry)| crate::apps::contains_folded(&entry.name, &needle))
+            .map(|(index, _)| index)
             .collect()
+    }
+
+    pub fn visible(&self) -> Vec<&FileEntry> {
+        self.visible_indices().into_iter().map(|index| &self.entries[index]).collect()
     }
 }
 
@@ -361,6 +403,7 @@ pub fn draw(
     glass_opts: crate::materials::GlassOptions,
 ) {
     state.tick();
+    state.ensure_loaded();
     let ctx = ui.ctx().clone();
     let sidebar_w = if body.width() >= 820.0 { 224.0 } else { 176.0 };
     let sidebar = Rect::from_min_size(body.min, Vec2::new(sidebar_w, body.height()));
@@ -605,6 +648,7 @@ fn draw_pane(
     pane: u8,
 ) {
     state.tick();
+    state.ensure_loaded();
     let ctx = ui.ctx().clone();
     let painter = ui.painter().clone();
     if dual && active {
@@ -612,7 +656,7 @@ fn draw_pane(
     }
     let header = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 58.0));
     let dir_name = state.dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "design".into());
-    let visible: Vec<FileEntry> = state.visible().into_iter().cloned().collect();
+    let visible = state.visible_indices();
     state.rows_seen = visible.len();
     widgets::icon(
         &painter,
@@ -715,13 +759,21 @@ fn draw_pane(
                     .auto_shrink([false, false])
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                     .show(list_ui, |scroll_ui| {
-                        for (index, entry) in visible.iter().enumerate() {
+                        let viewport = scroll_ui.clip_rect();
+                        let pitch = 34.0 + scroll_ui.spacing().item_spacing.y;
+                        let origin = scroll_ui.cursor().top();
+                        scroll_ui.allocate_exact_size(Vec2::new(0.0, visible.len() as f32 * pitch), Sense::hover());
+                        for (index, &entry_index) in visible.iter().enumerate() {
+                            let top = origin + index as f32 * pitch;
+                            if top > viewport.bottom() || top + 34.0 < viewport.top() {
+                                continue;
+                            }
+                            let entry = state.entries[entry_index].clone();
                             let row = Rect::from_min_size(
-                                Pos2::new(list_rect.left() + 8.0, scroll_ui.cursor().top()),
+                                Pos2::new(list_rect.left() + 8.0, top),
                                 Vec2::new(list_rect.width() - 16.0, 34.0),
                             );
-                            scroll_ui.allocate_exact_size(Vec2::new(0.0, 34.0), Sense::hover());
-                            let response = scroll_ui.interact(row, egui::Id::new(("file-row", pane, index, entry.name.clone())), Sense::click());
+                            let response = scroll_ui.interact(row, egui::Id::new(("file-row", pane, index, &entry.name)), Sense::click());
                             let focused = focus.register(response.id, row);
                             let selected = state.selected == index;
                             if selected {
@@ -793,15 +845,18 @@ fn draw_pane(
                         let origin = scroll_ui.cursor().top();
                         let rows = visible.len().div_ceil(per_row).max(1);
                         scroll_ui.allocate_exact_size(Vec2::new(grid_rect.width(), rows as f32 * (tile_h + 6.0)), Sense::hover());
-                        for (index, entry) in visible.iter().enumerate() {
+                        let viewport = scroll_ui.clip_rect();
+                        for (index, &entry_index) in visible.iter().enumerate() {
                             let col = index % per_row;
                             let row_i = index / per_row;
-                            let pos = Pos2::new(
-                                grid_rect.left() + 12.0 + col as f32 * tile_w,
-                                origin + row_i as f32 * (tile_h + 6.0),
-                            );
+                            let top = origin + row_i as f32 * (tile_h + 6.0);
+                            if top > viewport.bottom() || top + tile_h < viewport.top() {
+                                continue;
+                            }
+                            let entry = state.entries[entry_index].clone();
+                            let pos = Pos2::new(grid_rect.left() + 12.0 + col as f32 * tile_w, top);
                             let tile = Rect::from_min_size(pos, Vec2::new(tile_w - 8.0, tile_h));
-                            let response = scroll_ui.interact(tile, egui::Id::new(("file-tile", pane, index, entry.name.clone())), Sense::click());
+                            let response = scroll_ui.interact(tile, egui::Id::new(("file-tile", pane, index, &entry.name)), Sense::click());
                             let focused = focus.register(response.id, tile);
                             let selected = state.selected == index;
                             if selected {
@@ -852,7 +907,7 @@ fn draw_pane(
 
     // Status bar.
     painter.line_segment([Pos2::new(rect.left() + 12.0, rect.bottom() - status_h), Pos2::new(rect.left() + list_width - 12.0, rect.bottom() - status_h)], Stroke::new(1.0, theme.colors.border_subtle()));
-    let folders = visible.iter().filter(|e| e.is_dir).count();
+    let folders = visible.iter().filter(|&&index| state.entries[index].is_dir).count();
     let files = visible.len() - folders;
     painter.text(
         Pos2::new(rect.left() + 20.0, rect.bottom() - status_h / 2.0),
@@ -932,4 +987,65 @@ fn draw_error(ui: &mut Ui, theme: &Theme, ty: &Type, rect: Rect, error: &str, fo
 /// files has no Home command yet; expose the resolver so the error button works.
 pub fn home_for(theme: &Theme) -> PathBuf {
     theme.path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("design"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("aether-files-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn deferred_pane_loads_on_demand_and_sorts_like_before() {
+        let root = scratch("deferred");
+        std::fs::create_dir(root.join("Zeta")).unwrap();
+        std::fs::write(root.join("Beta.txt"), "beta").unwrap();
+        std::fs::write(root.join("alpha.md"), "alpha").unwrap();
+        let mut state = FilesState::deferred(root.clone());
+        assert!(state.entries.is_empty(), "deferred pane must not scan at construction");
+        assert_eq!(state.dir, root);
+        state.ensure_loaded();
+        let names: Vec<&str> = state.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["Zeta", "alpha.md", "Beta.txt"]);
+        state.ensure_loaded();
+        assert_eq!(state.entries.len(), 3, "loading twice must not rescan");
+        let _ = std::fs::remove_dir_all(&state.dir);
+    }
+
+    #[test]
+    fn visible_indices_filter_case_insensitively_for_ascii_and_unicode() {
+        let mut state = FilesState::new();
+        state.entries = vec![
+            FileEntry { name: "Alpha.txt".into(), path: PathBuf::from("a"), is_dir: false, size: 1, modified: None, kind: "Text" },
+            FileEntry { name: "Éclair.txt".into(), path: PathBuf::from("b"), is_dir: false, size: 1, modified: None, kind: "Text" },
+            FileEntry { name: "beta.md".into(), path: PathBuf::from("c"), is_dir: false, size: 1, modified: None, kind: "Markdown" },
+        ];
+        assert_eq!(state.visible_indices(), vec![0, 1, 2]);
+        state.search = "ALPHA".into();
+        assert_eq!(state.visible_indices(), vec![0]);
+        state.search = "éCLAIR".into();
+        assert_eq!(state.visible_indices(), vec![1]);
+        state.search = "zzzz".into();
+        assert!(state.visible_indices().is_empty());
+    }
+
+    #[test]
+    fn crumb_cache_follows_directory_changes() {
+        let root = scratch("crumb");
+        let nested = root.join("one").join("two");
+        std::fs::create_dir_all(&nested).unwrap();
+        let mut state = FilesState::new();
+        state.dir = nested.clone();
+        let first = state.crumb();
+        assert_eq!(first, "two");
+        assert_eq!(state.crumb(), "two");
+        state.dir = root.clone();
+        assert_eq!(state.crumb(), root.file_name().unwrap().to_string_lossy());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

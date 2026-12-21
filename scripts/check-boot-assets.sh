@@ -413,7 +413,7 @@ for rel in Cargo.toml Cargo.lock src/lib.rs src/main.rs src/link.rs src/naming.r
         bad "connect: crate file $rel is missing"
     fi
 done
-has "$CONNECT_CRATE/Cargo.toml" 'snow = "=0.10.0"' 'connect: Noise IK uses the snow crate (0.10.0 for Rust 1.85)'
+has "$CONNECT_CRATE/Cargo.toml" 'snow = "=0.10.2"' 'connect: Noise IK uses the snow crate (0.10.2 fixed release for Rust 1.87+)'
 has "$CONNECT_CRATE/Cargo.toml" 'sha2 = "0.10"' 'connect: digests use sha2'
 has "$CONNECT_CRATE/src/link.rs" 'fn is_on_link' 'connect: local-link guard is present'
 has "$CONNECT_CRATE/src/transfer.rs" 'is_safe_name' 'connect: transfer rejects unsafe names'

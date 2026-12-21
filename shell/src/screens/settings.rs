@@ -469,13 +469,20 @@ fn appearance(state: &mut SettingsState, v: &View, ui: &mut Ui, focus: &mut Focu
         });
         ui.add_space(12.0);
         separator(v, ui);
-        let pictures = state.pictures.get_or_insert_with(crate::desktop_settings::find_pictures).clone();
-        row(v, ui, "Your pictures", Some(if pictures.is_empty() { "Put PNG or JPEG pictures in your Pictures folder and they appear here." } else { "Pictures from your Pictures and Downloads folders." }), 110.0, |ui| {
+        if state.pictures.is_none() {
+            state.pictures = Some(crate::desktop_settings::find_pictures());
+        }
+        let has_pictures = state.pictures.as_ref().is_some_and(|p| !p.is_empty());
+        let mut look_again = false;
+        row(v, ui, "Your pictures", Some(if has_pictures { "Pictures from your Pictures and Downloads folders." } else { "Put PNG or JPEG pictures in your Pictures folder and they appear here." }), 110.0, |ui| {
             if button(v, ui, focus, "Look again", false) {
-                state.pictures = None;
+                look_again = true;
             }
         });
-        if !pictures.is_empty() {
+        if look_again {
+            state.pictures = None;
+        }
+        if let Some(pictures) = state.pictures.as_deref().filter(|p| !p.is_empty()) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
                 for path in pictures.iter().take(24) {

@@ -58,7 +58,9 @@ impl ShellCore {
         self.apply_accent();
         if !self.args.capture.is_some() && self.args.capture_all.is_none() {
             self.app_usage = crate::apps::Usage::parse(&std::fs::read_to_string(self.config_path("app-usage.txt")).unwrap_or_default());
-            self.apps = crate::apps::scan();
+            // Read installed entries off the boot path; the first frame does
+            // not wait for every .desktop file on the machine.
+            self.start_app_scan();
             self.read_system_volume();
         }
         if self.compositor != Kind::Other {

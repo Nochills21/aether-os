@@ -1,37 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
-<rect width="2560" height="1600" fill="#11100E"/>
-<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
-<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
-<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
-<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
-<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
-<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
-<text x="64.0" y="120.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Window</text>
-<text x="64.0" y="144.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Context menus and dialogs share one surface and one border. Destructive ac…</text>
-<rect x="64.0" y="180.0" width="320.0" height="268.0" rx="8.0" fill="#302B25" stroke="#2C2822" stroke-width="1.0" />
-<text x="88.0" y="214.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Open</text>
-<text x="368.0" y="214.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Enter</text>
-<text x="88.0" y="244.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Open with...</text>
-<text x="368.0" y="244.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve"></text>
-<line x1="80.0" y1="268.0" x2="368.0" y2="268.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="88.0" y="304.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Cut</text>
-<text x="368.0" y="304.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Ctrl X</text>
-<text x="88.0" y="334.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Copy</text>
-<text x="368.0" y="334.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Ctrl C</text>
-<text x="88.0" y="364.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Paste</text>
-<text x="368.0" y="364.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Ctrl V</text>
-<line x1="80.0" y1="388.0" x2="368.0" y2="388.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="88.0" y="424.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#E58A7E" text-anchor="start" xml:space="preserve">Move to Trash</text>
-<text x="368.0" y="424.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Del</text>
-<rect x="440.0" y="220.0" width="440.0" height="196.0" rx="12.0" fill="#302B25" stroke="#7A7164" stroke-width="1.0" />
-<text x="464.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Move 3 files to Trash?</text>
-<text x="464.0" y="282.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">They stay in Trash until you empty it or the</text>
-<text x="464.0" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">30-day cleanup runs.</text>
-<rect x="620.0" y="352.0" width="96.0" height="34.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="668.0" y="373.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F2EDE4" text-anchor="middle" xml:space="preserve">Cancel</text>
-<rect x="728.0" y="352.0" width="128.0" height="34.0" rx="4.0" fill="#7C5CE8" />
+<rect width="2560" height="1600" fill="#050816"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#0A1026" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<text x="64.0" y="120.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Window</text>
+<text x="64.0" y="144.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Context menus and dialogs share one surface and one border. Destructive ac…</text>
+<rect x="64.0" y="180.0" width="320.0" height="268.0" rx="8.0" fill="#232D5C" stroke="#242D55" stroke-width="1.0" />
+<text x="88.0" y="214.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Open</text>
+<text x="368.0" y="214.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">Enter</text>
+<text x="88.0" y="244.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Open with...</text>
+<text x="368.0" y="244.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve"></text>
+<line x1="80.0" y1="268.0" x2="368.0" y2="268.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="88.0" y="304.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Cut</text>
+<text x="368.0" y="304.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">Ctrl X</text>
+<text x="88.0" y="334.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Copy</text>
+<text x="368.0" y="334.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">Ctrl C</text>
+<text x="88.0" y="364.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Paste</text>
+<text x="368.0" y="364.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">Ctrl V</text>
+<line x1="80.0" y1="388.0" x2="368.0" y2="388.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="88.0" y="424.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#FF8FA3" text-anchor="start" xml:space="preserve">Move to Trash</text>
+<text x="368.0" y="424.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">Del</text>
+<rect x="440.0" y="220.0" width="440.0" height="196.0" rx="12.0" fill="#232D5C" stroke="#6673B8" stroke-width="1.0" />
+<text x="464.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Move 3 files to Trash?</text>
+<text x="464.0" y="282.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">They stay in Trash until you empty it or the</text>
+<text x="464.0" y="302.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">30-day cleanup runs.</text>
+<rect x="620.0" y="352.0" width="96.0" height="34.0" rx="4.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="668.0" y="373.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#F1F3FF" text-anchor="middle" xml:space="preserve">Cancel</text>
+<rect x="728.0" y="352.0" width="128.0" height="34.0" rx="4.0" fill="#6C4CF5" />
 <text x="792.0" y="373.6" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#FFFFFF" text-anchor="middle" xml:space="preserve">Move to Trash</text>
-<text x="464.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Escape cancels. Enter confirms.</text>
-<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - menus · 2560x1600 · layout proof, not a screenshot</text>
+<text x="464.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Escape cancels. Enter confirms.</text>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#96A0CF" text-anchor="end" opacity="0.85">AetherOS - menus · 2560x1600 · layout proof, not a screenshot</text>
 </svg>

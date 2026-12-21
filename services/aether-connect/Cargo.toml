@@ -2,7 +2,7 @@
 name = "aether-connect"
 version = "1.0.0"
 edition = "2021"
-rust-version = "1.87"
+rust-version = "1.89"
 description = "Aether Connect: local-link discovery, Noise IK pairing and file transfer service"
 license = "GPL-3.0-or-later"
 

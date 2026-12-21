@@ -101,14 +101,14 @@ impl LauncherState {
         if !needle.is_empty() {
             let mut hits: Vec<(u32, Entry)> = Vec::new();
             for id in SHELL_APPS {
-                let name = id.app_name().to_lowercase();
-                if name.contains(&needle) {
-                    hits.push((if name.starts_with(&needle) { 0 } else { 1 }, Entry::Shell(id)));
+                let name = id.app_name();
+                if crate::apps::contains_folded(name, &needle) {
+                    hits.push((if crate::apps::starts_with_folded(name, &needle) { 0 } else { 1 }, Entry::Shell(id)));
                 }
             }
             for (i, app) in apps.iter().enumerate() {
-                if app.matches(&needle) {
-                    hits.push((if app.name.to_lowercase().starts_with(&needle) { 0 } else { 2 }, Entry::App(i)));
+                if app.matches_lower(&needle) {
+                    hits.push((if crate::apps::starts_with_folded(&app.name, &needle) { 0 } else { 2 }, Entry::App(i)));
                 }
             }
             hits.sort_by_key(|(rank, _)| *rank);
@@ -116,7 +116,7 @@ impl LauncherState {
             let settings: Vec<Entry> = crate::screens::settings::SECTIONS
                 .iter()
                 .enumerate()
-                .filter(|(i, (label, _))| label.to_lowercase().contains(&needle) || crate::screens::settings::index_matches(*i, &needle))
+                .filter(|(i, (label, _))| crate::apps::contains_folded(label, &needle) || crate::screens::settings::index_matches(*i, &needle))
                 .map(|(i, _)| Entry::Setting(i))
                 .collect();
             if !settings.is_empty() {
@@ -143,7 +143,7 @@ impl LauncherState {
         sections.push(("AetherOS".to_string(), SHELL_APPS.iter().map(|id| Entry::Shell(*id)).collect()));
         for group in crate::apps::GROUPS {
             let mut members: Vec<usize> = (0..apps.len()).filter(|i| apps[*i].group() == group).collect();
-            members.sort_by_key(|i| apps[*i].name.to_lowercase());
+            members.sort_by_cached_key(|i| apps[*i].name.to_lowercase());
             if !members.is_empty() {
                 sections.push((group.to_string(), members.into_iter().map(Entry::App).collect()));
             }
@@ -230,7 +230,7 @@ pub fn draw(
     painter.text(Pos2::new(field.right() - 14.0, field.center().y), Align2::RIGHT_CENTER, "Esc", ty.regular(ty.caption), theme.colors.text_tertiary());
 
     let sections = state.sections(apps, usage);
-    let flat: Vec<Entry> = sections.iter().flat_map(|(_, e)| e.iter().cloned()).collect();
+    let flat: Vec<&Entry> = sections.iter().flat_map(|(_, e)| e.iter()).collect();
     let tile = Vec2::new(120.0, 104.0);
     let list = Rect::from_min_max(Pos2::new(rect.left() + 12.0, field.bottom() + 12.0), Pos2::new(rect.right() - 12.0, rect.bottom() - 40.0));
     let cols = (((list.width() - 16.0) / tile.x).floor() as usize).max(1);
@@ -421,5 +421,22 @@ mod tests {
         state.query = "mouse".into();
         let sections = state.sections(&apps, &Usage::default());
         assert!(sections.iter().any(|(t, e)| t == "Settings" && e.contains(&Entry::Setting(3))));
+    }
+
+    #[test]
+    fn query_folding_and_group_order_are_case_insensitive() {
+        let apps = vec![
+            app("zeta", "zeta tool", &["Utility"]),
+            app("alpha", "Alpha Tool", &["Utility"]),
+            app("beta", "Beta Tool", &["Utility"]),
+        ];
+        let state = LauncherState::default();
+        let sections = state.sections(&apps, &Usage::default());
+        let utility = sections.iter().find(|(t, _)| t == "System").expect("system group");
+        assert_eq!(utility.1, vec![Entry::App(1), Entry::App(2), Entry::App(0)]);
+        let mut search = LauncherState::default();
+        search.query = "ALPHA".into();
+        let found = search.sections(&apps, &Usage::default());
+        assert_eq!(found[0].1, vec![Entry::App(1)]);
     }
 }

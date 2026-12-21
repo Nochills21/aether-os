@@ -10,7 +10,11 @@ $ErrorActionPreference = 'Stop'
 $exe = Join-Path (Split-Path $PSScriptRoot -Parent) 'shell\target\release\aether-shell.exe'
 if (-not (Test-Path $exe)) { throw "shell binary not built: $exe" }
 $cores = [Environment]::ProcessorCount
-$proc = Start-Process -FilePath $exe -ArgumentList @('--screen', 'desktop', '--size', '1280x800', '--borderless') -PassThru
+# A saved state file skips the first-run wizard so this measures the idle
+# desktop, not the welcome screen. The file is temporary and removed below.
+$state = Join-Path ([IO.Path]::GetTempPath()) "aether-idle-state-$PID.toml"
+New-Item -ItemType File -Path $state -Force | Out-Null
+$proc = Start-Process -FilePath $exe -ArgumentList @('--screen', 'desktop', '--size', '1280x800', '--borderless', '--state', $state) -PassThru
 try {
     Start-Sleep -Seconds $SettleSeconds
     $proc.Refresh()
@@ -25,6 +29,7 @@ try {
     $pct = ($ms / 1000.0 / $WindowSeconds) * 100.0 / $cores
     "host: $env:COMPUTERNAME, $cores logical processors, Windows"
     "binary: $exe"
+    "state: $state (saved desktop state, first-run wizard skipped)"
     "settle: ${SettleSeconds}s, window: ${WindowSeconds}s"
     ("idle RSS (working set): {0:N1} MB after settle, {1:N1} MB at end" -f ($ws0 / 1MB), ($ws1 / 1MB))
     ("private memory: {0:N1} MB" -f ($priv / 1MB))
@@ -33,4 +38,5 @@ try {
 }
 finally {
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+    Remove-Item -Force -ErrorAction SilentlyContinue $state
 }

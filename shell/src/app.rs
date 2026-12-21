@@ -617,6 +617,8 @@ pub struct ShellCore {
     /// Installed applications from .desktop entries.
     pub apps: Vec<crate::apps::DesktopApp>,
     pub app_usage: crate::apps::Usage,
+    /// Installed-app scan running off the boot path; polled once per frame.
+    app_scan: Option<std::sync::mpsc::Receiver<Vec<crate::apps::DesktopApp>>>,
     /// The person's own wallpaper picture, decoded once.
     pub custom_backdrop: Option<(PathBuf, egui::TextureHandle)>,
     /// What the last pointer or display change did, shown in Settings.
@@ -852,6 +854,7 @@ impl ShellCore {
             output_scaled: false,
             apps: Vec::new(),
             app_usage: crate::apps::Usage::default(),
+            app_scan: None,
             custom_backdrop: None,
             settings_note: None,
             ipc: None,
@@ -882,7 +885,7 @@ impl ShellCore {
         // so renders do not depend on the machine they run on.
         let capturing = core.args.capture.is_some() || core.args.capture_all.is_some();
         let files_root = if capturing { core.design_dir() } else { crate::terminal::home_dir().unwrap_or_else(|| core.design_dir()) };
-        core.files = crate::screens::files::FilesState::at(files_root);
+        core.files = crate::screens::files::FilesState::deferred(files_root);
         core.files.sidebar = if capturing { 1 } else { 0 };
         core.config_dir = core.args.state_path.as_ref().and_then(|path| path.parent().map(|parent| parent.to_path_buf())).unwrap_or_else(|| crate::prefs::default_path().parent().map(|parent| parent.to_path_buf()).unwrap_or_else(|| PathBuf::from(".")));
         core.shortcuts = crate::shortcuts::Shortcuts::load(&core.config_path("shortcuts.conf"));
@@ -986,8 +989,41 @@ impl ShellCore {
         }
         core.pixels_per_point = core.args.pixels_per_point;
         core.apply_desktop_prefs();
-        core.monitor.refresh(true);
         core
+    }
+
+    /// Scan installed applications off the boot path. The launcher uses the
+    /// list as soon as it arrives; the first frame does not wait for every
+    /// desktop entry on the machine.
+    pub fn start_app_scan(&mut self) {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(crate::apps::scan());
+        });
+        self.app_scan = Some(receiver);
+    }
+
+    fn poll_app_scan(&mut self) -> bool {
+        let received = match &self.app_scan {
+            Some(receiver) => match receiver.try_recv() {
+                Ok(apps) => Some(Some(apps)),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+            },
+            None => return false,
+        };
+        match received {
+            Some(Some(apps)) => {
+                self.app_scan = None;
+                self.apps = apps;
+                true
+            }
+            Some(None) => {
+                self.app_scan = None;
+                false
+            }
+            None => false,
+        }
     }
 
     pub fn dock_thickness(&self) -> f32 {
@@ -4503,6 +4539,9 @@ impl ShellCore {
 
     pub fn draw(&mut self, ctx: &egui::Context) {
         self.frames += 1;
+        if self.poll_app_scan() {
+            ctx.request_repaint();
+        }
         if self.frames == 1 && self.args.capture.is_none() && self.args.capture_all.is_none() && std::env::var_os("AETHER_SESSION").is_some() {
             self.ipc = crate::shell_ipc::listen(ctx.clone());
         }

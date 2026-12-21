@@ -795,7 +795,7 @@ impl Power {
             // selector (platform_profile), which is what the daemon writes on
             // most laptops. Without it there is nothing real to change.
             if !platform_profile_available() {
-                self.notice = Some("Power profiles need power-profiles-daemon or firmware platform profiles, and neither is present on this computer.".into());
+                self.notice = Some("Power profiles need power-profiles-daemon (not installed) or firmware platform profiles (not available), and neither is present on this computer.".into());
                 return false;
             }
             if let Err(error) = std::fs::write(PLATFORM_PROFILE, platform_profile_word(profile)) {

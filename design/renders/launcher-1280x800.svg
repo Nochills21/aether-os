@@ -1,40 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
-<rect width="1280" height="800" fill="#11100E"/>
-<rect x="0.0" y="0.0" width="1280.0" height="36.0" rx="4.0" fill="#181613" />
-<line x1="0.0" y1="36.0" x2="1280.0" y2="36.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="16.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
-<text x="120.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
-<text x="212.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
-<text x="304.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
-<text x="1264.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
-<rect x="24.0" y="72.0" width="720.0" height="640.0" rx="8.0" fill="#1F1C18" stroke="#2C2822" stroke-width="1.0" />
-<rect x="40.0" y="88.0" width="688.0" height="40.0" rx="4.0" fill="#181613" stroke="#7A7164" stroke-width="1.0" />
-<text x="54.0" y="114.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Search apps, files and settings</text>
-<text x="714.0" y="114.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">Ctrl K</text>
-<rect x="44.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="70.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="90.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Files</text>
-<rect x="148.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="174.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="194.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Terminal</text>
-<rect x="252.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="278.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="298.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Settings</text>
-<rect x="356.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="382.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="402.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Monitor</text>
-<rect x="44.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="70.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="90.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Notes</text>
-<rect x="148.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="174.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="194.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Photos</text>
-<rect x="252.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="278.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="298.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Archive</text>
-<rect x="356.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#27231E" stroke="#2C2822" stroke-width="1.0" />
-<rect x="382.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="402.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#B9B1A4" text-anchor="middle" xml:space="preserve">Calculator</text>
-<text x="44.0" y="692.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#9A9184" text-anchor="start" xml:space="preserve">Pinned</text>
-<text x="1264" y="790" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - launcher · 1280x800 · layout proof, not a screenshot</text>
+<rect width="1280" height="800" fill="#050816"/>
+<rect x="0.0" y="0.0" width="1280.0" height="36.0" rx="4.0" fill="#0A1026" />
+<line x1="0.0" y1="36.0" x2="1280.0" y2="36.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="16.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="1264.0" y="22.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<rect x="24.0" y="72.0" width="720.0" height="640.0" rx="8.0" fill="#111834" stroke="#242D55" stroke-width="1.0" />
+<rect x="40.0" y="88.0" width="688.0" height="40.0" rx="4.0" fill="#0A1026" stroke="#6673B8" stroke-width="1.0" />
+<text x="54.0" y="114.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Search apps, files and settings</text>
+<text x="714.0" y="114.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">Ctrl K</text>
+<rect x="44.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="70.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="90.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Files</text>
+<rect x="148.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="174.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="194.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Terminal</text>
+<rect x="252.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="278.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="298.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Settings</text>
+<rect x="356.0" y="148.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="382.0" y="174.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="402.0" y="256.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Monitor</text>
+<rect x="44.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="70.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="90.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Notes</text>
+<rect x="148.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="174.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="194.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Photos</text>
+<rect x="252.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="278.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="298.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Archive</text>
+<rect x="356.0" y="266.0" width="92.0" height="92.0" rx="4.0" fill="#1A2247" stroke="#242D55" stroke-width="1.0" />
+<rect x="382.0" y="292.0" width="40.0" height="40.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="402.0" y="374.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#BCC4EA" text-anchor="middle" xml:space="preserve">Calculator</text>
+<text x="44.0" y="692.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="500" fill="#96A0CF" text-anchor="start" xml:space="preserve">Pinned</text>
+<text x="1264" y="790" font-family="IBM Plex Mono, monospace" font-size="10" fill="#96A0CF" text-anchor="end" opacity="0.85">AetherOS - launcher · 1280x800 · layout proof, not a screenshot</text>
 </svg>

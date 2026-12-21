@@ -1,70 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
-<rect width="2560" height="1600" fill="#11100E"/>
-<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#181613" />
-<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Activities</text>
-<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">aether</text>
-<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">files</text>
-<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">terminal</text>
-<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
-<rect x="0.0" y="40.0" width="240.0" height="1560.0" rx="4.0" fill="#181613" />
-<line x1="240.0" y1="40.0" x2="240.0" y2="1600.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="16.0" y="68.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Files</text>
-<text x="24.0" y="95.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Recent</text>
-<text x="24.0" y="129.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Home</text>
-<rect x="8.0" y="142.0" width="224.0" height="30.0" rx="4.0" fill="#27231E" />
-<rect x="8.0" y="142.0" width="2.5" height="30.0" rx="2.0" fill="#7C5CE8" />
-<text x="24.0" y="163.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Documents</text>
-<text x="24.0" y="197.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Downloads</text>
-<text x="24.0" y="231.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Archive</text>
-<text x="24.0" y="265.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Trash</text>
-<text x="264.0" y="80.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F2EDE4" text-anchor="start" xml:space="preserve">Documents</text>
-<text x="264.0" y="102.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Home / Documents</text>
-<rect x="2240.0" y="58.0" width="280.0" height="32.0" rx="4.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<text x="2254.0" y="79.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">Search Documents</text>
-<text x="264.0" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Name</text>
-<text x="1309.1" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Size</text>
-<text x="1672.6" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Modified</text>
-<text x="2172.5" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#9A9184" text-anchor="start" xml:space="preserve">Kind</text>
-<line x1="264.0" y1="146.0" x2="2536.0" y2="146.0" stroke="#2C2822" stroke-width="1.0"/>
-<rect x="264.0" y="158.0" width="12.5" height="16.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<line x1="266.6" y1="163.1" x2="273.9" y2="163.1" stroke="#B9B1A4" stroke-width="1.2"/>
-<line x1="266.6" y1="166.8" x2="272.3" y2="166.8" stroke="#B9B1A4" stroke-width="1.2"/>
-<text x="292.0" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">kestrel-runbook.md</text>
-<text x="1337.1" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">12 KB</text>
-<text x="1700.6" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">09:12 today</text>
-<text x="2200.5" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Markdown</text>
-<rect x="256.0" y="194.0" width="2280.0" height="38.0" rx="4.0" fill="#1F1C18" />
-<rect x="264.0" y="202.0" width="12.5" height="16.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<line x1="266.6" y1="207.1" x2="273.9" y2="207.1" stroke="#B9B1A4" stroke-width="1.2"/>
-<line x1="266.6" y1="210.8" x2="272.3" y2="210.8" stroke="#B9B1A4" stroke-width="1.2"/>
-<text x="292.0" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">deploy-notes.md</text>
-<text x="1337.1" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">8 KB</text>
-<text x="1700.6" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Yesterday</text>
-<text x="2200.5" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Markdown</text>
-<rect x="264.0" y="246.0" width="12.5" height="16.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<line x1="266.6" y1="251.1" x2="273.9" y2="251.1" stroke="#B9B1A4" stroke-width="1.2"/>
-<line x1="266.6" y1="254.8" x2="272.3" y2="254.8" stroke="#B9B1A4" stroke-width="1.2"/>
-<text x="292.0" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">budget-2027.ods</text>
-<text x="1337.1" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">1.2 MB</text>
-<text x="1700.6" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">2 Dec</text>
-<text x="2200.5" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Spreadsheet</text>
-<rect x="264.0" y="290.0" width="12.5" height="16.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<line x1="266.6" y1="295.1" x2="273.9" y2="295.1" stroke="#B9B1A4" stroke-width="1.2"/>
-<line x1="266.6" y1="298.8" x2="272.3" y2="298.8" stroke="#B9B1A4" stroke-width="1.2"/>
-<text x="292.0" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">site-plan.svg</text>
-<text x="1337.1" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">340 KB</text>
-<text x="1700.6" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">2 Dec</text>
-<text x="2200.5" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">Image</text>
-<rect x="264.0" y="334.0" width="12.5" height="16.0" rx="2.0" fill="#1F1C18" stroke="#7A7164" stroke-width="1.0" />
-<line x1="266.6" y1="339.1" x2="273.9" y2="339.1" stroke="#B9B1A4" stroke-width="1.2"/>
-<line x1="266.6" y1="342.8" x2="272.3" y2="342.8" stroke="#B9B1A4" stroke-width="1.2"/>
-<text x="292.0" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F2EDE4" text-anchor="start" xml:space="preserve">contract-draft.pdf</text>
-<text x="1337.1" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">820 KB</text>
-<text x="1700.6" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">28 Nov</text>
-<text x="2200.5" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#B9B1A4" text-anchor="start" xml:space="preserve">PDF</text>
-<line x1="264.0" y1="1556.0" x2="2536.0" y2="1556.0" stroke="#2C2822" stroke-width="1.0"/>
-<text x="264.0" y="1578.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="start" xml:space="preserve">5 items - 2.4 GB</text>
-<text x="2536.0" y="1578.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#9A9184" text-anchor="end" xml:space="preserve">12.4 GB free</text>
-<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#9A9184" text-anchor="end" opacity="0.85">AetherOS - files · 2560x1600 · layout proof, not a screenshot</text>
+<rect width="2560" height="1600" fill="#050816"/>
+<rect x="0.0" y="0.0" width="2560.0" height="40.0" rx="4.0" fill="#0A1026" />
+<line x1="0.0" y1="40.0" x2="2560.0" y2="40.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="16.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="500" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Activities</text>
+<text x="120.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">aether</text>
+<text x="212.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">files</text>
+<text x="304.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">terminal</text>
+<text x="2544.0" y="24.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="end" xml:space="preserve">Sat 5 Dec   14:32</text>
+<rect x="0.0" y="40.0" width="240.0" height="1560.0" rx="4.0" fill="#0A1026" />
+<line x1="240.0" y1="40.0" x2="240.0" y2="1600.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="16.0" y="68.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Files</text>
+<text x="24.0" y="95.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Recent</text>
+<text x="24.0" y="129.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Home</text>
+<rect x="8.0" y="142.0" width="224.0" height="30.0" rx="4.0" fill="#1A2247" />
+<rect x="8.0" y="142.0" width="2.5" height="30.0" rx="2.0" fill="#6C4CF5" />
+<text x="24.0" y="163.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Documents</text>
+<text x="24.0" y="197.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Downloads</text>
+<text x="24.0" y="231.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Archive</text>
+<text x="24.0" y="265.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Trash</text>
+<text x="264.0" y="80.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="20" font-weight="600" fill="#F1F3FF" text-anchor="start" xml:space="preserve">Documents</text>
+<text x="264.0" y="102.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Home / Documents</text>
+<rect x="2240.0" y="58.0" width="280.0" height="32.0" rx="4.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<text x="2254.0" y="79.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">Search Documents</text>
+<text x="264.0" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#96A0CF" text-anchor="start" xml:space="preserve">Name</text>
+<text x="1309.1" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#96A0CF" text-anchor="start" xml:space="preserve">Size</text>
+<text x="1672.6" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#96A0CF" text-anchor="start" xml:space="preserve">Modified</text>
+<text x="2172.5" y="136.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#96A0CF" text-anchor="start" xml:space="preserve">Kind</text>
+<line x1="264.0" y1="146.0" x2="2536.0" y2="146.0" stroke="#242D55" stroke-width="1.0"/>
+<rect x="264.0" y="158.0" width="12.5" height="16.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<line x1="266.6" y1="163.1" x2="273.9" y2="163.1" stroke="#BCC4EA" stroke-width="1.2"/>
+<line x1="266.6" y1="166.8" x2="272.3" y2="166.8" stroke="#BCC4EA" stroke-width="1.2"/>
+<text x="292.0" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">kestrel-runbook.md</text>
+<text x="1337.1" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">12 KB</text>
+<text x="1700.6" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">09:12 today</text>
+<text x="2200.5" y="176.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Markdown</text>
+<rect x="256.0" y="194.0" width="2280.0" height="38.0" rx="4.0" fill="#111834" />
+<rect x="264.0" y="202.0" width="12.5" height="16.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<line x1="266.6" y1="207.1" x2="273.9" y2="207.1" stroke="#BCC4EA" stroke-width="1.2"/>
+<line x1="266.6" y1="210.8" x2="272.3" y2="210.8" stroke="#BCC4EA" stroke-width="1.2"/>
+<text x="292.0" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">deploy-notes.md</text>
+<text x="1337.1" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">8 KB</text>
+<text x="1700.6" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Yesterday</text>
+<text x="2200.5" y="220.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Markdown</text>
+<rect x="264.0" y="246.0" width="12.5" height="16.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<line x1="266.6" y1="251.1" x2="273.9" y2="251.1" stroke="#BCC4EA" stroke-width="1.2"/>
+<line x1="266.6" y1="254.8" x2="272.3" y2="254.8" stroke="#BCC4EA" stroke-width="1.2"/>
+<text x="292.0" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">budget-2027.ods</text>
+<text x="1337.1" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">1.2 MB</text>
+<text x="1700.6" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">2 Dec</text>
+<text x="2200.5" y="264.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Spreadsheet</text>
+<rect x="264.0" y="290.0" width="12.5" height="16.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<line x1="266.6" y1="295.1" x2="273.9" y2="295.1" stroke="#BCC4EA" stroke-width="1.2"/>
+<line x1="266.6" y1="298.8" x2="272.3" y2="298.8" stroke="#BCC4EA" stroke-width="1.2"/>
+<text x="292.0" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">site-plan.svg</text>
+<text x="1337.1" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">340 KB</text>
+<text x="1700.6" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">2 Dec</text>
+<text x="2200.5" y="308.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">Image</text>
+<rect x="264.0" y="334.0" width="12.5" height="16.0" rx="2.0" fill="#111834" stroke="#6673B8" stroke-width="1.0" />
+<line x1="266.6" y1="339.1" x2="273.9" y2="339.1" stroke="#BCC4EA" stroke-width="1.2"/>
+<line x1="266.6" y1="342.8" x2="272.3" y2="342.8" stroke="#BCC4EA" stroke-width="1.2"/>
+<text x="292.0" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="15" font-weight="400" fill="#F1F3FF" text-anchor="start" xml:space="preserve">contract-draft.pdf</text>
+<text x="1337.1" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">820 KB</text>
+<text x="1700.6" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">28 Nov</text>
+<text x="2200.5" y="352.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#BCC4EA" text-anchor="start" xml:space="preserve">PDF</text>
+<line x1="264.0" y1="1556.0" x2="2536.0" y2="1556.0" stroke="#242D55" stroke-width="1.0"/>
+<text x="264.0" y="1578.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="start" xml:space="preserve">5 items - 2.4 GB</text>
+<text x="2536.0" y="1578.0" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="12" font-weight="400" fill="#96A0CF" text-anchor="end" xml:space="preserve">12.4 GB free</text>
+<text x="2544" y="1590" font-family="IBM Plex Mono, monospace" font-size="10" fill="#96A0CF" text-anchor="end" opacity="0.85">AetherOS - files · 2560x1600 · layout proof, not a screenshot</text>
 </svg>

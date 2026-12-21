@@ -50,8 +50,7 @@ pub struct MonitorState {
 
 impl MonitorState {
     pub fn new() -> Self {
-        let mut sys = System::new();
-        sys.refresh_all();
+        let sys = System::new();
         let disks = Disks::new_with_refreshed_list();
         let nets = Networks::new_with_refreshed_list();
         let mut state = Self {
@@ -69,23 +68,21 @@ impl MonitorState {
             disks_info: Vec::new(),
             procs: Vec::new(),
             selected_proc: 0,
-            history: VecDeque::from(vec![0.0; 60]),
-            mem_history: VecDeque::from(vec![0.0; 60]),
+            history: VecDeque::from(vec![0.0; 59]),
+            mem_history: VecDeque::from(vec![0.0; 59]),
             gpu_history: VecDeque::new(),
-            rx_history: VecDeque::from(vec![0.0; 60]),
-            tx_history: VecDeque::from(vec![0.0; 60]),
+            rx_history: VecDeque::from(vec![0.0; 59]),
+            tx_history: VecDeque::from(vec![0.0; 59]),
             rx_rate: 0.0,
             tx_rate: 0.0,
             net_names: Vec::new(),
             net_up: false,
             loading: false,
         };
-        // A chart with one sample is a flat line; take a short real sample series
-        // at startup so the first screen already shows measured shape.
-        for _ in 0..10 {
-            state.refresh(true);
-            std::thread::sleep(Duration::from_millis(35));
-        }
+        // One real sample fills the last history slot so the first frame has
+        // measured data. The old warm-up ran ten full process scans with sleeps
+        // on every start, even when the Monitor window was never opened.
+        state.refresh(true);
         state
     }
 
@@ -633,4 +630,22 @@ fn draw_process_table(
 
 fn num_cpus() -> usize {
     std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_takes_one_real_sample_with_full_history_shape() {
+        let state = MonitorState::new();
+        assert_eq!(state.history.len(), 60);
+        assert_eq!(state.mem_history.len(), 60);
+        assert_eq!(state.rx_history.len(), 60);
+        assert_eq!(state.tx_history.len(), 60);
+        assert_eq!(state.history.back().copied(), Some(state.cpu));
+        assert!(state.mem_total > 1);
+        assert!(state.last_sample().elapsed() < Duration::from_secs(5));
+        assert!(!state.loading);
+    }
 }

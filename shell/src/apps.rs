@@ -49,11 +49,57 @@ impl DesktopApp {
         if needle.is_empty() {
             return true;
         }
-        let n = needle.to_lowercase();
-        self.name.to_lowercase().contains(&n)
-            || self.comment.to_lowercase().contains(&n)
-            || self.keywords.iter().any(|k| k.to_lowercase().contains(&n))
-            || self.categories.iter().any(|c| c.to_lowercase() == n)
+        self.matches_lower(&needle.to_lowercase())
+    }
+
+    /// Same test as `matches` when the caller already has a lower-case needle.
+    pub fn matches_lower(&self, n: &str) -> bool {
+        if n.is_empty() {
+            return true;
+        }
+        contains_folded(&self.name, n)
+            || contains_folded(&self.comment, n)
+            || self.keywords.iter().any(|k| contains_folded(k, n))
+            || self.categories.iter().any(|c| equals_folded(c, n))
+    }
+}
+
+/// Case-insensitive substring check with a lower-case needle. ASCII names and
+/// needles compare without allocating; other text falls back to lowercasing.
+pub fn contains_folded(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        haystack
+            .as_bytes()
+            .windows(needle_lower.len())
+            .any(|window| window.eq_ignore_ascii_case(needle_lower.as_bytes()))
+    } else {
+        haystack.to_lowercase().contains(needle_lower)
+    }
+}
+
+/// Case-insensitive prefix check with a lower-case needle.
+pub fn starts_with_folded(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        haystack
+            .as_bytes()
+            .get(..needle_lower.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(needle_lower.as_bytes()))
+    } else {
+        haystack.to_lowercase().starts_with(needle_lower)
+    }
+}
+
+fn equals_folded(haystack: &str, needle_lower: &str) -> bool {
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        haystack.eq_ignore_ascii_case(needle_lower)
+    } else {
+        haystack.to_lowercase() == needle_lower
     }
 }
 
@@ -383,5 +429,25 @@ mod tests {
         assert_eq!(back, usage);
         assert_eq!(back.recent(5), vec!["a", "b"]);
         assert_eq!(back.entries["a"].0, 2);
+    }
+
+    #[test]
+    fn matching_folds_case_for_ascii_and_unicode() {
+        let app = parse_entry(
+            "x",
+            "[Desktop Entry]\nType=Application\nName=Éclair Viewer\nComment=Opens FILES\nExec=x\nCategories=Utility;\nKeywords=Photos;Vidéo;\n",
+            "",
+            Path::new("/tmp/x.desktop"),
+        )
+        .expect("valid entry");
+        assert!(app.matches("éCLAIR"));
+        assert!(app.matches("files"));
+        assert!(app.matches("VIDÉO"));
+        assert!(app.matches("utility"));
+        assert!(app.matches(""));
+        assert!(!app.matches("nowhere"));
+        assert!(contains_folded("Archive.TXT", "archive"));
+        assert!(starts_with_folded("Archive.TXT", "archive"));
+        assert!(!starts_with_folded("Archive.TXT", "chive"));
     }
 }
