@@ -5,8 +5,8 @@ use aether_shell::browser::{
     ai_automation_allowed, ai_context, default_permissions, demo_browser, display_url, download_risk,
     host, launch_plan, load_from, managed_block, merge_user_js, parse_input, parse_prefs_file,
     pref_rows, pref_u32, save_to, security, AiPolicy, Browser, Download, DownloadState,
-    MemorySample, PermissionKind, PermissionState, Risk, SavedBrowser, ScriptRunner, Security,
-    Support, Tab, Target, Tracking,
+    HistoryEntry, MemorySample, PermissionKind, PermissionState, Risk, SavedBrowser, ScriptRunner,
+    Security, Support, Tab, Target, Tracking,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -300,6 +300,141 @@ fn pref_file_parsing_reads_both_forms_and_ignores_comments() {
     assert_eq!(parsed.get("a.b").map(String::as_str), Some("true"));
     assert_eq!(pref_u32(&parsed, "c.d"), Some(42));
     assert!(!parsed.contains_key("no"));
+}
+
+#[test]
+fn a_new_tab_becomes_the_first_page_and_back_returns_to_it() {
+    let mut browser = demo_browser();
+    let before = browser.active_tab().map(|tab| tab.url.clone()).unwrap_or_default();
+    let id = browser.open_tab("about:newtab", false, "New tab");
+    browser.address = "example.org".into();
+    browser.submit_address();
+    // A fresh tab is navigated in place instead of opening a second tab.
+    assert_eq!(browser.active_tab().map(|tab| tab.id), Some(id));
+    assert_eq!(browser.active_tab().map(|tab| tab.url.as_str()), Some("https://example.org"));
+    assert!(browser.can_go_back());
+    assert!(!browser.can_go_forward());
+
+    // A tab that already shows a page keeps it on the back stack.
+    browser.address = "example.org/two".into();
+    browser.submit_address();
+    assert_eq!(browser.active_tab().map(|tab| tab.url.as_str()), Some("https://example.org/two"));
+    assert!(browser.go_back());
+    assert_eq!(browser.active_tab().map(|tab| tab.url.as_str()), Some("https://example.org"));
+    assert!(browser.can_go_forward());
+    assert!(browser.go_forward());
+    assert_eq!(browser.active_tab().map(|tab| tab.url.as_str()), Some("https://example.org/two"));
+    assert!(!browser.go_forward(), "the forward stack is empty at the end");
+    assert!(browser.go_back());
+    assert!(browser.go_back());
+    assert_eq!(browser.active_tab().map(|tab| tab.url.clone()).unwrap_or_default(), before);
+    assert!(!browser.go_back());
+}
+
+#[test]
+fn a_search_from_a_fresh_tab_uses_the_search_engine() {
+    let mut browser = demo_browser();
+    let id = browser.open_tab("about:newtab", false, "New tab");
+    browser.address = "aether violet".into();
+    let target = browser.submit_address();
+    assert_eq!(target, Some(Target::Search("aether violet".into())));
+    let tab = browser.active_tab().cloned().unwrap();
+    assert_eq!(tab.id, id);
+    assert!(tab.url.starts_with("https://duckduckgo.com/?q=aether+violet"));
+    // The address bar shows where the tab went, not the words that were typed.
+    assert_eq!(browser.address, tab.url);
+}
+
+#[test]
+fn a_closed_tab_can_be_reopened_once() {
+    let mut browser = demo_browser();
+    let id = browser.open_tab("https://example.org", false, "Example");
+    let count = browser.tabs.len();
+    browser.close_tab(id);
+    assert_eq!(browser.tabs.len(), count - 1);
+    assert!(browser.closed.is_some());
+    assert!(browser.reopen_closed());
+    assert_eq!(browser.tabs.len(), count);
+    assert_eq!(browser.active_tab().map(|tab| tab.url.as_str()), Some("https://example.org"));
+    assert!(!browser.reopen_closed(), "there is only one closed tab to reopen");
+    assert!(browser.nav_status.is_some());
+}
+
+#[test]
+fn tabs_can_move_duplicate_and_keep_their_order() {
+    let mut browser = demo_browser();
+    let ids: Vec<u64> = browser.tabs.iter().map(|tab| tab.id).collect();
+    assert!(browser.move_tab(ids[1], -1));
+    assert_eq!(browser.tabs[0].id, ids[1]);
+    assert_eq!(browser.tabs[1].id, ids[0]);
+    assert!(!browser.move_tab(ids[1], -1), "the first tab cannot move further left");
+    let first = browser.tabs[0].id;
+    assert!(!browser.move_tab(first, -1), "and no tab can go before the first place");
+    assert!(browser.move_tab(ids[1], 1));
+    assert_eq!(browser.tabs[0].id, ids[0]);
+
+    let active = browser.active.unwrap();
+    let url = browser.active_tab().map(|tab| tab.url.clone()).unwrap_or_default();
+    let count = browser.tabs.len();
+    let duplicate = browser.duplicate_tab(active);
+    assert!(duplicate.is_some());
+    assert_ne!(duplicate, Some(active));
+    assert_eq!(browser.tabs.len(), count + 1);
+    assert_eq!(browser.active_tab().map(|tab| tab.url.as_str()), Some(url.as_str()));
+}
+
+#[test]
+fn download_records_filter_remove_and_clear_without_touching_files() {
+    let mut browser = demo_browser();
+    browser.downloads = vec![
+        Download { name: "report.pdf".into(), url: "https://example.org/report.pdf".into(), bytes: 2048, state: DownloadState::Done, note: String::new(), ..Download::default() },
+        Download { name: "setup.deb".into(), url: "https://example.org/setup.deb".into(), bytes: 4096, state: DownloadState::Active, note: String::new(), ..Download::default() },
+        Download { name: "payload.sh".into(), url: "https://example.org/payload.sh".into(), bytes: 0, state: DownloadState::Blocked, note: "blocked by policy".into(), ..Download::default() },
+    ];
+    assert_eq!(browser.download_counts(), (1, 1, 1));
+
+    browser.query = "setup".into();
+    assert_eq!(browser.filtered_downloads().len(), 1);
+    browser.query = "blocked".into();
+    assert_eq!(browser.filtered_downloads().len(), 1, "the note is searched too");
+    browser.query.clear();
+
+    browser.remove_download(0);
+    assert_eq!(browser.downloads.len(), 2);
+    assert!(browser.downloads.iter().all(|entry| entry.name != "report.pdf"));
+
+    // Clearing the list keeps the download that is still running.
+    let removed = browser.clear_downloads();
+    assert_eq!(removed, 1);
+    assert_eq!(browser.downloads.len(), 1);
+    assert_eq!(browser.downloads[0].state, DownloadState::Active);
+    assert_eq!(browser.clear_downloads(), 0);
+}
+
+#[test]
+fn history_is_grouped_by_day_and_keeps_real_indices() {
+    let mut browser = demo_browser();
+    browser.query.clear();
+    let now = aether_shell::browser::now();
+    browser.history = vec![
+        HistoryEntry { title: "Today page".into(), url: "https://today.example".into(), at: now },
+        HistoryEntry { title: "Today page two".into(), url: "https://today.example/two".into(), at: now.saturating_sub(60) },
+        HistoryEntry { title: "Older page".into(), url: "https://older.example".into(), at: now.saturating_sub(3 * 86_400) },
+    ];
+    let groups = browser.history_groups();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].0, "Today");
+    assert_eq!(groups[0].1.len(), 2);
+    // Every group still points at the real entry, so removing one works.
+    let (index, entry) = groups[1].1[0];
+    assert_eq!(entry.url, "https://older.example");
+    browser.remove_history(index);
+    assert!(browser.history.iter().all(|entry| entry.url != "https://older.example"));
+
+    browser.query = "two".into();
+    let filtered = browser.history_groups();
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].1.len(), 1);
 }
 
 #[test]

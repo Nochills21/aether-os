@@ -241,7 +241,7 @@ and controller-test actions all wait for **Approve**. Cancelling runs nothing.
 
 Host-verified on the Windows development machine:
 
-- `cargo test --tests` — **753 tests across 25 binaries, 0 failed**, including all
+- `cargo test --tests` — **759 tests across 25 binaries, 0 failed**, including all
   15 Gaming integration tests.
 - `cargo test --test test_gaming` — **15 passed, 0 failed**.
 - `cargo run -- --test-gaming` — **63 passed, 0 failed**.
