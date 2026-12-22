@@ -34,13 +34,16 @@ pub fn draw(
     let _ = (mode, reduced, tokens_path, text_scale, glass_mode, reduce_transparency, high_contrast, pixels_per_point);
     let painter = ui.painter().clone();
     let width = 360.0_f32.min(screen.width() - 32.0);
-    let height = 528.0_f32.min(screen.height() - 64.0);
+    let top = screen.top() + crate::redesign::PANEL_HEIGHT + 8.0;
+    let height = 528.0_f32.min((screen.bottom() - top - 16.0).max(240.0));
     let rect = Rect::from_min_size(
-        Pos2::new(screen.right() - width - 16.0, screen.top() + 52.0),
+        Pos2::new(screen.right() - width - 16.0, top),
         Vec2::new(width, height),
     );
     let glass = glass_opts.context(theme, materials, 1.0);
-    crate::materials::panel(&painter, &glass, rect, theme.radii().component("card"), "glass-thick", false);
+    let radius = theme.radii().component("card");
+    crate::materials::shadow(&painter, rect, radius, theme.mode == Mode::Light);
+    crate::materials::panel(&painter, &glass, rect, radius, "glass-thick", false);
 
     let left = rect.left() + 20.0;
     let right = rect.right() - 20.0;

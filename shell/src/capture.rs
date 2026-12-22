@@ -1482,6 +1482,30 @@ pub fn jobs() -> Vec<Job> {
 
     });
 
+    // --- 22 December 2026 redesign: reference plus the size and scale matrix ---
+    const REDESIGN_DESKTOP: [((f32, f32), f32, &str); 8] = [
+        ((1024.0, 768.0), 1.0, "redesign-desktop-1024x768@1.png"),
+        ((1280.0, 800.0), 1.0, "redesign-desktop-1280x800@1.png"),
+        ((1280.0, 800.0), 1.25, "redesign-desktop-1280x800@1.25.png"),
+        ((1280.0, 800.0), 1.5, "redesign-desktop-1280x800@1.5.png"),
+        ((1366.0, 768.0), 1.0, "redesign-desktop-1366x768@1.png"),
+        ((1920.0, 1080.0), 1.0, "redesign-desktop-1920x1080@1.png"),
+        ((1920.0, 1080.0), 1.25, "redesign-desktop-1920x1080@1.25.png"),
+        ((1280.0, 800.0), 2.0, "redesign-desktop-2560x1600@2.png"),
+    ];
+    for (size, ppp, file) in REDESIGN_DESKTOP {
+        jobs.push(Job { screen: Screen::Desktop, size, ppp, file: file.into(), ..Job::default() });
+    }
+    jobs.push(Job { screen: Screen::Desktop, size: (1600.0, 900.0), ppp: 1.0, file: "redesign-desktop-1600x900@1.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Launcher, size: (1280.0, 800.0), ppp: 1.0, file: "redesign-launcher-1280x800@1.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Launcher, size: (1280.0, 800.0), ppp: 1.5, file: "redesign-launcher-1280x800@1.5.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Launcher, size: (1600.0, 900.0), ppp: 1.0, file: "redesign-launcher-1600x900@1.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Files, size: (1280.0, 800.0), ppp: 1.0, file: "redesign-files-1280x800@1.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Files, size: (1024.0, 768.0), ppp: 1.0, file: "redesign-files-1024x768@1.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Settings, size: (1280.0, 800.0), ppp: 1.5, file: "redesign-settings-1280x800@1.5.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::Settings, size: (1920.0, 1080.0), ppp: 1.25, file: "redesign-settings-1920x1080@1.25.png".into(), ..Job::default() });
+    jobs.push(Job { screen: Screen::ControlCenter, size: (1280.0, 800.0), ppp: 1.0, file: "redesign-control-center-1280x800@1.png".into(), ..Job::default() });
+
     jobs
 
 }

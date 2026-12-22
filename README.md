@@ -111,6 +111,27 @@ frames, through a short transition. Panels cover notifications with quick
 settings, a real month calendar, volume/brightness overlays, an Alt+Tab
 switcher and a lock screen.
 
+## Desktop redesign (22 December 2026)
+
+The 22 December pass on branch `mission/aether-os-2026-12` rebuilds the desktop
+to the owner's reference: dark navy wallpaper with one violet ribbon and a
+centered glowing faceted A (no ring), 44 px top bar (brand left; Wi-Fi, volume,
+battery, date/time right), Home/Trash/Apps desktop icons, 580×470 lower-left
+launcher (search, 140 px sidebar, 4×3 grid), three stacked right cards (clock,
+calendar, system monitor with CPU/RAM/Disk sparklines), floating pill dock with
+launcher tile, divider and workspace tile, 132×44 bottom-right pill (moon, bell,
+chevron) and the tracked bottom-left caption. Icons use one owned 24-grid glyph
+set plus squircle jewel tiles; window title bars and Control Center share the
+glass material; auto scaling now caps by density and a 1280×800 logical floor
+and re-fits open windows.
+
+- Run: `scripts/run-shell.sh` or `shell/target/release/aether-shell.exe` as above.
+- Verify: `node .unlazy/verify.mjs scale|layout|icons|design|tests|captures` (working file kept untracked) and `aether-shell --test-interactions`.
+- Evidence: `docs/REDESIGN_AUDIT_2026-12-22.md`, `docs/REDESIGN_SYSTEM_2026-12-22.md`, `docs/REDESIGN_TEST_PLAN_2026-12-22.md`, `docs/REDESIGN_TEST_REPORT_2026-12-22.md`, `docs/REDESIGN_SHIP_2026-12-22.md`, and review frames in `release/redesign-2026-12-22/after/`.
+- Deploy: none. This is a native desktop shell in the repo, not a hosted site; no secrets, analytics or accounts change. Nothing is committed or pushed from this pass; working files stay untracked.
+- Rollback: discard the working-tree edits on `mission/aether-os-2026-12` (`git restore shell/src README.md docs/IMPLEMENTATION_ROADMAP.md docs/AETHER_DEV.md docs/AETHER_GAMING.md docs/AETHER_DISPLAY_AUDIO.md docs/HOST_INSPECTION.md`, then remove new `shell/src/redesign.rs`, `shell/src/icons.rs`, `docs/REDESIGN_*_2026-12-22.md` and `release/redesign-2026-12-22/` if a full rollback is wanted), or reset the branch to `ef3c941`.
+- Accounts: local profiles and PAM authentication are unchanged; the top-bar brand opens the existing account/session menu.
+
 ## Aether Hub
 
 One new window, `WindowId::Hub`, holds the second wave behind eleven sections:
@@ -159,7 +180,7 @@ bash scripts/lint-design.sh         # 208 contrast/scale/type/radius checks -> P
 python tests/test_contrast.py       # 7 unit tests -> OK
 python tests/test_materials.py      # 6 Aether Flow material tests -> OK
 python tests/test_state_persistence.py  # 4 restart/readback tests -> OK
-shell/target/release/aether-shell.exe --test-interactions  # 519 synthetic-input assertions
+shell/target/release/aether-shell.exe --test-interactions  # 537 synthetic-input assertions
 shell/target/release/aether-shell.exe --observability-demo # uptime, frame and command time, memory, trace
 shell/target/release/aether-shell.exe --compat-demo      # compatibility levels and an exported hardware report
 shell/target/release/aether-shell.exe --modules-demo     # module rows, one switch off, the refused open, saved state
@@ -270,8 +291,8 @@ CI gate covers it.
 
 | Count | Measured from |
 | --- | --- |
-| 760 shell tests, 25 test binaries, 0 failures | `cargo test --tests` |
-| 519 on Windows, 518 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
+| 786 shell tests, 25 test binaries, 0 failures | `cargo test --tests` |
+| 537 on Windows, 536 on Linux synthetic-input assertions | `aether-shell --test-interactions` |
 | 248 live captures, 249 files | `design/renders/live/` |
 | 21 browser captures | `design/renders/live/browser-*.png` |
 | 57 SVG layout proofs | `design/renders/*.svg` |

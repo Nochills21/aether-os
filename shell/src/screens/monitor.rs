@@ -36,6 +36,7 @@ pub struct MonitorState {
     pub selected_proc: usize,
     pub history: VecDeque<f32>,
     pub mem_history: VecDeque<f32>,
+    pub disk_history: VecDeque<f32>,
     pub gpu_history: VecDeque<f32>,
     pub rx_history: VecDeque<f32>,
     pub tx_history: VecDeque<f32>,
@@ -70,6 +71,7 @@ impl MonitorState {
             selected_proc: 0,
             history: VecDeque::from(vec![0.0; 59]),
             mem_history: VecDeque::from(vec![0.0; 59]),
+            disk_history: VecDeque::from(vec![0.0; 59]),
             gpu_history: VecDeque::new(),
             rx_history: VecDeque::from(vec![0.0; 59]),
             tx_history: VecDeque::from(vec![0.0; 59]),
@@ -115,6 +117,11 @@ impl MonitorState {
         self.mem_history.push_back(mem_pct);
         if self.mem_history.len() > 60 {
             self.mem_history.pop_front();
+        }
+        let disk_pct = (self.disk_used as f32 / self.disk_total.max(1) as f32) * 100.0;
+        self.disk_history.push_back(disk_pct);
+        if self.disk_history.len() > 60 {
+            self.disk_history.pop_front();
         }
         if let Some(gpu) = gpu_sample() {
             self.gpu_history.push_back(gpu);
@@ -165,6 +172,18 @@ impl MonitorState {
         self.mem_total = self.sys.total_memory().max(1);
         self.disk_used = self.disks.iter().map(|d| d.total_space() - d.available_space()).sum();
         self.disk_total = self.disks.iter().map(|d| d.total_space()).sum::<u64>().max(1);
+        self.history.push_back(self.cpu);
+        if self.history.len() > 60 {
+            self.history.pop_front();
+        }
+        self.mem_history.push_back((self.mem_used as f32 / self.mem_total.max(1) as f32) * 100.0);
+        if self.mem_history.len() > 60 {
+            self.mem_history.pop_front();
+        }
+        self.disk_history.push_back((self.disk_used as f32 / self.disk_total.max(1) as f32) * 100.0);
+        if self.disk_history.len() > 60 {
+            self.disk_history.pop_front();
+        }
         self.update_links();
         self.loading = false;
         self.last = Instant::now();

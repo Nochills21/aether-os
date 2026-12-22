@@ -486,9 +486,9 @@ pub fn draw_user_menu(state: &mut UserMenuState, accounts: &mut Accounts, theme:
     };
     let width = 296.0_f32.min(screen.width() - 24.0);
     let height = if state.change.is_some() { 428.0 } else { 300.0 };
-    let anchor = Rect::from_center_size(Pos2::new(screen.right() - 74.0, theme.doc.spacing.unit * 0.0 + 8.0), Vec2::splat(0.0));
-    let x = (anchor.center().x - width).clamp(12.0, screen.right() - width - 12.0);
-    let y = 44.0_f32.min(screen.bottom() - height - 12.0).max(8.0);
+    // The brand at the top left opens this menu now, so anchor it there.
+    let x = (screen.left() + 14.0).clamp(12.0, screen.right() - width - 12.0);
+    let y = (crate::redesign::PANEL_HEIGHT + 8.0).min(screen.bottom() - height - 12.0).max(8.0);
     let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(width, height));
     painter.rect_filled(rect.translate(Vec2::new(0.0, 4.0)), theme.radii().component("menu"), Color32::from_black_alpha(80));
     painter.rect_filled(rect, theme.radii().component("menu"), theme.colors.surface(2));

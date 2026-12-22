@@ -243,18 +243,36 @@ impl Output {
     }
 }
 
-/// The interface scale for a panel, from its pixel density. A desk monitor
-/// (~96-110 dpi) stays at 1; a 14-inch 1920x1200 laptop (~160 dpi) gets 1.5;
-/// a 14-inch 2880x1800 panel (~240 dpi) gets 2. Unknown density means 1.
+/// The automatic interface scale for a panel.
+///
+/// Density gives the scale the panel would like; the logical resolution sets
+/// the ceiling. The largest density step is chosen whose logical canvas still
+/// holds the whole desktop (at least `redesign::MIN_LOGICAL_W` x
+/// `redesign::MIN_LOGICAL_H`). That keeps a 1920x1080 laptop with a ~161 dpi
+/// panel at 125% instead of the old 150%, which clipped the desktop, and keeps
+/// 1366x768 panels at 100%. Unknown density or mode means 100%.
 pub fn auto_scale(output: &Output) -> f32 {
     let Some(dpi) = output.dpi() else { return 1.0 };
-    match dpi {
+    let Some(mode) = output.current_mode() else { return 1.0 };
+    let density = match dpi {
         d if d < 125.0 => 1.0,
         d if d < 150.0 => 1.25,
-        d if d < 185.0 => 1.5,
-        d if d < 215.0 => 1.75,
+        d if d < 165.0 => 1.5,
+        d if d < 185.0 => 1.75,
         _ => 2.0,
+    };
+    const STEPS: [f32; 5] = [2.0, 1.75, 1.5, 1.25, 1.0];
+    for step in STEPS {
+        if step > density + 0.001 {
+            continue;
+        }
+        let logical_w = mode.width as f32 / step;
+        let logical_h = mode.height as f32 / step;
+        if logical_w >= crate::redesign::MIN_LOGICAL_W && logical_h >= crate::redesign::MIN_LOGICAL_H {
+            return step;
+        }
     }
+    1.0
 }
 
 /// Parse `wlr-randr --json`. Unknown keys are ignored; a missing key takes a
@@ -393,6 +411,79 @@ mod tests {
         desk.mm = (527, 296);
         desk.modes[0].width = 1920;
         assert_eq!(auto_scale(&desk), 1.0); // 24-inch 1080p
+    }
+
+    fn panel(mode: (u32, u32), mm: (u32, u32)) -> Output {
+        Output {
+            description: "test".into(),
+            name: "TEST-1".into(),
+            enabled: true,
+            mm,
+            modes: vec![Mode { width: mode.0, height: mode.1, refresh: 60.0, preferred: true, current: true }],
+            scale: 1.0,
+            transform: "normal".into(),
+            position: (0, 0),
+        }
+    }
+
+    #[test]
+    fn auto_scale_1080p_laptop_uses_125_and_fits() {
+        // 15.6-inch 1920x1080 panel (~142 dpi is below 150, so use a 14-inch
+        // 1920x1080 panel at ~161 dpi to exercise the old 150% path).
+        let out = panel((1920, 1080), (302, 170));
+        assert!((out.dpi().unwrap() - 161.5).abs() < 2.0);
+        assert_eq!(auto_scale(&out), 1.25);
+        let scale = auto_scale(&out);
+        assert!(1920.0 / scale >= 1280.0 && 1080.0 / scale >= 800.0);
+    }
+
+    #[test]
+    fn auto_scale_1366x768_high_density_stays_at_100() {
+        let out = panel((1366, 768), (215, 121));
+        assert!(out.dpi().unwrap() > 160.0);
+        assert_eq!(auto_scale(&out), 1.0);
+    }
+
+    #[test]
+    fn auto_scale_1920x1200_laptop_uses_150() {
+        let out = panel((1920, 1200), (302, 189));
+        assert_eq!(auto_scale(&out), 1.5);
+        assert_eq!(1920.0 / 1.5, 1280.0);
+        assert_eq!(1200.0 / 1.5, 800.0);
+    }
+
+    #[test]
+    fn auto_scale_2560x1440_high_density_uses_175() {
+        let out = panel((2560, 1440), (269, 151)); // ~242 dpi
+        assert_eq!(auto_scale(&out), 1.75);
+        assert!(2560.0 / 1.75 >= 1280.0 && 1440.0 / 1.75 >= 800.0);
+    }
+
+    #[test]
+    fn auto_scale_2560x1600_uses_200_with_full_logical_canvas() {
+        let out = panel((2560, 1600), (302, 189));
+        assert!(out.dpi().unwrap() >= 215.0);
+        assert_eq!(auto_scale(&out), 2.0);
+        assert_eq!(2560.0 / 2.0, 1280.0);
+        assert_eq!(1600.0 / 2.0, 800.0);
+    }
+
+    #[test]
+    fn auto_scale_4k_caps_at_200() {
+        let out = panel((3840, 2160), (527, 296)); // 24-inch 4K, ~185 dpi
+        assert_eq!(auto_scale(&out), 2.0);
+        let hidpi = panel((3840, 2160), (300, 170)); // very high density
+        assert_eq!(auto_scale(&hidpi), 2.0);
+    }
+
+    #[test]
+    fn auto_scale_unknown_density_or_mode_is_100() {
+        let mut out = panel((1920, 1080), (302, 170));
+        out.mm = (0, 0);
+        assert_eq!(auto_scale(&out), 1.0);
+        let mut no_mode = panel((1920, 1080), (302, 170));
+        no_mode.modes.clear();
+        assert_eq!(auto_scale(&no_mode), 1.0);
     }
 
     #[test]

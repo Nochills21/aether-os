@@ -2340,3 +2340,42 @@ unsigned baseline or physical-hardware limits:
   Installed wizard/PAM remains BLOCKED from Batch 6. `snow 0.10.2` fixes
   RUSTSEC-2026-0626; OSV/gitleaks were not rerun in this batch. Idle CPU not
   claimed; performance numbers are Windows host only.
+
+## 22 December 2026 — Owner-reference desktop redesign (branch `mission/aether-os-2026-12`, uncommitted)
+
+- **Scope.** Rebuilt the AetherOS shell to the owner's `aether-reference-spec.md`:
+  dark navy wallpaper with a violet hero ribbon, centered glowing faceted A with
+  no ring, thin 44 px top bar (brand left; Wi-Fi, volume, battery, date/time
+  right), Home/Trash/Apps desktop icons, 580×470 lower-left frosted launcher
+  (search, category sidebar, 4×3 squircle grid), three stacked right cards
+  (clock, adaptive calendar, system monitor with CPU/RAM/Disk sparklines),
+  132×44 quick pill (moon, bell, chevron), floating pill dock with launcher
+  tile, divider, workspace tile and active dot, tracked caption, shared owned
+  24-grid icon set, glass window title bars and Control Center anchoring.
+- **Kept reachable.** Brand opens the account menu; Wi-Fi opens Network; volume
+  opens Display & Audio; battery opens Power; clock toggles Calendar;
+  notifications, night light and Control Center stay in the quick pill;
+  palette is Ctrl+K; workspaces stay on shortcuts, Ctrl+1–4 and the dock
+  workspace tile; lock stays on shortcut, user menu and Control Center.
+- **Scaling.** Density buckets now cap unsafe 150% defaults, require a
+  1280×800 logical canvas where possible, and re-fit open windows after
+  scale/output changes; the 4K frame is fixed and 150% no longer cuts off apps.
+- **Verification.** `cargo test --tests --quiet`: 786 passed, 0 failed, 1
+  ignored across 25 binaries. `--test-interactions`: 537 passed, 0 failed,
+  including 18 new direct synthetic-click checks that exposed and fixed a real
+  launcher bug where the outside-click target swallowed category, tile and
+  Power clicks. Design lint passed with 0 warnings; token, render and count
+  checks green; captures gate green. Visual review of 17 offscreen frames from
+  1024×768 to 1920×1080 and 100–200% fixed 11 defects (wallpaper, A mark,
+  launcher fit/labels, calendar narrow layout, caption, scrollbars, moon icon,
+  clock glow, absent battery, workspace accessibility action).
+  Docs: `docs/REDESIGN_AUDIT_2026-12-22.md`,
+  `docs/REDESIGN_SYSTEM_2026-12-22.md`,
+  `docs/REDESIGN_TEST_PLAN_2026-12-22.md`,
+  `docs/REDESIGN_TEST_REPORT_2026-12-22.md`,
+  `docs/REDESIGN_SHIP_2026-12-22.md`; review frames in
+  `release/redesign-2026-12-22/after/`.
+- **Status.** Uncommitted in `.worktree-aether`; working files (`GATES.md`,
+  `.unlazy/`) stay untracked. No hosting deploy (native desktop app, not
+  requested), no commit or push. Not verified: live target-compositor boot and
+  idle CPU/RAM re-measure on Linux; light-mode visual review.

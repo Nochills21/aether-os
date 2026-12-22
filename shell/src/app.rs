@@ -948,7 +948,6 @@ impl ShellCore {
             crate::Screen::Organization => core.open(WindowId::Organization),
             crate::Screen::Builder => core.open(WindowId::Builder),
             crate::Screen::Launcher => {
-                core.open(WindowId::Files);
                 core.launcher_open = true;
             }
             crate::Screen::ControlCenter => core.control_open = true,
@@ -1078,7 +1077,17 @@ impl ShellCore {
     }
 
     pub fn panel_height(&self) -> f32 {
-        self.theme.space().scale[6]
+        crate::redesign::PANEL_HEIGHT
+    }
+
+    /// Re-seat every open, floating window inside the current work area. Called
+    /// after a scale, display-mode or screen-size change so no window is left
+    /// clipped beyond a screen edge.
+    pub fn fit_all_windows(&mut self) {
+        let ids: Vec<WindowId> = self.windows.iter().filter(|w| w.open && !w.maximized).map(|w| w.id).collect();
+        for id in ids {
+            self.fit_window(id);
+        }
     }
 
     pub fn fonts(&self) -> Type {
@@ -4822,7 +4831,11 @@ impl ShellCore {
 
         let mut cmds: Vec<Cmd> = Vec::new();
         let screen = ctx.screen_rect();
+        let old_screen = self.screen;
         self.screen = screen;
+        if (old_screen.size() - screen.size()).length_sq() > 0.01 {
+            self.fit_all_windows();
+        }
         self.workspace_anim = (self.workspace_anim - 0.08).max(0.0);
         self.closing.retain(|(_, at)| at.elapsed().as_secs_f32() < 0.16);
         let backdrop = self.backdrop(ctx);
@@ -5385,6 +5398,13 @@ impl ShellCore {
             Pos2::new(screen.left() + left_shift + if self.show_shortcuts { 260.0 } else { 0.0 }, screen.top()),
             Pos2::new(screen.right() - if self.dock_position == DockPosition::Right { self.dock_clearance() } else { 0.0 }, screen.bottom()),
         );
+        // Cap the widget grid so the three default cards stay a tidy ~280 px
+        // right rail on large displays, as in the reference.
+        let widget_screen = if widget_screen.width() > 1236.0 {
+            Rect::from_min_max(Pos2::new(widget_screen.right() - 1236.0, widget_screen.top()), widget_screen.max)
+        } else {
+            widget_screen
+        };
 
         // The desktop click target is registered first, so it sits underneath
         // the shortcuts and widgets. When it was registered last it covered
@@ -5403,76 +5423,81 @@ impl ShellCore {
             cmds.push(Cmd::CloseMenu);
         }
 
-        // The Aether mark floats in the middle of the desktop, as in the
-        // reference: two clean planes and a soft violet halo behind them.
-        let mark_center = Pos2::new(
-            screen.center().x,
-            screen.top() + self.top_inset() + (screen.bottom() - screen.top() - self.top_inset()) * 0.44,
+        // Large glowing Aether mark centred on the desktop, behind the widgets
+        // and windows. It has no ring or disc, and the glow is two cheap scaled
+        // copies of the same two planes.
+        let brand_center = crate::redesign::brand_center(
+            screen,
+            widget_screen,
+            self.show_shortcuts,
+            self.widgets.items().is_empty(),
+            self.top_inset(),
+            screen.bottom() - 76.0,
         );
-        let w = (screen.height() * 0.125).clamp(64.0, 132.0);
-        let h = w * 0.92;
-        let left = mark_center.x - w / 2.0;
-        let top = mark_center.y - h / 2.0;
-        painter.circle_filled(mark_center + Vec2::new(0.0, h * 0.06), w * 0.72, self.theme.colors.accent().gamma_multiply(0.20));
-        let accent = self.theme.colors.accent();
-        let pale = self.theme.colors.text_primary().gamma_multiply(0.86);
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(left, top + h),
-                Pos2::new(left + w * 0.42, top),
-                Pos2::new(left + w * 0.58, top + h * 0.24),
-                Pos2::new(left + w * 0.40, top + h),
-            ],
-            accent,
-            Stroke::NONE,
-        ));
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(left + w * 0.60, top + h),
-                Pos2::new(left + w * 0.70, top + h * 0.42),
-                Pos2::new(left + w, top + h),
-            ],
-            pale,
-            Stroke::NONE,
-        ));
+        let mark_w = crate::redesign::brand_size(screen);
+        let mark = Rect::from_center_size(brand_center, Vec2::new(mark_w, mark_w * 0.92));
+        for (grow, alpha) in [(24.0, 0.06), (13.0, 0.09), (5.0, 0.12)] {
+            let mut glow_painter = painter.clone();
+            glow_painter.multiply_opacity(alpha);
+            widgets::brand_mark_mono(&glow_painter, mark.expand(grow), self.theme.colors.accent());
+        }
+        let mut mark_painter = painter.clone();
+        mark_painter.multiply_opacity(0.90);
+        widgets::brand_mark(&mark_painter, mark, &self.theme);
+        // Letter-spaced bottom-left signature from the reference. Tracking is
+        // measured per glyph and capped so the caption never runs under the
+        // dock on narrower screens such as 1024x768.
+        let caption = "AETHEROS • BEYOND THE ORDINARY";
+        let cap_font = ty.regular(ty.caption);
+        let cap_color = self.theme.colors.text_tertiary().gamma_multiply(0.92);
+        let cap_y = screen.bottom() - 28.0;
+        let cap_base = painter.layout_no_wrap(caption.to_string(), cap_font.clone(), cap_color).size().x;
+        let cap_room = (screen.width() * 0.22 - 12.0).max(140.0);
+        let cap_gaps = caption.chars().count().saturating_sub(1).max(1) as f32;
+        let tracking = ((cap_room - cap_base) / cap_gaps).clamp(0.0, 1.8);
+        let mut cx = screen.left() + 28.0 + left_shift;
+        for ch in caption.chars() {
+            let galley = painter.layout_no_wrap(ch.to_string(), cap_font.clone(), cap_color);
+            let w = galley.size().x;
+            painter.galley(Pos2::new(cx, cap_y - galley.size().y * 0.5), galley, cap_color);
+            cx += w + tracking;
+        }
 
-        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.monitor, &self.library, &self.theme, ty, ui, widget_screen, widget_top, self.workspace, &theme_name, self.calendar_open, cmds);
+        let glass_opts = self.glass_options();
+        crate::screens::desktop_widgets::draw(&mut self.widgets, &self.monitor, &self.library, &self.theme, ty, ui, widget_screen, widget_top, self.workspace, &theme_name, self.calendar_open, &self.materials, glass_opts, cmds);
 
         if self.show_shortcuts {
-            // Left column of rounded icon tiles: the folders that exist, Trash,
-            // and Apps, with the label under each tile.
-            let mut items: Vec<(&'static str, PathBuf, Icon, &'static str)> = desktop_folders()
-                .into_iter()
-                .map(|(name, path, icon)| {
-                    let key = match name {
-                        "Documents" => "files",
-                        "Downloads" => "network",
-                        "Pictures" => "recovery",
-                        "Music" => "settings",
-                        _ => "files",
-                    };
-                    (name, path, icon, key)
-                })
-                .collect();
-            items.push(("Apps", PathBuf::new(), Icon::Grid, "apps"));
-            let top0 = screen.top() + self.top_inset() + 18.0;
-            let bottom0 = screen.bottom() - 108.0;
-            let pitch = (((bottom0 - top0) / items.len() as f32).min(92.0)).max(70.0);
-            let column_x = screen.left() + 14.0 + left_shift + 42.0;
+            // Reference desktop column: Home, Trash and Apps, stacked at the top
+            // left with generous spacing and a label under each tile.
+            let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+            let items: [(&str, PathBuf, Icon, &str); 3] = [
+                ("Home", home, Icon::Folder, "home"),
+                ("Trash", PathBuf::new(), Icon::Trash, "trash"),
+                ("Apps", PathBuf::new(), Icon::Grid, "apps"),
+            ];
+            let top0 = screen.top() + self.top_inset() + 30.0;
+            let column_x = screen.left() + 28.0 + left_shift + 30.0;
+            let pitch = 104.0;
             for (index, (name, path, icon, key)) in items.iter().enumerate() {
-                let center = Pos2::new(column_x, top0 + 34.0 + index as f32 * pitch);
-                let tile = Rect::from_center_size(center, Vec2::splat(48.0));
-                let cell = Rect::from_min_max(Pos2::new(center.x - 42.0, center.y - 34.0), Pos2::new(center.x + 42.0, center.y + 44.0));
+                let center = Pos2::new(column_x, top0 + 32.0 + index as f32 * pitch);
+                let tile = Rect::from_center_size(center, Vec2::splat(54.0));
+                let cell = Rect::from_min_max(Pos2::new(center.x - 46.0, center.y - 38.0), Pos2::new(center.x + 46.0, center.y + 46.0));
                 let response = ui.interact(cell, egui::Id::new(("shortcut", *name)), Sense::click());
                 let focused = self.focus.register(response.id, cell);
                 if response.hovered() {
-                    crate::materials::panel(&painter, &glass, cell, self.theme.radii().component("widget"), "glass-clear", true);
+                    painter.rect_filled(cell, self.theme.radii().component("card"), self.theme.colors.surface(2).gamma_multiply(0.42));
                 }
                 if focused {
                     widgets::focus_ring(&painter, &self.theme, cell);
                 }
-                widgets::app_tile(&painter, &self.theme, tile, *icon, key, self.theme.radii().component("card"), 24.0);
-                painter.text(Pos2::new(center.x, tile.bottom() + 1.0), Align2::CENTER_TOP, *name, ty.regular(ty.caption), self.theme.colors.text_primary());
+                widgets::app_tile(&painter, &self.theme, tile, *icon, key, self.theme.radii().component("card"), 28.0);
+                painter.text(
+                    Pos2::new(center.x, tile.bottom() + 7.0),
+                    Align2::CENTER_TOP,
+                    *name,
+                    ty.regular(ty.caption),
+                    self.theme.colors.text_primary().gamma_multiply(0.94),
+                );
                 if response.clicked() {
                     match *name {
                         "Trash" => cmds.push(Cmd::Open(WindowId::Trash)),
@@ -5486,8 +5511,8 @@ impl ShellCore {
                     }
                 }
             }
-            if crate::desktop_settings::is_live_session() || self.args.capture_all.is_some() {
-                let rect = Rect::from_min_size(Pos2::new(screen.left() + 20.0 + left_shift, screen.bottom() - 100.0), Vec2::new(228.0, 44.0));
+            if crate::desktop_settings::is_live_session() || (self.args.capture_all.is_some() && self.args.capture_filter.is_none()) {
+                let rect = Rect::from_min_size(Pos2::new(screen.left() + 20.0 + left_shift, screen.bottom() - 112.0), Vec2::new(228.0, 44.0));
                 let install_resp = ui.interact(rect, egui::Id::new(("shortcut", "install")), Sense::click());
                 let install_focused = self.focus.register(install_resp.id, rect);
                 if install_resp.hovered() {
@@ -6071,46 +6096,10 @@ impl ShellCore {
         }
     }
 
-    /// Bottom-right cluster from the design reference: the launcher, night
-    /// light, notifications and the Control Center. Each button does the same
-    /// thing as its keyboard shortcut or menu entry.
-    fn quick_cluster(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
-        let painter = ui.painter().clone();
-        let rect = Rect::from_min_size(Pos2::new(screen.right() - 16.0 - 164.0, screen.bottom() - 16.0 - 48.0), Vec2::new(164.0, 48.0));
-        let radius = self.theme.radii().component("card");
-        painter.rect_filled(rect, radius, self.theme.colors.surface(1).gamma_multiply(0.94));
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, self.theme.colors.border_subtle()));
-        let buttons: [(&str, Icon, bool, &str); 4] = [
-            ("quick-apps", Icon::Grid, self.launcher_open, "Applications (Super)"),
-            ("quick-night", Icon::Sun, self.night_light, "Night light"),
-            ("quick-bell", Icon::Bell, self.notif_open, "Notifications"),
-            ("quick-control", Icon::ControlCenter, self.control_open, "Control Center"),
-        ];
-        for (index, (key, icon, active, tip)) in buttons.iter().enumerate() {
-            let center = Pos2::new(rect.left() + 24.0 + index as f32 * 38.0 + 8.0, rect.center().y);
-            let hit = Rect::from_center_size(center, Vec2::splat(34.0));
-            let response = ui.interact(hit.expand(self.hit_pad()), egui::Id::new(*key), Sense::click());
-            let focused = self.focus.register(response.id, hit);
-            if response.hovered() || *active {
-                painter.rect_filled(hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
-            }
-            let color = if *active { self.theme.colors.accent() } else { self.theme.colors.text_secondary() };
-            widgets::icon(&painter, Rect::from_center_size(center, Vec2::splat(16.0)), *icon, color);
-            if focused {
-                widgets::focus_ring(&painter, &self.theme, hit);
-            }
-            if widgets::activated(ui.ctx(), &response, focused) {
-                cmds.push(match index {
-                    0 => Cmd::OpenLauncher(!self.launcher_open),
-                    1 => Cmd::ToggleNightLight,
-                    2 => Cmd::ToggleNotifications(!self.notif_open),
-                    _ => Cmd::OpenControl(!self.control_open),
-                });
-            }
-            widgets::tooltip(ui, &response, tip, &self.theme, ty, &self.materials, self.glass_options());
-        }
-    }
-
+    /// Thin reference top bar: brand on the left, status on the right.
+    /// Everything else stays reachable: the brand opens the account and session
+    /// menu, the clock opens the calendar, and the system pill carries night
+    /// light, notifications and Control Center.
     fn panel(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
         let painter = ui.painter().clone();
         let rect = Rect::from_min_size(screen.min, Vec2::new(screen.width(), self.panel_height()));
@@ -6122,159 +6111,245 @@ impl ShellCore {
             high_contrast: self.high_contrast,
             appear: 1.0,
         };
+        // Deep translucent strip, quieter than the glass cards below it.
+        painter.rect_filled(rect, 0.0, self.theme.colors.surface(0).gamma_multiply(0.58));
         crate::materials::panel(&painter, &glass, rect, 0.0, "glass-regular", false);
+        painter.line_segment(
+            [Pos2::new(rect.left(), rect.bottom() - 1.0), Pos2::new(rect.right(), rect.bottom() - 1.0)],
+            Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(0.65)),
+        );
 
-        // Brand at the left edge, as in the design reference. Workspaces stay
-        // on the keyboard (Ctrl+1..4) and the window switcher; the top bar
-        // carries no workspace dots.
-        let mark = Rect::from_min_size(Pos2::new(rect.left() + 18.0, rect.center().y - 9.0), Vec2::new(20.0, 18.0));
-        let accent = self.theme.colors.accent();
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(mark.left(), mark.bottom()),
-                Pos2::new(mark.left() + 9.0, mark.top()),
-                Pos2::new(mark.left() + 12.0, mark.top() + 5.0),
-                Pos2::new(mark.left() + 8.0, mark.bottom()),
-            ],
-            accent,
-            Stroke::NONE,
-        ));
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(mark.left() + 12.5, mark.bottom()),
-                Pos2::new(mark.left() + 14.5, mark.top() + 9.0),
-                Pos2::new(mark.right(), mark.bottom()),
-            ],
-            accent,
-            Stroke::NONE,
-        ));
+        let now = chrono::Local::now();
+        let clock_text = if self.prefs.panel_seconds {
+            now.format("%a, %-d %b %H:%M:%S").to_string()
+        } else {
+            now.format("%a, %-d %b %H:%M").to_string()
+        };
+        let clock_font = ty.regular(ty.meta);
+        let text_width = painter
+            .layout_no_wrap(clock_text.clone(), clock_font.clone(), self.theme.colors.text_primary())
+            .size()
+            .x
+            .max(96.0);
+        let clock_w = text_width + 16.0;
+        // Always reserve the battery slot so the status group keeps the
+        // reference rhythm; a machine without one shows it muted.
+        let cluster_width = 8.0 + 34.0 + 2.0 + 34.0 + 2.0 + 34.0 + 2.0 + clock_w + 6.0;
+        let layout = crate::redesign::panel_layout(screen, cluster_width);
+
+        // Left: glowing mark and wordmark. Click opens the account/session menu.
+        let brand_resp = ui.interact(layout.brand.expand(self.hit_pad()), egui::Id::new("panel-brand"), Sense::click());
+        let brand_focused = self.focus.register(brand_resp.id, layout.brand);
+        if brand_resp.hovered() || self.user_menu.open {
+            painter.rect_filled(layout.brand, self.theme.radii().component("control"), self.theme.colors.surface(3).gamma_multiply(0.50));
+        }
+        let mark = Rect::from_center_size(Pos2::new(layout.brand.left() + 16.0, layout.brand.center().y), Vec2::new(20.0, 18.0));
+        let mut glow_painter = painter.clone();
+        glow_painter.multiply_opacity(0.20);
+        widgets::brand_mark(&glow_painter, mark.expand(3.0), &self.theme);
+        widgets::brand_mark(&painter, mark, &self.theme);
         painter.text(
-            Pos2::new(mark.right() + 12.0, rect.center().y),
+            Pos2::new(mark.right() + 9.0, layout.brand.center().y),
             Align2::LEFT_CENTER,
             "AetherOS",
-            ty.medium(ty.body),
+            ty.semibold(ty.body),
             self.theme.colors.text_primary(),
         );
-
-        // Right side, laid out from the edge inwards so nothing can overlap:
-        // lock, clock, notifications, battery, volume, network.
-        let lock = Rect::from_center_size(Pos2::new(rect.right() - 22.0, rect.center().y), Vec2::splat(26.0));
-        let avatar = Rect::from_center_size(Pos2::new(lock.left() - 20.0, rect.center().y), Vec2::splat(24.0));
-        let account = self.accounts.current().cloned();
-        if crate::screens::accounts::avatar_button(ui, &self.theme, &ty, &mut self.focus, avatar, account.as_ref(), self.user_menu.open) {
+        self.focus.describe(
+            &brand_resp,
+            layout.brand,
+            crate::a11y_tree::Role::Button,
+            "AetherOS account and session menu",
+            None,
+            Some("panel.menu"),
+            crate::a11y_tree::States { expanded: self.user_menu.open, ..Default::default() },
+        );
+        if brand_focused {
+            widgets::focus_ring(&painter, &self.theme, layout.brand);
+        }
+        if widgets::activated(ui.ctx(), &brand_resp, brand_focused) {
             cmds.push(Cmd::AccountToggleMenu);
         }
-        let mut right = avatar.left() - 10.0;
-        let clock = chrono::Local::now().format(if self.prefs.panel_seconds { "%a %-d %b  %H:%M:%S" } else { "%a %-d %b  %H:%M" }).to_string();
-        let clock_rect = painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_secondary());
-        let clock_hit = Rect::from_center_size(clock_rect.center(), clock_rect.size() + Vec2::new(12.0, 12.0));
-        let clock_resp = ui.interact(clock_hit.expand(self.hit_pad()), egui::Id::new("panel-clock"), Sense::click());
-        let _ = self.focus.register(clock_resp.id, clock_hit);
-        if clock_resp.hovered() {
-            painter.rect_filled(clock_hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
-            painter.text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, &clock, ty.regular(ty.meta), self.theme.colors.text_primary());
+        widgets::tooltip(ui, &brand_resp, "Account, display and session", &self.theme, ty, &self.materials, self.glass_options());
+
+        // Right: Wi-Fi, volume, battery, then date and time. Nothing else.
+        let cy = layout.cluster.center().y;
+        let control_radius = self.theme.radii().component("control");
+        let mut cursor = layout.cluster.left() + 8.0;
+
+        let wifi = Rect::from_center_size(Pos2::new(cursor + 17.0, cy), Vec2::new(34.0, 34.0));
+        cursor = wifi.right() + 2.0;
+        let network = self.monitor.network_label();
+        let net_up = self.monitor.network_up();
+        let net_tip = if net_up {
+            if network.is_empty() { "Connected".to_string() } else { format!("Connected: {network}") }
+        } else {
+            "Not connected".to_string()
+        };
+        let nresp = ui.interact(wifi.expand(self.hit_pad()), egui::Id::new("panel-network"), Sense::click());
+        let nfocused = self.focus.register(nresp.id, wifi);
+        if nresp.hovered() {
+            painter.rect_filled(wifi, control_radius, self.theme.colors.surface(3).gamma_multiply(0.70));
         }
-        if clock_resp.clicked() {
-            cmds.push(Cmd::ToggleCalendar(!self.calendar_open));
-        }
-        widgets::tooltip(ui, &clock_resp, "Calendar", &self.theme, &ty, &self.materials, self.glass_options());
-        right = clock_hit.left() - 20.0;
-        let bell = Rect::from_center_size(Pos2::new(right, rect.center().y), Vec2::splat(26.0));
-        let bresp = ui.interact(bell.expand(self.hit_pad()), egui::Id::new("panel-notifications"), Sense::click());
-        let bfocused = self.focus.register(bresp.id, bell);
-        let unread = self.notices.unread();
-        let bell_state = format!("{unread} unread");
-        self.focus.describe(
-            &bresp,
-            bell,
-            crate::a11y_tree::Role::Button,
-            "Notifications",
-            Some(&bell_state),
-            Some("panel.notifications"),
-            crate::a11y_tree::States { expanded: self.notif_open, ..Default::default() },
+        widgets::icon(
+            &painter,
+            Rect::from_center_size(wifi.center(), Vec2::splat(18.0)),
+            Icon::Wifi,
+            if net_up { self.theme.colors.text_primary() } else { self.theme.colors.text_tertiary() },
         );
+        self.focus.describe(&nresp, wifi, crate::a11y_tree::Role::Button, "Network", Some(&net_tip), Some("panel.network"), crate::a11y_tree::States::default());
+        if nfocused {
+            widgets::focus_ring(&painter, &self.theme, wifi);
+        }
+        if widgets::activated(ui.ctx(), &nresp, nfocused) {
+            cmds.push(Cmd::Open(WindowId::Network));
+        }
+        widgets::tooltip(ui, &nresp, &net_tip, &self.theme, ty, &self.materials, self.glass_options());
+
+        let vol = Rect::from_center_size(Pos2::new(cursor + 17.0, cy), Vec2::new(34.0, 34.0));
+        cursor = vol.right() + 2.0;
+        let volume_tip = if self.audio.muted { "Sound muted".to_string() } else { format!("Volume {:.0}%", self.volume * 100.0) };
+        let vresp = ui.interact(vol.expand(self.hit_pad()), egui::Id::new("panel-volume"), Sense::click());
+        let vfocused = self.focus.register(vresp.id, vol);
+        if vresp.hovered() {
+            painter.rect_filled(vol, control_radius, self.theme.colors.surface(3).gamma_multiply(0.70));
+        }
+        widgets::icon(
+            &painter,
+            Rect::from_center_size(vol.center(), Vec2::splat(18.0)),
+            Icon::Volume,
+            if self.audio.muted { self.theme.colors.text_tertiary() } else { self.theme.colors.text_primary() },
+        );
+        if self.audio.muted {
+            let slash = Rect::from_center_size(vol.center(), Vec2::new(20.0, 20.0));
+            painter.line_segment([slash.left_bottom(), slash.right_top()], Stroke::new(1.5, self.theme.colors.text_tertiary()));
+        }
+        self.focus.describe(&vresp, vol, crate::a11y_tree::Role::Button, "Volume", Some(&volume_tip), Some("panel.volume"), crate::a11y_tree::States::default());
+        if vfocused {
+            widgets::focus_ring(&painter, &self.theme, vol);
+        }
+        if widgets::activated(ui.ctx(), &vresp, vfocused) {
+            cmds.push(Cmd::Open(WindowId::DisplayAudio));
+        }
+        widgets::tooltip(ui, &vresp, &volume_tip, &self.theme, ty, &self.materials, self.glass_options());
+
+        let battery = Rect::from_center_size(Pos2::new(cursor + 17.0, cy), Vec2::new(34.0, 34.0));
+        let has_battery = self.power.battery.present;
+        let percent = self.power.battery.percent.unwrap_or(0.0);
+        let charging = matches!(self.power.battery.state, Some(crate::power::ChargeState::Charging) | Some(crate::power::ChargeState::Full));
+        let battery_tip = if has_battery {
+            format!("Battery {percent:.0}%{}", if charging { ", charging" } else { "" })
+        } else {
+            "No battery".to_string()
+        };
+        let bresp = ui.interact(battery.expand(self.hit_pad()), egui::Id::new("panel-battery"), Sense::click());
+        let bfocused = self.focus.register(bresp.id, battery);
+        if bresp.hovered() {
+            painter.rect_filled(battery, control_radius, self.theme.colors.surface(3).gamma_multiply(0.70));
+        }
+        let battery_color = if !has_battery {
+            self.theme.colors.text_tertiary()
+        } else if percent <= 15.0 && !charging {
+            self.theme.colors.warning()
+        } else {
+            self.theme.colors.text_primary()
+        };
+        widgets::icon(&painter, Rect::from_center_size(battery.center(), Vec2::splat(18.0)), Icon::Battery, battery_color);
+        self.focus.describe(&bresp, battery, crate::a11y_tree::Role::Button, "Battery", Some(&battery_tip), Some("panel.battery"), crate::a11y_tree::States::default());
+        if bfocused {
+            widgets::focus_ring(&painter, &self.theme, battery);
+        }
+        if widgets::activated(ui.ctx(), &bresp, bfocused) {
+            cmds.push(Cmd::Open(WindowId::Power));
+        }
+        widgets::tooltip(ui, &bresp, &battery_tip, &self.theme, ty, &self.materials, self.glass_options());
+
+        let clock_rect = Rect::from_min_max(
+            Pos2::new(layout.cluster.right() - 6.0 - clock_w, cy - 16.0),
+            Pos2::new(layout.cluster.right() - 6.0, cy + 16.0),
+        );
+        let cresp = ui.interact(clock_rect.expand(self.hit_pad()), egui::Id::new("panel-clock"), Sense::click());
+        let cfocused = self.focus.register(cresp.id, clock_rect);
+        if cresp.hovered() || self.calendar_open {
+            painter.rect_filled(clock_rect, control_radius, self.theme.colors.surface(3).gamma_multiply(0.62));
+        }
+        let clock_color = if cresp.hovered() { self.theme.colors.text_primary() } else { self.theme.colors.text_primary().gamma_multiply(0.90) };
+        painter.text(Pos2::new(clock_rect.right() - 8.0, cy), Align2::RIGHT_CENTER, &clock_text, clock_font, clock_color);
         self.focus.describe(
-            &clock_resp,
-            clock_hit,
+            &cresp,
+            clock_rect,
             crate::a11y_tree::Role::Button,
             "Calendar",
-            Some(&clock),
+            Some(&clock_text),
             Some("panel.calendar"),
             crate::a11y_tree::States { expanded: self.calendar_open, ..Default::default() },
         );
-        if bresp.hovered() || self.notif_open {
-            painter.rect_filled(bell, self.theme.radii().component("control"), self.theme.colors.surface(3));
+        if cfocused {
+            widgets::focus_ring(&painter, &self.theme, clock_rect);
         }
-        widgets::icon(&painter, Rect::from_center_size(bell.center(), Vec2::splat(14.0)), Icon::Bell, if self.notif_open { self.theme.colors.accent() } else { self.theme.colors.text_secondary() });
-        if bfocused {
-            widgets::focus_ring(&painter, &self.theme, bell);
+        if widgets::activated(ui.ctx(), &cresp, cfocused) {
+            cmds.push(Cmd::ToggleCalendar(!self.calendar_open));
         }
-        if self.notices.unread() > 0 {
-            painter.circle_filled(Pos2::new(bell.right() - 4.0, bell.top() + 4.0), 2.6, self.theme.colors.accent());
-        }
-        if widgets::activated(ui.ctx(), &bresp, bfocused) {
-            cmds.push(Cmd::ToggleNotifications(!self.notif_open));
-        }
-        widgets::tooltip(ui, &bresp, "Notifications", &self.theme, &ty, &self.materials, self.glass_options());
-        right = bell.left() - 6.0;
+        widgets::tooltip(ui, &cresp, "Calendar", &self.theme, ty, &self.materials, self.glass_options());
+    }
 
-        // Status icons: one button each, opening its own window, with
-        // the detail in the tooltip instead of long text in the bar.
-        let mut status: Vec<(&'static str, Icon, String, bool)> = Vec::new();
-        if self.power.battery.present {
-            let percent = self.power.battery.percent.unwrap_or(0.0);
-            let charging = matches!(self.power.battery.state, Some(crate::power::ChargeState::Charging) | Some(crate::power::ChargeState::Full));
-            status.push(("panel-battery", Icon::Battery, format!("Battery {percent:.0}%{}", if charging { ", charging" } else { "" }), percent > 15.0 || charging));
-        }
-        let volume = if self.audio.muted { "Sound muted".to_string() } else { format!("Volume {:.0}%", self.volume * 100.0) };
-        status.push(("panel-volume", Icon::Volume, volume, !self.audio.muted));
-        let network = self.monitor.network_label();
-        let net_text = if self.monitor.network_up() { if network.is_empty() { "Connected".to_string() } else { format!("Connected: {network}") } } else { "Not connected".to_string() };
-        status.push(("panel-network", Icon::Wifi, net_text, self.monitor.network_up()));
-        for (id, icon, tip, on) in status {
-            let mut width = 28.0;
-            let percent = if id == "panel-battery" && self.prefs.panel_battery_percent { Some(format!("{:.0}%", self.power.battery.percent.unwrap_or(0.0))) } else { None };
-            if let Some(text) = &percent {
-                width += painter.layout_no_wrap(text.clone(), ty.regular(ty.caption), Color32::WHITE).size().x + 4.0;
+    /// Small bottom-right glass pill from the reference: moon (night light),
+    /// bell (notifications) and upward chevron (Control Center). Each control
+    /// keeps its existing command.
+    fn quick_cluster(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
+        let painter = ui.painter().clone();
+        let (dock_rect, _) = self.dock_layout(screen);
+        let dock_right = self.dock_position == DockPosition::Right;
+        let taskbar_bottom = self.dock_style == DockStyle::Taskbar && self.dock_position == DockPosition::Bottom;
+        let rect = crate::redesign::quick_cluster_rect(screen, dock_rect, dock_right, taskbar_bottom);
+        let radius = (self.theme.radii().component("window") + 10.0).min(rect.height() * 0.5);
+        let glass = crate::materials::GlassContext {
+            theme: &self.theme,
+            materials: &self.materials,
+            mode: self.glass_mode,
+            reduce_transparency: self.reduce_transparency,
+            high_contrast: self.high_contrast,
+            appear: 1.0,
+        };
+        crate::materials::shadow(&painter, rect, radius, self.theme.mode == Mode::Light);
+        crate::materials::panel(&painter, &glass, rect, radius, "glass-regular", false);
+
+        let unread = self.notices.unread();
+        let buttons: [(&str, Icon, bool, &str, Cmd); 3] = [
+            ("quick-night", Icon::Moon, self.night_light, "Night light", Cmd::ToggleNightLight),
+            ("quick-bell", Icon::Bell, self.notif_open, "Notifications", Cmd::ToggleNotifications(!self.notif_open)),
+            ("quick-control", Icon::ChevronUp, self.control_open, "Control Center", Cmd::OpenControl(!self.control_open)),
+        ];
+        let slot = 36.0;
+        let gap = 2.0;
+        let start = rect.center().x - (3.0 * slot + 2.0 * gap) / 2.0;
+        for (index, (key, icon, active, tip, cmd)) in buttons.into_iter().enumerate() {
+            let center = Pos2::new(start + slot / 2.0 + index as f32 * (slot + gap), rect.center().y);
+            let hit = Rect::from_center_size(center, Vec2::splat(slot));
+            let response = ui.interact(hit.expand(self.hit_pad()), egui::Id::new(key), Sense::click());
+            let focused = self.focus.register(response.id, hit);
+            if response.hovered() || active {
+                let fill = if active { self.theme.colors.accent().gamma_multiply(0.20) } else { self.theme.colors.surface(3).gamma_multiply(0.75) };
+                painter.rect_filled(hit, self.theme.radii().component("control"), fill);
             }
-            let hit = Rect::from_min_max(Pos2::new(right - width, rect.center().y - 13.0), Pos2::new(right, rect.center().y + 13.0));
-            let resp = ui.interact(hit, egui::Id::new(id), Sense::click());
-            let focused = self.focus.register(resp.id, hit);
-            if resp.hovered() {
-                painter.rect_filled(hit, self.theme.radii().component("control"), self.theme.colors.surface(3));
-            }
-            let color = if on { self.theme.colors.text_secondary() } else { self.theme.colors.text_tertiary() };
-            widgets::icon(&painter, Rect::from_center_size(Pos2::new(hit.left() + 14.0, hit.center().y), Vec2::splat(15.0)), icon, color);
-            if let Some(text) = percent {
-                painter.text(Pos2::new(hit.left() + 26.0, hit.center().y), Align2::LEFT_CENTER, text, ty.regular(ty.caption), color);
+            let color = if active { self.theme.colors.accent() } else { self.theme.colors.text_secondary() };
+            widgets::icon(&painter, Rect::from_center_size(hit.center(), Vec2::splat(18.0)), icon, color);
+            if index == 1 && unread > 0 {
+                let badge = Pos2::new(hit.right() - 3.0, hit.top() + 4.0);
+                let text = if unread > 9 { "9+".to_string() } else { unread.to_string() };
+                let width = if unread > 9 { 16.0 } else { 13.0 };
+                let pill = Rect::from_center_size(badge, Vec2::new(width, 13.0));
+                painter.rect_filled(pill, 6.5, self.theme.colors.accent());
+                painter.text(badge, Align2::CENTER_CENTER, text, ty.semibold(8.5), self.theme.colors.on_accent());
             }
             if focused {
                 widgets::focus_ring(&painter, &self.theme, hit);
             }
-            if widgets::activated(ui.ctx(), &resp, focused) {
-                // Each status icon opens the window that shows its detail.
-                cmds.push(match id {
-                    "panel-network" => Cmd::Open(WindowId::Network),
-                    "panel-volume" => Cmd::Open(WindowId::DisplayAudio),
-                    "panel-battery" => Cmd::Open(WindowId::Power),
-                    _ => Cmd::OpenControl(!self.control_open),
-                });
+            if widgets::activated(ui.ctx(), &response, focused) {
+                cmds.push(cmd);
             }
-            widgets::tooltip(ui, &resp, &tip, &self.theme, &ty, &self.materials, self.glass_options());
-            right = hit.left() - 2.0;
+            widgets::tooltip(ui, &response, tip, &self.theme, ty, &self.materials, self.glass_options());
         }
-
-        let power = lock;
-        let presp = ui.interact(power.expand(self.hit_pad()), egui::Id::new("panel-power"), Sense::click());
-        let pfocused = self.focus.register(presp.id, power);
-        widgets::icon(&painter, Rect::from_center_size(power.center(), Vec2::splat(13.0)), Icon::Lock, self.theme.colors.text_secondary());
-        if pfocused {
-            widgets::focus_ring(&painter, &self.theme, power);
-        }
-        if widgets::activated(ui.ctx(), &presp, pfocused) {
-            cmds.push(Cmd::LockScreen);
-        }
-        widgets::tooltip(ui, &presp, "Lock screen", &self.theme, &ty, &self.materials, self.glass_options());
     }
 
     fn windows_layer(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
@@ -6317,8 +6392,17 @@ impl ShellCore {
             let mut painter = ui.painter().clone();
             painter.multiply_opacity(alpha);
             let radius = self.theme.radii().component("window");
+            let active = self.active == Some(id);
+            crate::materials::shadow(&painter, rect, radius, self.theme.mode == Mode::Light);
             painter.rect_filled(rect, radius, self.theme.colors.surface(0));
-            painter.rect_stroke(rect, radius, Stroke::new(1.0, self.theme.colors.border_subtle()));
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(
+                    if active { 1.4 } else { 1.0 },
+                    if active { self.theme.colors.accent().gamma_multiply(0.55) } else { self.theme.colors.border_subtle() },
+                ),
+            );
             let glass = crate::materials::GlassContext {
                 theme: &self.theme,
                 materials: &self.materials,
@@ -6328,7 +6412,7 @@ impl ShellCore {
                 appear: 1.0,
             };
 
-            let title_h = 40.0;
+            let title_h = 44.0;
             let window_title = self.title_of(id);
             let window_state = if self.windows[index].minimized { "minimized" } else if self.active == Some(id) { "focused" } else { "open" };
             self.focus.describe(
@@ -6341,30 +6425,38 @@ impl ShellCore {
                 crate::a11y_tree::States { focused: self.active == Some(id), ..Default::default() },
             );
             let title = Rect::from_min_size(rect.min, Vec2::new(rect.width(), title_h));
-            let style = glass.style("glass-clear");
+            let style = glass.style("glass-regular");
             crate::materials::paint(&painter, title, radius, &style);
             let body_edge = Rect::from_min_size(Pos2::new(title.left(), title.bottom() - radius), Vec2::new(title.width(), radius));
             painter.rect_filled(body_edge, 0.0, self.theme.colors.surface(0));
             painter.line_segment([title.left_bottom(), title.right_bottom()], Stroke::new(1.0, self.theme.colors.border_subtle()));
+            // Window actions are laid out before the title so the title text can
+            // be measured against their left edge and never run under them.
+            let size = 28.0;
+            let gap = 4.0;
+            let close = Rect::from_center_size(Pos2::new(title.right() - 18.0 - size / 2.0, title.center().y), Vec2::splat(size));
+            let maximize = Rect::from_center_size(Pos2::new(close.left() - gap - size / 2.0, title.center().y), Vec2::splat(size));
+            let app_glyph = crate::screens::launcher::shell_icon(id);
+            let title_tile = Rect::from_center_size(Pos2::new(rect.left() + 22.0, title.center().y), Vec2::splat(20.0));
+            widgets::app_tile(&painter, &self.theme, title_tile, app_glyph, id.key(), self.theme.radii().component("control"), 12.0);
+            let title_font = ty.medium(self.theme.typ().window_title * self.text_scale);
+            let title_avail = (maximize.left() - 10.0 - (rect.left() + 42.0)).max(40.0);
+            let title_shown = widgets::ellipsis(&painter, &window_title, title_font.clone(), title_avail);
             painter.text(
-                Pos2::new(rect.left() + 16.0, title.center().y),
+                Pos2::new(rect.left() + 42.0, title.center().y),
                 Align2::LEFT_CENTER,
-                window_title,
-                ty.medium(self.theme.typ().window_title * self.text_scale),
+                title_shown,
+                title_font,
                 self.theme.colors.text_primary(),
             );
-            if self.active == Some(id) {
+            if active {
                 painter.line_segment(
-                    [Pos2::new(rect.left() + 14.0, title.top() + 1.0), Pos2::new(rect.left() + 14.0 + 24.0, title.top() + 1.0)],
+                    [Pos2::new(rect.left() + 14.0, title.top() + 1.0), Pos2::new(rect.left() + 14.0 + 28.0, title.top() + 1.0)],
                     Stroke::new(2.0, self.theme.colors.accent()),
                 );
             }
 
             // Window actions.
-            let size = 26.0;
-            let gap = 4.0;
-            let close = Rect::from_center_size(Pos2::new(title.right() - 22.0, title.center().y), Vec2::splat(size));
-            let maximize = Rect::from_center_size(Pos2::new(close.left() - gap - size / 2.0, title.center().y), Vec2::splat(size));
             for (slot, (r, glyph, cmd, label)) in [
                 (0usize, (maximize, Icon::Window, Cmd::WindowMaximize(id), "Maximize")),
                 (1usize, (close, Icon::Close, Cmd::Close(id), "Close")),
@@ -6374,12 +6466,24 @@ impl ShellCore {
                 let action = if slot == 1 { "window.close" } else { "window.maximize" };
                 self.focus.describe(&response, r, crate::a11y_tree::Role::Button, label, None, Some(action), crate::a11y_tree::States::default());
                 if response.hovered() {
-                    painter.rect_filled(r, self.theme.radii().component("control"), self.theme.colors.surface(3));
+                    let hover_fill = if slot == 1 {
+                        self.theme.colors.warning().gamma_multiply(0.22)
+                    } else {
+                        self.theme.colors.surface(3)
+                    };
+                    painter.rect_filled(r, self.theme.radii().component("control"), hover_fill);
                 }
                 if focused {
                     widgets::focus_ring(&painter, &self.theme, r);
                 }
-                widgets::icon(&painter, Rect::from_center_size(r.center(), Vec2::splat(13.0)), glyph, self.theme.colors.text_secondary());
+                let glyph_color = if response.hovered() && slot == 1 {
+                    self.theme.colors.warning()
+                } else if response.hovered() {
+                    self.theme.colors.text_primary()
+                } else {
+                    self.theme.colors.text_secondary()
+                };
+                widgets::icon(&painter, Rect::from_center_size(r.center(), Vec2::splat(14.0)), glyph, glyph_color);
                 if widgets::activated(ui.ctx(), &response, focused) {
                     cmds.push(cmd);
                 }
@@ -6513,6 +6617,35 @@ impl ShellCore {
         }
     }
 
+    /// Dock order shared by the paint path and the hit geometry: the Apps
+    /// launcher, every pinned app, then the desktop/window button after a
+    /// divider. Pinned apps keep ids `("dock", index)`.
+    fn dock_slots(&self, slot: f32, gap: f32, pad: f32) -> (usize, f32, f32) {
+        let pins = self
+            .dock_pinned
+            .iter()
+            .filter(|id| **id != WindowId::FilesTab)
+            .count()
+            .clamp(4, 7);
+        let extra_divider = 14.0;
+        let count = pins as f32 + 2.0;
+        let length = pad * 2.0 + count * slot + (count - 1.0) * gap + extra_divider;
+        (pins, length, extra_divider)
+    }
+
+    fn dock_along(&self, rect: Rect, vertical: bool, order: usize, pins: usize, slot: f32, gap: f32, pad: f32, divider: f32) -> f32 {
+        let extra = if order >= pins + 1 { divider } else { 0.0 };
+        let offset = pad + order as f32 * (slot + gap) + extra + slot / 2.0;
+        if vertical {
+            rect.top() + offset
+        } else if self.dock_style == DockStyle::Taskbar {
+            let content = pad * 2.0 + (pins as f32 + 2.0) * slot + (pins as f32 + 1.0) * gap + divider;
+            rect.center().x - content / 2.0 + offset
+        } else {
+            rect.left() + offset
+        }
+    }
+
     /// The dock geometry is shared by the paint path and the interaction
     /// harness, so a test asserting an edge is asserting the rectangle a person
     /// actually sees.
@@ -6521,12 +6654,9 @@ impl ShellCore {
             DockSize::Compact => (38.0, 8.0, 8.0, 50.0),
             DockSize::Expanded => (48.0, 12.0, 10.0, 62.0),
         };
-        // The dock surface must hold every slot it draws; five pins used to
-        // draw past a four-slot background.
-        let pins = self.dock_pinned.iter().filter(|id| **id != WindowId::FilesTab).count();
-        let count = pins.clamp(4, 7) as f32;
+        // Launcher + pinned apps + workspace button after a divider.
+        let (_, length, _) = self.dock_slots(slot, gap, pad);
         let vertical = matches!(self.dock_position, DockPosition::Left | DockPosition::Right);
-        let length = count * slot + (count - 1.0) * gap + pad * 2.0;
         let panel_h = self.panel_height();
         let margin = 14.0;
         match self.dock_style {
@@ -6566,37 +6696,13 @@ impl ShellCore {
     }
 
     fn dock(&mut self, ui: &mut Ui, screen: Rect, ty: &Type, cmds: &mut Vec<Cmd>) {
-        // Existing dock slots use the same glyphs as the launcher.
+        // Existing dock slots use the same unique emblems as the launcher.
         fn dock_icon(id: WindowId) -> Icon {
-            if id == WindowId::Calendar {
-                return Icon::Calendar;
-            }
-            match id {
-                WindowId::Files | WindowId::FilesTab => Icon::Files,
-                WindowId::Monitor | WindowId::DisplayAudio => Icon::Monitor,
-                WindowId::Settings => Icon::Settings,
-                WindowId::Assistant | WindowId::Skills => Icon::Aether,
-                WindowId::Store => Icon::Store,
-                WindowId::Recovery => Icon::Shield,
-                WindowId::Hardware => Icon::Chip,
-                WindowId::Power => Icon::Bolt,
-                WindowId::Connect | WindowId::Network => Icon::Network,
-                WindowId::Dev => Icon::Code,
-                WindowId::Gaming => Icon::Gamepad,
-                WindowId::Browser => Icon::Globe,
-                WindowId::Terminal => Icon::Code,
-                WindowId::Timeline => Icon::Refresh,
-                WindowId::Hub => Icon::Grid,
-                WindowId::Weather => Icon::Sun,
-                WindowId::Trash => Icon::Trash,
-                WindowId::Tasky => Icon::Tasks,
-                WindowId::Calendar => Icon::Calendar,
-                _ => Icon::Grid,
-            }
+            crate::screens::launcher::shell_icon(id)
         }
         let ctx = ui.ctx().clone();
         let painter = ui.painter().clone();
-        let (slot, glyph, pad, gap, _thickness) = match self.dock_size {
+        let (slot, glyph, pad, gap, thickness) = match self.dock_size {
             DockSize::Compact => (38.0, 18.0, 8.0, 8.0, 50.0),
             DockSize::Expanded => (48.0, 23.0, 12.0, 10.0, 62.0),
         };
@@ -6607,7 +6713,6 @@ impl ShellCore {
             apps = vec![WindowId::Files, WindowId::Monitor, WindowId::Settings, WindowId::Assistant, WindowId::Store];
         }
         let glyphs: Vec<Icon> = apps.iter().map(|id| dock_icon(*id)).collect();
-        let count = apps.len() as f32;
         let (rect, vertical) = self.dock_layout(screen);
         // Auto hide: the dock is only drawn while the pointer is near its edge.
         if self.dock_autohide {
@@ -6616,11 +6721,8 @@ impl ShellCore {
                 return;
             }
         }
-        let radius = if self.dock_style == DockStyle::Taskbar {
-            0.0
-        } else {
-            self.theme.radii().component("card")
-        };
+        let (pins, _length, divider) = self.dock_slots(slot, gap, pad);
+        let radius = if self.dock_style == DockStyle::Taskbar { 0.0 } else { thickness * 0.5 };
         let glass = crate::materials::GlassContext {
             theme: &self.theme,
             materials: &self.materials,
@@ -6629,6 +6731,9 @@ impl ShellCore {
             high_contrast: self.high_contrast,
             appear: 1.0,
         };
+        if self.dock_style != DockStyle::Taskbar {
+            crate::materials::shadow(&painter, rect, radius, self.theme.mode == Mode::Light);
+        }
         crate::materials::panel(&painter, &glass, rect, radius, "glass-regular", false);
         let dock_bg = ui.interact(rect, egui::Id::new("dock-bg"), Sense::click());
         if dock_bg.secondary_clicked() {
@@ -6637,21 +6742,67 @@ impl ShellCore {
             }
         }
 
+        let centers: Vec<Pos2> = (0..pins + 2)
+            .map(|order| {
+                let along = self.dock_along(rect, vertical, order, pins, slot, gap, pad, divider);
+                if vertical {
+                    Pos2::new(rect.center().x, along)
+                } else {
+                    Pos2::new(along, rect.center().y)
+                }
+            })
+            .collect();
+
+        // Divider between the pinned apps and the workspace button.
+        let last_pin = centers[pins];
+        let workspace_center = centers[pins + 1];
+        let divider_center = Pos2::new((last_pin.x + workspace_center.x) / 2.0, (last_pin.y + workspace_center.y) / 2.0);
+        if vertical {
+            painter.line_segment(
+                [Pos2::new(divider_center.x - 12.0, divider_center.y), Pos2::new(divider_center.x + 12.0, divider_center.y)],
+                Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(0.9)),
+            );
+        } else {
+            painter.line_segment(
+                [Pos2::new(divider_center.x, divider_center.y - 14.0), Pos2::new(divider_center.x, divider_center.y + 14.0)],
+                Stroke::new(1.0, self.theme.colors.border_subtle().gamma_multiply(0.9)),
+            );
+        }
+
+        // Launcher tile at the left/top of the dock, as in the reference.
+        let launcher_center = centers[0];
+        let launcher_base = Rect::from_center_size(launcher_center, Vec2::splat(slot));
+        let launcher_resp = ui.interact(launcher_base.expand(self.hit_pad()), egui::Id::new("dock-launcher"), Sense::click());
+        let launcher_focused = self.focus.register(launcher_resp.id, launcher_base);
+        self.focus.describe(
+            &launcher_resp,
+            launcher_base,
+            crate::a11y_tree::Role::Button,
+            "Applications",
+            Some(if self.launcher_open { "open" } else { "closed" }),
+            Some("open:launcher"),
+            crate::a11y_tree::States { expanded: self.launcher_open, ..Default::default() },
+        );
+        if launcher_resp.hovered() {
+            crate::materials::panel(&painter, &glass, launcher_base.shrink(1.0), self.theme.radii().component("control"), "glass-clear", true);
+        }
+        if launcher_focused {
+            widgets::focus_ring(&painter, &self.theme, launcher_base);
+        }
+        let launcher_tile = Rect::from_center_size(launcher_center + Vec2::new(0.0, if launcher_resp.hovered() { -3.0 } else { 0.0 }), Vec2::splat(slot * 0.96));
+        widgets::app_tile(&painter, &self.theme, launcher_tile, Icon::Grid, "apps", self.theme.radii().component("card"), glyph * 1.05);
+        if launcher_resp.hovered() || self.launcher_open {
+            let dot = Rect::from_center_size(Pos2::new(launcher_center.x, (launcher_tile.bottom() + 4.0).min(rect.bottom() - 5.0)), Vec2::splat(5.0));
+            painter.circle_filled(dot.center(), 2.5, self.theme.colors.accent());
+        }
+        if widgets::activated(ui.ctx(), &launcher_resp, launcher_focused) {
+            cmds.push(Cmd::OpenLauncher(!self.launcher_open));
+        }
+        widgets::tooltip(ui, &launcher_resp, "Applications", &self.theme, ty, &self.materials, self.glass_options());
+
         let mut hover_moving = false;
         for (index, id) in apps.iter().enumerate() {
-            let along = if vertical {
-                rect.top() + pad + slot / 2.0 + index as f32 * (slot + gap)
-            } else if self.dock_style == DockStyle::Taskbar {
-                let span = count * slot + (count - 1.0) * gap;
-                rect.center().x - span / 2.0 + slot / 2.0 + index as f32 * (slot + gap)
-            } else {
-                rect.left() + pad + slot / 2.0 + index as f32 * (slot + gap)
-            };
-            let center = if vertical {
-                Pos2::new(rect.center().x, along)
-            } else {
-                Pos2::new(along, rect.center().y)
-            };
+            let center = centers[index + 1];
             let base = Rect::from_center_size(center, Vec2::splat(slot));
             let response = ui.interact(base.expand(self.hit_pad()), egui::Id::new(("dock", index)), Sense::click());
             let focused = self.focus.register(response.id, base);
@@ -6694,16 +6845,17 @@ impl ShellCore {
             if focused {
                 widgets::focus_ring(&painter, &self.theme, hit);
             }
-            // A rounded, coloured application tile, the same family as the
-            // launcher and the desktop shortcuts.
-            let tile = Rect::from_center_size(hit.center(), Vec2::splat(slot * 0.96 * grow));
-            widgets::app_tile(&painter, &self.theme, tile, glyphs[index], id.key(), self.theme.radii().component("card"), glyph * 1.05 * grow);
-            // Only running applications get a mark: a small accent dot.
+            // The same jewel tile family as the launcher and the desktop.
+            let tile = Rect::from_center_size(hit.center(), Vec2::splat(slot * 0.86 * grow));
+            widgets::app_tile(&painter, &self.theme, tile, glyphs[index], id.key(), self.theme.radii().component("card"), glyph * 0.95 * grow);
+            // Running applications get one small violet dot under the tile.
             if open {
+                let color = if self.active == Some(*id) { self.theme.colors.accent() } else { self.theme.colors.accent().gamma_multiply(0.75) };
                 if vertical {
-                    painter.circle_filled(Pos2::new(tile.right() + 3.0, tile.center().y), 2.6, self.theme.colors.accent());
+                    painter.circle_filled(Pos2::new(rect.left() + 4.0, hit.center().y), 2.5, color);
                 } else {
-                    painter.circle_filled(Pos2::new(tile.center().x, tile.bottom() + 4.0), 2.6, self.theme.colors.accent());
+                    let y = (tile.bottom() + 5.0).min(rect.bottom() - 5.0);
+                    painter.circle_filled(Pos2::new(hit.center().x, y), 2.5, color);
                 }
             }
             let running = self.windows.iter().filter(|window| window.open && window.id == *id).count();
@@ -6781,8 +6933,10 @@ impl ShellCore {
                         Pos2::new(card.left().max(screen.left() + 8.0), card.top().max(screen.top() + 8.0)),
                         Pos2::new((card.right()).min(screen.right() - 8.0), (card.bottom()).min(screen.bottom() - 8.0)),
                     );
-                    painter.rect_filled(card, self.theme.radii().component("card"), self.theme.colors.surface(2));
-                    painter.rect_stroke(card, self.theme.radii().component("card"), Stroke::new(1.0, self.theme.colors.border_subtle()));
+                    let card_radius = self.theme.radii().component("card");
+                    crate::materials::shadow(&painter, card, card_radius, self.theme.mode == Mode::Light);
+                    let card_style = glass.style("glass-thick");
+                    crate::materials::paint(&painter, card, card_radius, &card_style);
                     painter.text(Pos2::new(card.left() + 10.0, card.top() + 7.0), Align2::LEFT_TOP, id.app_name(), ty.regular(ty.caption), self.theme.colors.text_primary());
                     let mut py = card.top() + 26.0;
                     if let Some((texture_id, picture_width, picture_shown)) = picture {
@@ -6829,6 +6983,48 @@ impl ShellCore {
                 }
             }
         }
+
+        // Window / workspace button after the divider: cycles to the next desktop.
+        let workspace_base = Rect::from_center_size(workspace_center, Vec2::splat(slot));
+        let workspace_resp = ui.interact(workspace_base.expand(self.hit_pad()), egui::Id::new("dock-workspace"), Sense::click());
+        let workspace_focused = self.focus.register(workspace_resp.id, workspace_base);
+        self.focus.describe(
+            &workspace_resp,
+            workspace_base,
+            crate::a11y_tree::Role::Button,
+            "Next desktop",
+            Some(&format!("Desktop {}", self.workspace + 1)),
+            Some("open:workspace"),
+            crate::a11y_tree::States::default(),
+        );
+        if workspace_resp.hovered() {
+            crate::materials::panel(&painter, &glass, workspace_base.shrink(1.0), self.theme.radii().component("control"), "glass-clear", true);
+        }
+        if workspace_focused {
+            widgets::focus_ring(&painter, &self.theme, workspace_base);
+        }
+        let workspace_tile = Rect::from_center_size(workspace_center + Vec2::new(0.0, if workspace_resp.hovered() { -3.0 } else { 0.0 }), Vec2::splat(slot * 0.84));
+        painter.rect_filled(
+            workspace_tile,
+            self.theme.radii().component("card"),
+            self.theme.colors.surface(3).gamma_multiply(0.72),
+        );
+        painter.rect_stroke(
+            workspace_tile,
+            self.theme.radii().component("card"),
+            Stroke::new(1.0, self.theme.colors.border_subtle()),
+        );
+        widgets::icon(
+            &painter,
+            Rect::from_center_size(workspace_tile.center(), Vec2::splat(glyph * 0.82)),
+            Icon::Window,
+            self.theme.colors.text_primary(),
+        );
+        if widgets::activated(ui.ctx(), &workspace_resp, workspace_focused) {
+            cmds.push(Cmd::WorkspaceNext);
+        }
+        widgets::tooltip(ui, &workspace_resp, "Next desktop", &self.theme, ty, &self.materials, self.glass_options());
+
         if hover_moving {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
@@ -6976,9 +7172,12 @@ fn apply_style(ctx: &egui::Context, theme: &Theme, ty: &Type, reduced: bool) {
     style.spacing.item_spacing = Vec2::new(theme.space().scale[1], theme.space().scale[2]);
     style.spacing.button_padding = Vec2::new(theme.space().scale[2], theme.space().scale[1]);
     style.spacing.scroll.bar_width = theme.interaction().scrollbar_width;
-    style.spacing.scroll.bar_inner_margin = 3.0;
+    style.spacing.scroll.bar_inner_margin = 4.0;
     style.spacing.scroll.floating = false;
     style.spacing.scroll.bar_outer_margin = 2.0;
+    // Use the dark widget fill for the handle (not the default light text
+    // stroke) so scrollbars read as quiet glass tracks on every screen.
+    style.spacing.scroll.foreground_color = false;
     style.spacing.interact_size.y = theme.space().scale[6];
     style.text_styles = [
         (egui::TextStyle::Body, ty.regular(ty.body)),
@@ -6991,7 +7190,7 @@ fn apply_style(ctx: &egui::Context, theme: &Theme, ty: &Type, reduced: bool) {
     style.visuals.override_text_color = Some(theme.colors.text_primary());
     style.visuals.selection.bg_fill = theme.colors.selection();
     style.visuals.selection.stroke = Stroke::new(1.0, theme.colors.focus_ring());
-    style.visuals.extreme_bg_color = theme.colors.surface(1);
+    style.visuals.extreme_bg_color = theme.colors.surface(0);
     style.visuals.faint_bg_color = theme.colors.surface(1);
     style.visuals.panel_fill = theme.colors.surface(0);
     style.visuals.window_fill = theme.colors.surface(4);

@@ -46,6 +46,7 @@ pub mod groups;
 pub mod notifications;
 pub mod observability;
 pub mod palette;
+pub mod redesign;
 pub mod session;
 pub mod shortcuts;
 pub mod terminal;

@@ -168,6 +168,7 @@ impl ShellCore {
             self.settings_note = Some((format!("The display kept its scale: {why}"), false));
         }
         self.refresh_outputs();
+        self.fit_all_windows();
     }
 
     pub fn save_app_usage(&self) {
@@ -217,6 +218,7 @@ impl ShellCore {
                 }
                 self.refresh_outputs();
                 self.apply_scale();
+                self.fit_all_windows();
             }
             DesktopCmd::OutputTransform { output, transform } => {
                 match compositor::set_output(&output, &OutputChange::Transform(transform.clone())) {
@@ -227,6 +229,7 @@ impl ShellCore {
             }
             DesktopCmd::RefreshOutputs => {
                 self.refresh_outputs();
+                self.fit_all_windows();
                 if let Err(why) = &self.outputs {
                     let why = why.clone();
                     self.note(why, false);

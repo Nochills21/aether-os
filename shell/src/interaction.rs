@@ -2321,6 +2321,97 @@ fn welcome_input(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Check
     );
 }
 
+/// The reference redesign moved several controls instead of removing them.
+/// Click the real nodes: brand, top-bar status items, quick pill, dock
+/// launcher tile, launcher sidebar tile and workspace button.
+fn redesign_controls(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
+    fn click(h: &mut Harness, id: egui::Id) -> bool {
+        if let Some(rect) = h.rect_of(id) {
+            h.click(rect.center());
+            h.settle(2);
+            true
+        } else {
+            false
+        }
+    }
+    let mut h = Harness::new(args, theme, (1280.0, 800.0), 1.0, state_path("redesign-controls"));
+    // The account menu stays open only when a local account exists.
+    h.core.accounts = crate::accounts::Accounts::memory(
+        vec![crate::accounts::Account { id: "test-owner".into(), name: "Owner".into(), ..Default::default() }],
+        None,
+    );
+    h.settle(2);
+
+    click(&mut h, egui::Id::new("panel-brand"));
+    c.truth("top bar brand opens the account menu", h.core.user_menu.open, "menu did not open");
+    click(&mut h, egui::Id::new("panel-brand"));
+    c.truth("second brand click closes the account menu", !h.core.user_menu.open, "menu stayed open");
+
+    for (id, window, label) in [
+        ("panel-network", WindowId::Network, "Wi-Fi opens Network"),
+        ("panel-volume", WindowId::DisplayAudio, "volume opens Display & Audio"),
+        ("panel-battery", WindowId::Power, "battery opens Power"),
+    ] {
+        let hit = click(&mut h, egui::Id::new(id));
+        c.truth(
+            label,
+            hit && h.core.windows.iter().any(|w| w.id == window && w.open),
+            format!("hit={hit}"),
+        );
+        h.core.handle(Cmd::Close(window));
+        h.settle(1);
+    }
+
+    let hit = click(&mut h, egui::Id::new("panel-clock"));
+    c.truth("date and time opens the calendar", hit && h.core.calendar_open, "calendar closed");
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(1);
+    c.truth("Escape closes the calendar from the top bar", !h.core.calendar_open, "still open");
+
+    let hit = click(&mut h, egui::Id::new("quick-night"));
+    c.truth("quick pill moon toggles night light", hit && h.core.night_light, "night light stayed off");
+    let hit = click(&mut h, egui::Id::new("quick-bell"));
+    c.truth("quick pill bell opens notifications", hit && h.core.notif_open, "notifications closed");
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(1);
+    c.truth("Escape closes notifications from the pill", !h.core.notif_open, "still open");
+    let hit = click(&mut h, egui::Id::new("quick-control"));
+    c.truth("quick pill chevron opens Control Center", hit && h.core.control_open, "control center closed");
+    h.key(Key::Escape, Modifiers::NONE);
+    h.settle(1);
+    c.truth("Escape closes Control Center from the pill", !h.core.control_open, "still open");
+
+    let hit = click(&mut h, egui::Id::new("dock-launcher"));
+    c.truth("dock apps tile opens the launcher", hit && h.core.launcher_open, "launcher stayed closed");
+    let hit = click(&mut h, egui::Id::new(("launcher-cat", 1usize)));
+    c.truth(
+        "launcher Internet category selects in the sidebar",
+        hit && h.core.launcher.category == 1 && h.core.launcher.query.is_empty(),
+        format!("hit={hit} cat={} query={:?}", h.core.launcher.category, h.core.launcher.query),
+    );
+    let hit = click(&mut h, egui::Id::new(("launcher-tile", "Internet", 0usize)));
+    c.truth(
+        "launcher tile opens Browser and closes the launcher",
+        hit && h.core.windows.iter().any(|w| w.id == WindowId::Browser && w.open) && !h.core.launcher_open,
+        format!("hit={hit} launcher={}", h.core.launcher_open),
+    );
+    h.core.handle(Cmd::Close(WindowId::Browser));
+    h.settle(1);
+
+    let before = h.core.workspace;
+    let hit = click(&mut h, egui::Id::new("dock-workspace"));
+    c.truth(
+        "dock workspace tile cycles to the next desktop",
+        hit && h.core.workspace == (before + 1) % 4,
+        format!("hit={hit} {} -> {}", before, h.core.workspace),
+    );
+
+    let hit = click(&mut h, egui::Id::new("dock-launcher"));
+    c.truth("dock launcher reopens after an app", hit && h.core.launcher_open, "launcher stayed closed");
+    let hit = click(&mut h, egui::Id::new("launcher-power"));
+    c.truth("launcher Power row opens the power menu", hit && h.core.power_menu, "power menu closed");
+}
+
 pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
     let mut results = RunSummary { passed: 0, failed: 0, lines: Vec::new() };
     for (size, ppp) in [((1280.0, 800.0), 1.0), ((1920.0, 1080.0), 1.0), ((1280.0, 800.0), 1.5)] {
@@ -2334,6 +2425,13 @@ pub fn run(args: &crate::Args, theme: &crate::tokens::Theme) -> RunSummary {
         results.failed += c.failed;
         results.lines.extend(c.lines);
         results.lines.push(format!("RESULT {}x{}@{}x: {} passed, {} failed", size.0 as u32, size.1 as u32, ppp, c.passed, c.failed));
+    }
+    {
+        let mut rc = Checker::new("redesign@1280x800".to_string());
+        redesign_controls(args, theme, &mut rc);
+        results.passed += rc.passed;
+        results.failed += rc.failed;
+        results.lines.extend(rc.lines);
     }
     {
         let mut c = Checker::new("missions@1280x800".to_string());

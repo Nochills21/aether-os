@@ -16,6 +16,8 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 pub struct LauncherState {
     pub query: String,
     pub selected: usize,
+    /// Sidebar category: 0 is All Apps, then the six reference groups and System.
+    pub category: usize,
     pub request_focus: bool,
     /// Decoded application icons by `Icon=` value; `None` when there is no
     /// PNG for it.
@@ -57,27 +59,7 @@ pub const SHELL_APPS: [WindowId; 21] = [
 ];
 
 pub fn shell_icon(id: WindowId) -> Icon {
-    match id {
-        WindowId::Files | WindowId::FilesTab => Icon::Files,
-        WindowId::Monitor => Icon::Monitor,
-        WindowId::Settings => Icon::Settings,
-        WindowId::Assistant | WindowId::Skills => Icon::Aether,
-        WindowId::Store => Icon::Store,
-        WindowId::Recovery => Icon::Shield,
-        WindowId::Hardware | WindowId::Builder => Icon::Chip,
-        WindowId::Power => Icon::Bolt,
-        WindowId::Connect | WindowId::Network | WindowId::Organization => Icon::Network,
-        WindowId::DisplayAudio => Icon::Volume,
-        WindowId::Dev | WindowId::Terminal => Icon::Code,
-        WindowId::Gaming => Icon::Gamepad,
-        WindowId::Browser => Icon::Globe,
-        WindowId::Hub | WindowId::Spaces => Icon::Grid,
-        WindowId::Timeline => Icon::Refresh,
-        WindowId::Weather => Icon::Sun,
-        WindowId::Trash => Icon::Trash,
-        WindowId::Tasky => Icon::Tasks,
-        WindowId::Calendar => Icon::Calendar,
-    }
+    widgets::app_icon(id.key(), Icon::Window)
 }
 
 /// The usage key for an entry, shared by the recent list and the counts.
@@ -182,6 +164,111 @@ fn activate(entry: &Entry, apps: &[DesktopApp], cmds: &mut Vec<Cmd>) {
 }
 
 #[allow(clippy::too_many_arguments)]
+const CATEGORIES: [(&str, Icon); 8] = [
+    ("All Apps", Icon::Grid),
+    ("Internet", Icon::Network),
+    ("Productivity", Icon::Doc),
+    ("Media", Icon::Music),
+    ("Graphics", Icon::Image),
+    ("Games", Icon::Gamepad),
+    ("Utilities", Icon::ControlCenter),
+    ("System", Icon::Settings),
+];
+
+fn group_entries(index: usize, apps: &[DesktopApp]) -> Vec<Entry> {
+    let matching = |name: &str| -> Vec<Entry> {
+        let mut members: Vec<usize> = (0..apps.len()).filter(|i| apps[*i].group() == name).collect();
+        members.sort_by_cached_key(|i| apps[*i].name.to_lowercase());
+        members.into_iter().map(Entry::App).collect()
+    };
+    let shells = |ids: &[WindowId]| -> Vec<Entry> { ids.iter().copied().map(Entry::Shell).collect() };
+    match index {
+        0 => {
+            let mut out = shells(&SHELL_APPS);
+            let mut members: Vec<usize> = (0..apps.len()).collect();
+            members.sort_by_cached_key(|i| (apps[*i].group(), apps[*i].name.to_lowercase()));
+            out.extend(members.into_iter().map(Entry::App));
+            out
+        }
+        1 => {
+            let mut out = shells(&[WindowId::Browser, WindowId::Connect, WindowId::Network, WindowId::Hub]);
+            out.extend(matching("Internet"));
+            out
+        }
+        2 => {
+            let mut out = shells(&[WindowId::Tasky, WindowId::Calendar, WindowId::Organization, WindowId::Weather]);
+            out.extend(matching("Office"));
+            out
+        }
+        3 => {
+            let mut out = shells(&[WindowId::Weather, WindowId::Gaming]);
+            out.extend(matching("Media"));
+            out
+        }
+        4 => {
+            let mut out = shells(&[WindowId::Builder, WindowId::Spaces]);
+            out.extend(matching("Graphics"));
+            out
+        }
+        5 => {
+            let mut out = shells(&[WindowId::Gaming]);
+            let mut members: Vec<usize> = (0..apps.len())
+                .filter(|i| apps[*i].categories.iter().any(|c| c == "Game"))
+                .collect();
+            members.sort_by_cached_key(|i| apps[*i].name.to_lowercase());
+            out.extend(members.into_iter().map(Entry::App));
+            out
+        }
+        6 => {
+            let mut out = shells(&[WindowId::Files, WindowId::Trash, WindowId::Tasky]);
+            out.extend(matching("Other"));
+            out
+        }
+        7 => {
+            let mut out = shells(&[
+                WindowId::Settings,
+                WindowId::Monitor,
+                WindowId::DisplayAudio,
+                WindowId::Power,
+                WindowId::Hardware,
+                WindowId::Recovery,
+                WindowId::Dev,
+                WindowId::Terminal,
+                WindowId::Store,
+                WindowId::Assistant,
+                WindowId::Skills,
+                WindowId::Timeline,
+            ]);
+            out.extend(matching("System"));
+            out.extend(matching("Development"));
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Concise launcher labels so every tile keeps its full name on one line.
+fn short_name(id: WindowId) -> &'static str {
+    match id {
+        WindowId::Browser => "Browser",
+        WindowId::Terminal => "Terminal",
+        WindowId::Store => "Store",
+        WindowId::Monitor => "Monitor",
+        WindowId::DisplayAudio => "Displays",
+        WindowId::Hardware => "Hardware",
+        WindowId::Recovery => "Recovery",
+        WindowId::Assistant => "Aether AI",
+        WindowId::Timeline => "Activity",
+        WindowId::Dev => "Aether Dev",
+        WindowId::Network => "Network",
+        WindowId::Power => "Power",
+        WindowId::Connect => "Connect",
+        WindowId::Spaces => "Spaces",
+        other => other.app_name(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn draw(
     state: &mut LauncherState,
     theme: &Theme,
@@ -196,26 +283,49 @@ pub fn draw(
     usage: &Usage,
 ) {
     let painter = ui.painter().clone();
-    painter.rect_filled(screen, 0.0, theme.colors.surface(0).gamma_multiply(0.72));
+    // Scrim dims the desktop so the frosted panel reads as one focused layer.
+    painter.rect_filled(screen, 0.0, theme.colors.surface(0).gamma_multiply(0.62));
 
-    let width = 880.0_f32.min(screen.width() - 48.0);
-    let top = screen.top() + (screen.height() * 0.08).clamp(40.0, 96.0);
-    let rect = Rect::from_min_max(Pos2::new(screen.center().x - width / 2.0, top), Pos2::new(screen.center().x + width / 2.0, screen.bottom() - (screen.height() * 0.1).clamp(72.0, 120.0)));
+    // Reference proportions: about 580 x 470, sitting lower-left to centre.
+    let width = 580.0_f32.min(screen.width() - 48.0);
+    let height = 470.0_f32.min(screen.height() - crate::redesign::PANEL_HEIGHT - 56.0);
+    let left = screen.left() + (screen.width() * 0.10).clamp(24.0, 176.0);
+    let x = left.min(screen.right() - width - 24.0).max(screen.left() + 24.0);
+    // Clear the floating dock below the panel with a small gap.
+    let bottom_margin = 88.0_f32.max(screen.height() * 0.04);
+    let top = (screen.bottom() - height - bottom_margin).max(screen.top() + crate::redesign::PANEL_HEIGHT + 16.0);
+    let rect = Rect::from_min_size(Pos2::new(x, top), Vec2::new(width, height));
     let glass = glass_opts.context(theme, materials, 1.0);
-    crate::materials::panel(&painter, &glass, rect, theme.radii().component("window"), "glass-thick", false);
+    let panel_radius = (theme.radii().component("window") + 10.0).min(22.0);
+    crate::materials::shadow(&painter, rect, panel_radius, theme.mode == crate::tokens::Mode::Light);
+    crate::materials::panel(&painter, &glass, rect, panel_radius, "glass-thick", false);
 
-    // Search field.
-    let field = Rect::from_min_size(Pos2::new(rect.left() + 20.0, rect.top() + 20.0), Vec2::new(rect.width() - 40.0, 44.0));
-    painter.rect_filled(field, theme.radii().component("input"), theme.colors.surface(1));
-    painter.rect_stroke(field, theme.radii().component("input"), Stroke::new(1.0, theme.colors.border_strong()));
-    widgets::icon(&painter, Rect::from_center_size(Pos2::new(field.left() + 20.0, field.center().y), Vec2::splat(16.0)), Icon::Search, theme.colors.text_tertiary());
-    let text_rect = Rect::from_min_max(Pos2::new(field.left() + 40.0, field.top() + 8.0), Pos2::new(field.right() - 60.0, field.bottom() - 8.0));
+    // Register the outside-click target before any panel control: controls
+    // registered later sit on top and receive their own clicks, and only a
+    // click beyond the panel closes the launcher.
+    let outside = ui.interact(screen, egui::Id::new("launcher-outside"), Sense::click());
+    if outside.clicked() {
+        if let Some(pos) = outside.interact_pointer_pos() {
+            if !rect.contains(pos) {
+                cmds.push(Cmd::OpenLauncher(false));
+            }
+        }
+    }
+
+    // Search row with magnifier, placeholder and key chip.
+    let pad = 18.0;
+    let field = Rect::from_min_size(Pos2::new(rect.left() + pad, rect.top() + pad), Vec2::new(rect.width() - pad * 2.0, 44.0));
+    let input_radius = theme.radii().component("card");
+    painter.rect_filled(field, input_radius, theme.colors.surface(1).gamma_multiply(0.62));
+    painter.rect_stroke(field, input_radius, Stroke::new(1.0, theme.colors.border_subtle().gamma_multiply(0.9)));
+    widgets::icon(&painter, Rect::from_center_size(Pos2::new(field.left() + 21.0, field.center().y), Vec2::splat(17.0)), Icon::Search, theme.colors.text_tertiary());
+    let text_rect = Rect::from_min_max(Pos2::new(field.left() + 43.0, field.top() + 9.0), Pos2::new(field.right() - 72.0, field.bottom() - 9.0));
     let before = state.query.clone();
     let response = ui.put(
         text_rect,
         egui::TextEdit::singleline(&mut state.query)
-            .hint_text("Search applications and settings")
-            .font(ty.regular(ty.body * 1.1))
+            .hint_text("Search applications...")
+            .font(ty.regular(ty.body))
             .frame(false)
             .desired_width(text_rect.width()),
     );
@@ -227,13 +337,88 @@ pub fn draw(
         response.request_focus();
         state.request_focus = false;
     }
-    painter.text(Pos2::new(field.right() - 14.0, field.center().y), Align2::RIGHT_CENTER, "Esc", ty.regular(ty.caption), theme.colors.text_tertiary());
+    if response.has_focus() {
+        painter.rect_stroke(field, input_radius, Stroke::new(1.4, theme.colors.accent().gamma_multiply(0.85)));
+    }
+    let keycap = Rect::from_min_size(Pos2::new(field.right() - 58.0, field.center().y - 12.0), Vec2::new(44.0, 24.0));
+    painter.rect_filled(keycap, theme.radii().component("input"), theme.colors.surface(3).gamma_multiply(0.62));
+    painter.rect_stroke(keycap, theme.radii().component("input"), Stroke::new(1.0, theme.colors.border_subtle()));
+    painter.text(keycap.center(), Align2::CENTER_CENTER, "Ctrl K", ty.regular(ty.caption), theme.colors.text_tertiary());
+
+    // Body: sidebar on the left, four-column icon grid on the right.
+    let body = Rect::from_min_max(Pos2::new(rect.left() + pad, field.bottom() + 14.0), Pos2::new(rect.right() - pad, rect.bottom() - pad));
+    let sidebar_w = 140.0_f32.min((body.width() * 0.30).max(112.0));
+    let sidebar = Rect::from_min_max(body.min, Pos2::new(body.left() + sidebar_w, body.bottom()));
+    let grid_rect = Rect::from_min_max(Pos2::new(sidebar.right() + 14.0, body.top()), body.max);
+    painter.line_segment(
+        [Pos2::new(sidebar.right() + 5.0, body.top() + 4.0), Pos2::new(sidebar.right() + 5.0, body.bottom() - 4.0)],
+        Stroke::new(1.0, theme.colors.border_subtle().gamma_multiply(0.75)),
+    );
+
+    let searching = !state.query.trim().is_empty();
+    let mut sidebar_choice: Option<usize> = None;
+    for (index, (label, icon)) in CATEGORIES.iter().enumerate() {
+        let row = Rect::from_min_size(Pos2::new(sidebar.left(), sidebar.top() + index as f32 * 33.0), Vec2::new(sidebar.width() - 6.0, 30.0));
+        let resp = ui.interact(row, egui::Id::new(("launcher-cat", index)), Sense::click());
+        let focused = focus.register(resp.id, row);
+        let selected = state.category == index && !searching;
+        let pill_radius = row.height() * 0.5;
+        if selected {
+            painter.rect_filled(row, pill_radius, theme.colors.accent().gamma_multiply(0.22));
+            painter.rect_stroke(row, pill_radius, Stroke::new(1.0, theme.colors.accent().gamma_multiply(0.35)));
+        } else if resp.hovered() {
+            painter.rect_filled(row, pill_radius, theme.colors.surface(3).gamma_multiply(0.50));
+        }
+        if focused {
+            widgets::focus_ring(&painter, theme, row);
+        }
+        let ink = if selected { theme.colors.text_primary() } else { theme.colors.text_secondary() };
+        widgets::icon(&painter, Rect::from_center_size(Pos2::new(row.left() + 17.0, row.center().y), Vec2::splat(16.0)), *icon, if selected { theme.colors.accent() } else { ink });
+        painter.text(Pos2::new(row.left() + 35.0, row.center().y), Align2::LEFT_CENTER, *label, if selected { ty.medium(ty.meta) } else { ty.regular(ty.meta) }, ink);
+        if widgets::activated(ui.ctx(), &resp, focused) {
+            sidebar_choice = Some(index);
+        }
+    }
+    if let Some(choice) = sidebar_choice {
+        state.category = choice;
+        state.selected = 0;
+        state.scroll_to_selected = true;
+        if searching {
+            state.query.clear();
+        }
+        state.request_focus = false;
+    }
+    // Power sits at the bottom of the sidebar, separated by a small gap.
+    let power = Rect::from_min_size(Pos2::new(sidebar.left(), sidebar.bottom() - 30.0), Vec2::new(sidebar.width() - 6.0, 30.0));
+    painter.line_segment(
+        [Pos2::new(sidebar.left() + 8.0, power.top() - 8.0), Pos2::new(sidebar.right() - 10.0, power.top() - 8.0)],
+        Stroke::new(1.0, theme.colors.border_subtle().gamma_multiply(0.7)),
+    );
+    let presp = ui.interact(power, egui::Id::new("launcher-power"), Sense::click());
+    let pfocused = focus.register(presp.id, power);
+    if presp.hovered() {
+        painter.rect_filled(power, power.height() * 0.5, theme.colors.surface(3).gamma_multiply(0.50));
+    }
+    if pfocused {
+        widgets::focus_ring(&painter, theme, power);
+    }
+    widgets::icon(&painter, Rect::from_center_size(Pos2::new(power.left() + 17.0, power.center().y), Vec2::splat(16.0)), Icon::Bolt, if presp.hovered() { theme.colors.text_primary() } else { theme.colors.text_secondary() });
+    painter.text(Pos2::new(power.left() + 35.0, power.center().y), Align2::LEFT_CENTER, "Power", ty.regular(ty.meta), if presp.hovered() { theme.colors.text_primary() } else { theme.colors.text_secondary() });
+    if widgets::activated(ui.ctx(), &presp, pfocused) {
+        cmds.push(Cmd::QuitDialog);
+    }
 
     let sections = state.sections(apps, usage);
-    let flat: Vec<&Entry> = sections.iter().flat_map(|(_, e)| e.iter()).collect();
-    let tile = Vec2::new(120.0, 104.0);
-    let list = Rect::from_min_max(Pos2::new(rect.left() + 12.0, field.bottom() + 12.0), Pos2::new(rect.right() - 12.0, rect.bottom() - 40.0));
-    let cols = (((list.width() - 16.0) / tile.x).floor() as usize).max(1);
+    let flat: Vec<Entry> = if searching {
+        sections.iter().flat_map(|(_, entries)| entries.iter().cloned()).collect()
+    } else {
+        group_entries(state.category, apps)
+    };
+    // Three clean rows fill the grid height: 4 x 3 icons are fully visible and
+    // the rest scroll into view without a clipped fourth row.
+    let cols = 4usize;
+    let tile = Vec2::new((grid_rect.width() / cols as f32).max(82.0), (grid_rect.height() / 3.0).clamp(96.0, 124.0));
+    let list = grid_rect;
 
     // Keyboard: arrows move through the grid, Enter opens.
     let (left, right, up, down, enter) = ui.ctx().input(|i| {
@@ -276,105 +461,87 @@ pub fn draw(
     child.set_clip_rect(list);
     let mut budget = 6u32;
     let ctx = ui.ctx().clone();
-    egui::ScrollArea::vertical().id_salt("launcher-scroll").auto_shrink([false, false]).show(&mut child, |ui| {
+    let section_key = if searching { format!("search-{}", state.query.trim().to_lowercase()) } else { CATEGORIES[state.category].0.to_string() };
+    egui::ScrollArea::vertical().id_salt("launcher-scroll").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(&mut child, |ui| {
         if flat.is_empty() {
-            ui.add_space(48.0);
+            ui.add_space(56.0);
             ui.vertical_centered(|ui| {
                 ui.label(egui::RichText::new(format!("Nothing matches \"{}\"", state.query.trim())).font(ty.medium(ty.body)).color(theme.colors.text_secondary()));
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new("Install more applications from the Store.").font(ty.regular(ty.meta)).color(theme.colors.text_tertiary()));
+                ui.label(egui::RichText::new("Try a shorter word, or pick another category.").font(ty.regular(ty.meta)).color(theme.colors.text_tertiary()));
             });
             return;
         }
-        let mut flat_index = 0usize;
-        for (title, entries) in &sections {
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new(title).font(ty.medium(ty.meta)).color(theme.colors.text_tertiary()));
-            ui.add_space(4.0);
-            let rows = entries.len().div_ceil(cols);
-            let (block, _) = ui.allocate_exact_size(Vec2::new(cols as f32 * tile.x, rows as f32 * tile.y), Sense::hover());
-            for (n, entry) in entries.iter().enumerate() {
-                let cell = Rect::from_min_size(Pos2::new(block.left() + (n % cols) as f32 * tile.x, block.top() + (n / cols) as f32 * tile.y), tile).shrink(4.0);
-                let index = flat_index + n;
-                let hit = ui.interact(cell, egui::Id::new(("launcher-tile", title.as_str(), n)), Sense::click());
-                let focused = focus.register(hit.id, cell);
-                let selected = state.selected == index;
-                let painter = ui.painter();
-                if selected {
-                    painter.rect_filled(cell, theme.radii().component("control"), theme.colors.surface(3));
-                    painter.rect_stroke(cell, theme.radii().component("control"), Stroke::new(1.0, theme.colors.accent()));
-                    if state.scroll_to_selected {
-                        ui.scroll_to_rect(cell, None);
-                        state.scroll_to_selected = false;
-                    }
-                } else if hit.hovered() {
-                    painter.rect_filled(cell, theme.radii().component("control"), theme.colors.surface(2));
+        let rows = flat.len().div_ceil(cols);
+        let (block, _) = ui.allocate_exact_size(Vec2::new(cols as f32 * tile.x, rows as f32 * tile.y), Sense::hover());
+        for (index, entry) in flat.iter().enumerate() {
+            let cell = Rect::from_min_size(
+                Pos2::new(block.left() + (index % cols) as f32 * tile.x, block.top() + (index / cols) as f32 * tile.y),
+                tile,
+            )
+            .shrink(3.0);
+            let hit = ui.interact(cell, egui::Id::new(("launcher-tile", section_key.as_str(), index)), Sense::click());
+            let focused = focus.register(hit.id, cell);
+            let selected = state.selected == index;
+            let painter = ui.painter();
+            let card_radius = theme.radii().component("card");
+            if selected {
+                painter.rect_filled(cell, card_radius, theme.colors.surface(3).gamma_multiply(0.72));
+                painter.rect_stroke(cell, card_radius, Stroke::new(1.2, theme.colors.accent().gamma_multiply(0.85)));
+                if state.scroll_to_selected {
+                    ui.scroll_to_rect(cell, None);
+                    state.scroll_to_selected = false;
                 }
-                if focused {
-                    widgets::focus_ring(painter, theme, cell);
-                }
-                let icon_rect = Rect::from_center_size(Pos2::new(cell.center().x, cell.top() + 32.0), Vec2::splat(44.0));
-                let (name, tip) = match entry {
-                    Entry::Shell(id) => {
-                        // The same coloured tile as the dock and the desktop
-                        // shortcuts, so one app has one face everywhere.
-                        widgets::app_tile(painter, theme, icon_rect, shell_icon(*id), id.key(), theme.radii().component("card"), 24.0);
-                        (id.app_name().to_string(), id.app_name().to_string())
-                    }
-                    Entry::Setting(i) => {
-                        let (label, icon) = crate::screens::settings::SECTIONS[*i];
-                        painter.rect_filled(icon_rect, 12.0, theme.colors.surface(3));
-                        widgets::icon(painter, icon_rect.shrink(11.0), icon, theme.colors.text_secondary());
-                        (label.to_string(), format!("Settings: {label}"))
-                    }
-                    Entry::App(i) => {
-                        let app = &apps[*i];
-                        match state.icon(&ctx, &app.icon, &mut budget) {
-                            Some(texture) => {
-                                ui.painter().image(texture, icon_rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-                            }
-                            None => {
-                                let painter = ui.painter();
-                                painter.rect_filled(icon_rect, 12.0, theme.colors.surface(3));
-                                let letter = app.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                                painter.text(icon_rect.center(), Align2::CENTER_CENTER, letter, ty.semibold(20.0), theme.colors.text_primary());
-                            }
-                        }
-                        (app.name.clone(), if app.comment.is_empty() { app.name.clone() } else { format!("{}: {}", app.name, app.comment) })
-                    }
-                };
-                let font = ty.regular(ty.meta);
-                let label = widgets::ellipsis(ui.painter(), &name, font.clone(), cell.width() - 10.0);
-                ui.painter().text(Pos2::new(cell.center().x, icon_rect.bottom() + 10.0), Align2::CENTER_TOP, label, font, theme.colors.text_primary());
-                let hit = hit.on_hover_text(tip);
-                if hit.hovered() && hit.ctx.input(|i| i.pointer.delta() != Vec2::ZERO) {
-                    state.selected = index;
-                }
-                if widgets::activated(ui.ctx(), &hit, focused) {
-                    state.selected = index;
-                    activate(entry, apps, cmds);
-                }
+            } else if hit.hovered() {
+                painter.rect_filled(cell, card_radius, theme.colors.surface(2).gamma_multiply(0.55));
             }
-            flat_index += entries.len();
+            if focused {
+                widgets::focus_ring(painter, theme, cell);
+            }
+            let icon_rect = Rect::from_center_size(Pos2::new(cell.center().x, cell.top() + cell.height() * 0.37), Vec2::splat(52.0));
+            let (name, tip) = match entry {
+                Entry::Shell(id) => {
+                    // One jewel tile family everywhere: dock, launcher, title bar.
+                    widgets::app_tile(painter, theme, icon_rect, shell_icon(*id), id.key(), card_radius, 27.0);
+                    (short_name(*id).to_string(), id.app_name().to_string())
+                }
+                Entry::Setting(i) => {
+                    let (label, icon) = crate::screens::settings::SECTIONS[*i];
+                    widgets::app_tile(painter, theme, icon_rect, icon, "settings", card_radius, 25.0);
+                    (label.to_string(), format!("Settings: {label}"))
+                }
+                Entry::App(i) => {
+                    let app = &apps[*i];
+                    match state.icon(&ctx, &app.icon, &mut budget) {
+                        Some(texture) => {
+                            ui.painter().image(texture, icon_rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                        }
+                        None => {
+                            let painter = ui.painter();
+                            painter.rect_filled(icon_rect, icon_rect.width() * 0.30, theme.colors.surface(3).gamma_multiply(0.72));
+                            painter.rect_stroke(icon_rect, icon_rect.width() * 0.30, Stroke::new(1.0, theme.colors.border_subtle()));
+                            let letter = app.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+                            painter.text(icon_rect.center(), Align2::CENTER_CENTER, letter, ty.semibold(20.0), theme.colors.text_primary());
+                        }
+                    }
+                    (app.name.clone(), if app.comment.is_empty() { app.name.clone() } else { format!("{}: {}", app.name, app.comment) })
+                }
+            };
+            let font = ty.regular(ty.meta);
+            let label = widgets::ellipsis(ui.painter(), &name, font.clone(), cell.width() - 8.0);
+            ui.painter().text(Pos2::new(cell.center().x, icon_rect.bottom() + 9.0), Align2::CENTER_TOP, label, font, theme.colors.text_primary());
+            let hit = hit.on_hover_text(tip);
+            if hit.hovered() && hit.ctx.input(|i| i.pointer.delta() != Vec2::ZERO) {
+                state.selected = index;
+            }
+            if widgets::activated(ui.ctx(), &hit, focused) {
+                state.selected = index;
+                activate(entry, apps, cmds);
+            }
         }
     });
     if budget == 0 {
         ui.ctx().request_repaint();
-    }
-
-    let footer_y = rect.bottom() - 22.0;
-    painter.line_segment([Pos2::new(rect.left() + 20.0, rect.bottom() - 40.0), Pos2::new(rect.right() - 20.0, rect.bottom() - 40.0)], Stroke::new(1.0, theme.colors.border_subtle()));
-    painter.text(Pos2::new(rect.left() + 20.0, footer_y), Align2::LEFT_CENTER, format!("{} applications", apps.len() + SHELL_APPS.len()), ty.regular(ty.caption), theme.colors.text_tertiary());
-    painter.text(Pos2::new(rect.right() - 20.0, footer_y), Align2::RIGHT_CENTER, "Arrows to move · Enter to open · Esc to close", ty.regular(ty.caption), theme.colors.text_tertiary());
-
-    // A click outside the panel closes the launcher.
-    let outside = ui.interact(screen, egui::Id::new("launcher-outside"), Sense::click());
-    if outside.clicked() {
-        if let Some(pos) = outside.interact_pointer_pos() {
-            if !rect.contains(pos) {
-                cmds.push(Cmd::OpenLauncher(false));
-            }
-        }
     }
 }
 

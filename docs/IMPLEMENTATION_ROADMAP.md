@@ -111,7 +111,7 @@ early implementation, not as Release 1 scope.
 
 | Milestone | Scope | Hard dependencies | State |
 | --- | --- | --- | --- |
-| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (208 lint checks; 760 shell tests; design proofs generated) |
+| M0 — Foundations | Host inspection, ADRs, design tokens, Aether Flow materials, theme pipeline, lint gate, native shell harness | — | **PASS** (208 lint checks; 786 shell tests; design proofs generated) |
 | M1 — Bootable base | Debian 13 + live-build, btrfs-in-LUKS2, Secure Boot chain, greetd | A Debian build host (see runbook) | **PARTIAL** — B2 17 Dec 2026 QEMU/KVM: clean-clone ISO `3718379b…` and post-fix ISO `8b9d117b…` built (`--no-cosmic`), final ISO boots to desktop under UEFI and BIOS, session/wizard/lock screen and `nomodeset` failure path exercised; B8 18 Dec 2026 QEMU/KVM on the repacked ISO `c6376d7f…`: text installer GPT/ESP/ext4 and LUKS2 layouts, installed disk boots to greetd/agreety desktop under OVMF (best-effort BIOS too), live persistence, rescue entry and live desktop; Secure Boot signing follow-up (19 Dec 2026): vendor chain verified, AetherOS MOK + Ed25519 release signatures added to a signed copy, QEMU OVMF Secure Boot passed on unsigned baseline and signed copy; btrfs layout, COSMIC, physical Secure Boot/MOK enrolment and physical boot not done |
 | M2 — Security and recovery layer | AppArmor/bubblewrap/portals, sysupdate A/B, snapper, recovery hooks | M1 | **BLOCKED** |
 | M3 — Desktop | COSMIC session plus the native Aether screen layer (panel, dock, launcher, lock, workspaces, notifications, Control Center) | M1, M0 | Native layer **PASS**; Aether shell under cage **PASS in QEMU** (17 Dec 2026 B2: UEFI/BIOS desktop + wizard, lock screen); COSMIC session **BLOCKED** (not built) |
@@ -309,7 +309,7 @@ results refreshed 17 December 2026 after B1.
 | Command | Result |
 | --- | --- |
 | `cargo build --release` (in `shell/`) | exit 0 |
-| `cargo test --tests` (in `shell/`) | **760 passed, 0 failed** across 25 binaries, including 25 organization, 26 builder and 8 store parser tests |
+| `cargo test --tests` (in `shell/`) | **786 passed, 0 failed** across 25 binaries, including 25 organization, 26 builder and 8 store parser tests |
 | `aether-shell --test-organization` | 111 checks, 0 failures |
 | `aether-shell --test-builder` | 118 checks, 0 failures |
 | `bash ai/scripts/run-tests.sh` | **143 tests: 2 symlink tests skip when symlinks are unavailable; 5 real-runtime tests skip when the fetched runtime is absent** (Windows 11, fetched runtime, no symlink privilege: 141 pass + 2 skipped; Linux clean tree: 138 pass + 5 skipped); control plane 26.7 MB (`PASS` under the 50 MB target) |
