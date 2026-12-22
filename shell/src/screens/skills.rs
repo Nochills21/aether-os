@@ -253,12 +253,7 @@ impl SkillsFlowState {
 // ---------------------------------------------------------------------------
 
 fn card(painter: &egui::Painter, theme: &Theme, rect: Rect, strong: bool) {
-    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(
-        rect,
-        theme.radii().component("card"),
-        Stroke::new(1.0_f32, if strong { theme.colors.border_strong() } else { theme.colors.border_subtle() }),
-    );
+    crate::materials::glass_tokens(painter, theme, rect, theme.radii().component("card"), "glass-regular", strong);
 }
 
 fn chip(
@@ -466,6 +461,7 @@ pub fn draw(
         Pos2::new(left, header_bottom + 12.0),
         Pos2::new(left + 168.0, body.bottom() - pad),
     );
+    crate::materials::glass_tokens(&painter, theme, rail, theme.radii().component("card"), "glass-regular", false);
     let mut y = rail.top();
     for tab in TABS {
         let row = Rect::from_min_size(Pos2::new(rail.left(), y), Vec2::new(rail.width(), 32.0));

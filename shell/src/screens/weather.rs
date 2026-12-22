@@ -182,8 +182,7 @@ fn forecast_view(weather: &mut Weather, theme: &Theme, ty: &Type, ui: &mut Ui, a
             if card.right() > area.right() + 1.0 {
                 break;
             }
-            painter.rect_filled(card, theme.radii().component("card"), theme.colors.surface(1));
-            painter.rect_stroke(card, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+            crate::materials::glass_tokens(&painter, theme, card, theme.radii().component("card"), "glass-regular", false);
             let name = if index == 0 { "Today".to_string() } else { weather::weekday_of(&day.date) };
             painter.text(Pos2::new(card.left() + 12.0, card.top() + 12.0), Align2::LEFT_TOP, name, ty.medium(ty.meta), theme.colors.text_secondary());
             paragraph(ui, Pos2::new(card.left() + 12.0, card.top() + 34.0), card_w - 24.0, weather::describe(day.code), ty.regular(ty.caption), theme.colors.text_tertiary());

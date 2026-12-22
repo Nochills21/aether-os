@@ -1506,6 +1506,21 @@ pub fn jobs() -> Vec<Job> {
     jobs.push(Job { screen: Screen::Settings, size: (1920.0, 1080.0), ppp: 1.25, file: "redesign-settings-1920x1080@1.25.png".into(), ..Job::default() });
     jobs.push(Job { screen: Screen::ControlCenter, size: (1280.0, 800.0), ppp: 1.0, file: "redesign-control-center-1280x800@1.png".into(), ..Job::default() });
 
+    // --- Every remaining app screen and shell overlay at the reference size ---
+    for (setup, file) in [
+        ("real_hub", "hub-1280x800.png"),
+        ("real_calendar", "calendar-1280x800.png"),
+        ("real_terminal", "terminal-1280x800.png"),
+        ("real_activity", "timeline-1280x800.png"),
+        ("weather_forecast", "weather-1280x800.png"),
+        ("trash_items", "trash-1280x800.png"),
+        ("tasky_list", "tasky-1280x800.png"),
+        ("shortcuts_panel", "shortcuts-1280x800.png"),
+        ("groups_panel", "groups-1280x800.png"),
+    ] {
+        jobs.push(Job { screen: Screen::Desktop, setup, size: (1280.0, 800.0), ppp: 1.0, file: file.into(), ..Job::default() });
+    }
+
     jobs
 
 }
@@ -1897,6 +1912,8 @@ fn apply_setup(core: &mut ShellCore, setup: &str) {
         }
 
         "launcher_empty" => core.launcher.query = "zzzz".into(),
+        "shortcuts_panel" => core.shortcuts_open = true,
+        "groups_panel" => core.groups_open = true,
 
         "files_grid" => core.files.view = crate::screens::files::ViewMode::Grid,
 

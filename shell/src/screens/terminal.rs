@@ -25,7 +25,7 @@ pub fn draw(terminal: &mut Terminal, theme: &Theme, ty: &Type, ui: &mut Ui, body
 
     // ---- tab strip -------------------------------------------------------
     let strip = Rect::from_min_size(body.min, Vec2::new(body.width(), 34.0));
-    painter.rect_filled(strip, 0.0, theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, strip, 0.0, "glass-clear", false);
     painter.line_segment([strip.left_bottom(), strip.right_bottom()], Stroke::new(1.0, theme.colors.border_subtle()));
     let mut x = strip.left() + 8.0;
     let mut close_request: Option<usize> = None;

@@ -336,6 +336,8 @@ pub fn draw(
 ) {
     let painter = ui.painter().clone();
     painter.rect_filled(body, 0.0, theme.colors.surface(0));
+    let bar = Rect::from_min_size(body.min, Vec2::new(body.width(), 54.0));
+    crate::materials::glass_tokens(&painter, theme, bar, 0.0, "glass-clear", false);
     if state.loading {
         painter.text(Pos2::new(body.left() + 20.0, body.top() + 52.0), Align2::LEFT_BOTTOM, "Reading counters from this host...", ty.regular(ty.meta), theme.colors.text_secondary());
         let inset = 20.0;
@@ -343,12 +345,12 @@ pub fn draw(
         let card_w = (body.width() - inset * 2.0 - gap * 2.0) / 3.0;
         for index in 0..3 {
             let card = Rect::from_min_size(Pos2::new(body.left() + inset + index as f32 * (card_w + gap), body.top() + 100.0), Vec2::new(card_w, 72.0));
-            painter.rect_filled(card, theme.radii().component("card"), theme.colors.surface(1));
+            crate::materials::glass_tokens(&painter, theme, card, theme.radii().component("card"), "glass-regular", false);
             painter.rect_filled(Rect::from_min_size(Pos2::new(card.left() + 14.0, card.top() + 16.0), Vec2::new(card.width() * 0.4, 8.0)), theme.radii().xs, theme.colors.surface(3));
             painter.rect_filled(Rect::from_min_size(Pos2::new(card.left() + 14.0, card.top() + 36.0), Vec2::new(card.width() * 0.62, 16.0)), theme.radii().xs, theme.colors.surface(3));
         }
         let chart = Rect::from_min_size(Pos2::new(body.left() + inset, body.top() + 188.0), Vec2::new(body.width() - inset * 2.0, 150.0));
-        painter.rect_filled(chart, theme.radii().component("card"), theme.colors.surface(1));
+        crate::materials::glass_tokens(&painter, theme, chart, theme.radii().component("card"), "glass-regular", false);
         for row in 0..4 {
             let bar = Rect::from_min_size(Pos2::new(chart.left() + 16.0, chart.top() + 24.0 + row as f32 * 30.0), Vec2::new(chart.width() * (0.7 - row as f32 * 0.12), 8.0));
             painter.rect_filled(bar, theme.radii().xs, theme.colors.surface(3));
@@ -442,8 +444,7 @@ pub fn draw(
         ];
         for (index, (label, value, history, max)) in graphs.iter().enumerate() {
             let rect = Rect::from_min_size(Pos2::new(body.left() + inset + index as f32 * (card_w + gap), cards_y), Vec2::new(card_w, 96.0));
-            painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-            painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+            crate::materials::glass_tokens(&painter, theme, rect, theme.radii().component("card"), "glass-regular", false);
             painter.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_BOTTOM, *label, ty.medium(ty.caption), theme.colors.text_tertiary());
             painter.text(Pos2::new(rect.left() + 14.0, rect.top() + 44.0), Align2::LEFT_BOTTOM, value.clone(), ty.semibold(theme.typ().heading * 0.9), theme.colors.text_primary());
             if index == 2 && gpu.is_none() {
@@ -465,7 +466,7 @@ pub fn draw(
         let storage_w = (body.width() - inset * 2.0 - gap) * 0.56;
         let net_w = body.width() - inset * 2.0 - gap - storage_w;
         let storage = Rect::from_min_size(Pos2::new(body.left() + inset, row2), Vec2::new(storage_w, 104.0));
-        painter.rect_filled(storage, theme.radii().component("card"), theme.colors.surface(1));
+        crate::materials::glass_tokens(&painter, theme, storage, theme.radii().component("card"), "glass-regular", false);
         painter.rect_stroke(storage, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
         widgets::icon(
             &painter,
@@ -492,7 +493,7 @@ pub fn draw(
         }
 
         let net = Rect::from_min_size(Pos2::new(storage.right() + gap, row2), Vec2::new(net_w, 104.0));
-        painter.rect_filled(net, theme.radii().component("card"), theme.colors.surface(1));
+        crate::materials::glass_tokens(&painter, theme, net, theme.radii().component("card"), "glass-regular", false);
         painter.rect_stroke(net, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
         widgets::icon(
             &painter,

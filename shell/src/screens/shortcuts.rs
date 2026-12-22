@@ -27,8 +27,8 @@ pub fn draw(shortcuts: &mut Shortcuts, view: &mut ShortcutView, theme: &Theme, t
     let width = 560.0_f32.min(screen.width() - 40.0);
     let height = 560.0_f32.min(screen.height() - 80.0);
     let rect = Rect::from_center_size(screen.center(), Vec2::new(width, height));
-    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+    crate::materials::shadow(&painter, rect, theme.radii().component("card"), theme.mode == crate::tokens::Mode::Light);
+    crate::materials::glass_tokens(&painter, theme, rect, theme.radii().component("card"), "glass-thick", false);
     // A click away from the panel closes it and cancels a capture.
     let outside = ui.interact(screen, egui::Id::new("shortcuts-scrim"), Sense::click());
     if outside.clicked() && !rect.contains(ui.input(|i| i.pointer.interact_pos()).unwrap_or(Pos2::ZERO)) {

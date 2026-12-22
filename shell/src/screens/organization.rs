@@ -30,7 +30,7 @@ pub fn draw(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, bod
     header(state, theme, ty, ui, body, focus);
 
     let rail = Rect::from_min_max(Pos2::new(body.left(), body.top() + HEADER), Pos2::new(body.left() + RAIL, body.bottom()));
-    painter.rect_filled(rail, 0.0, theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, rail, 0.0, "glass-clear", true);
     painter.line_segment(
         [Pos2::new(rail.right(), rail.top()), Pos2::new(rail.right(), rail.bottom())],
         Stroke::new(1.0_f32, theme.colors.border_subtle()),
@@ -83,7 +83,7 @@ pub fn draw(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, bod
 fn header(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect, focus: &mut Focus) {
     let painter = ui.painter().clone();
     let rect = Rect::from_min_size(body.min, Vec2::new(body.width(), HEADER));
-    painter.rect_filled(rect, 0.0, theme.colors.surface(0));
+    crate::materials::glass_tokens(&painter, theme, rect, 0.0, "glass-clear", false);
     painter.line_segment(
         [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
         Stroke::new(1.0, theme.colors.border_subtle()),
@@ -1196,8 +1196,7 @@ fn approval(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, con
 // ---------------------------------------------------------------------------
 
 fn panel(painter: &egui::Painter, theme: &Theme, rect: Rect) {
-    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+    crate::materials::glass_tokens(painter, theme, rect, theme.radii().component("card"), "glass-regular", false);
 }
 
 fn card_title(painter: &egui::Painter, theme: &Theme, ty: &Type, rect: Rect, title: &str) {

@@ -127,7 +127,8 @@ and re-fits open windows.
 
 - Run: `scripts/run-shell.sh` or `shell/target/release/aether-shell.exe` as above.
 - Verify: `node .unlazy/verify.mjs scale|layout|icons|design|tests|captures` (working file kept untracked) and `aether-shell --test-interactions`.
-- Evidence: `docs/REDESIGN_AUDIT_2026-12-22.md`, `docs/REDESIGN_SYSTEM_2026-12-22.md`, `docs/REDESIGN_TEST_PLAN_2026-12-22.md`, `docs/REDESIGN_TEST_REPORT_2026-12-22.md`, `docs/REDESIGN_SHIP_2026-12-22.md`, and review frames in `release/redesign-2026-12-22/after/`.
+- Evidence: `docs/REDESIGN_AUDIT_2026-12-22.md`, `docs/REDESIGN_SYSTEM_2026-12-22.md`, `docs/REDESIGN_CHROME_AUDIT_2026-12-22.md`, `docs/REDESIGN_TEST_PLAN_2026-12-22.md`, `docs/REDESIGN_TEST_REPORT_2026-12-22.md`, `docs/REDESIGN_SHIP_2026-12-22.md`, and review frames in `release/redesign-2026-12-22/after/`.
+- In-app chrome: every app shell (Dev, Gaming, Network, Display & Audio, Organization, Builder, Skills, Hub, Terminal, Timeline, Calendar, Weather, Trash, Tasky, Shortcuts, Groups, Monitor and Settings) now uses the shared glass tokens and paint path; see `docs/REDESIGN_CHROME_AUDIT_2026-12-22.md`.
 - Deploy: none. This is a native desktop shell in the repo, not a hosted site; no secrets, analytics or accounts change. Nothing is committed or pushed from this pass; working files stay untracked.
 - Rollback: discard the working-tree edits on `mission/aether-os-2026-12` (`git restore shell/src README.md docs/IMPLEMENTATION_ROADMAP.md docs/AETHER_DEV.md docs/AETHER_GAMING.md docs/AETHER_DISPLAY_AUDIO.md docs/HOST_INSPECTION.md`, then remove new `shell/src/redesign.rs`, `shell/src/icons.rs`, `docs/REDESIGN_*_2026-12-22.md` and `release/redesign-2026-12-22/` if a full rollback is wanted), or reset the branch to `ef3c941`.
 - Accounts: local profiles and PAM authentication are unchanged; the top-bar brand opens the existing account/session menu.

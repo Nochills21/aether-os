@@ -215,8 +215,7 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
     let mut note = String::new();
 
     let rail = Rect::from_min_size(body.min, Vec2::new(186.0, body.height()));
-    u.painter.rect_filled(rail, 0.0, theme.colors.surface(0));
-    u.painter.line_segment([rail.right_top(), rail.right_bottom()], egui::Stroke::new(1.0, theme.colors.border_subtle()));
+    crate::materials::glass_tokens(&u.painter, &u.theme, rail, 0.0, "glass-clear", true);
     u.painter.text(Pos2::new(rail.left() + 18.0, rail.top() + 22.0), Align2::LEFT_TOP, "Aether Hub", u.ty.semibold(u.ty.heading * 0.78), theme.colors.text_primary());
     let mut y = rail.top() + 56.0;
     for section in Section::ALL {
@@ -231,6 +230,10 @@ pub fn draw(core: &mut ShellCore, ui: &mut Ui, body: Rect, cmds: &mut Vec<Cmd>) 
     let _ = core.privacy.status(&core.intel);
 
     let area = Rect::from_min_max(Pos2::new(rail.right() + 24.0, body.top() + 20.0), Pos2::new(body.right() - 24.0, body.bottom() - 16.0));
+    let panel_rect = Rect::from_min_max(Pos2::new(rail.right() + 12.0, body.top() + 12.0), Pos2::new(body.right() - 12.0, body.bottom() - 12.0));
+    if panel_rect.width() > 80.0 && panel_rect.height() > 60.0 {
+        crate::materials::glass_tokens(&u.painter, &u.theme, panel_rect, u.theme.radii().component("card"), "glass-regular", false);
+    }
     u.painter.text(area.left_top(), Align2::LEFT_TOP, hub.section.label(), u.ty.semibold(u.ty.heading * 0.9), theme.colors.text_primary());
     u.painter.text(Pos2::new(area.left(), area.top() + 32.0), Align2::LEFT_TOP, hub.section.detail(), u.ty.regular(u.ty.caption), theme.colors.text_tertiary());
     let top = area.top() + 58.0;

@@ -25,7 +25,7 @@ pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, bod
 
     let sidebar_w = 196.0;
     let sidebar = Rect::from_min_size(body.min, Vec2::new(sidebar_w, body.height()));
-    painter.rect_filled(sidebar, 0.0, theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, sidebar, 0.0, "glass-clear", true);
     painter.line_segment(
         [Pos2::new(sidebar.right(), sidebar.top()), Pos2::new(sidebar.right(), sidebar.bottom())],
         Stroke::new(1.0_f32, theme.colors.border_subtle()),
@@ -130,7 +130,7 @@ pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, bod
     }
 
     let foot = Rect::from_min_size(Pos2::new(sidebar.left() + 12.0, sidebar.bottom() - 132.0), Vec2::new(sidebar_w - 24.0, 120.0));
-    painter.rect_filled(foot, theme.radii().component("card"), theme.colors.surface(2));
+    crate::materials::glass_tokens(&painter, theme, foot, theme.radii().component("card"), "glass-regular", false);
     painter.text(Pos2::new(foot.left() + 12.0, foot.top() + 10.0), Align2::LEFT_TOP, "Backed by", ty.medium(ty.caption), theme.colors.text_tertiary());
     let display_line = if state.support.displays() { state.backend.label() } else { "no display service" };
     painter.text(Pos2::new(foot.left() + 12.0, foot.top() + 28.0), Align2::LEFT_TOP, display_line, ty.regular(ty.meta), theme.colors.text_primary());
@@ -1182,8 +1182,7 @@ fn click(ui: &mut Ui, theme: &Theme, focus: &mut Focus, rect: Rect, id: &str) ->
 }
 
 fn card(painter: &egui::Painter, theme: &Theme, rect: Rect) {
-    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0_f32, theme.colors.border_subtle()));
+    crate::materials::glass_tokens(painter, theme, rect, theme.radii().component("card"), "glass-regular", false);
 }
 
 fn chip(painter: &egui::Painter, theme: &Theme, ty: &Type, rect: Rect, text: &str, active: bool) {

@@ -150,8 +150,7 @@ pub fn draw(calendar: &mut Calendar, view: &mut View, theme: &Theme, ty: &Type, 
     };
     let side = if side_w > 0.0 {
         let rect = Rect::from_min_max(Pos2::new(body.right() - side_w, body.top()), Pos2::new(body.right(), body.bottom()));
-        painter.line_segment([rect.left_top(), rect.left_bottom()], Stroke::new(1.0, theme.colors.border_subtle()));
-        painter.rect_filled(rect, 0.0, theme.colors.surface(1));
+        crate::materials::glass_tokens(&painter, theme, rect, 0.0, "glass-clear", false);
         Rect::from_min_max(Pos2::new(rect.left() + 16.0, rect.top() + pad), Pos2::new(rect.right() - 16.0, rect.bottom() - pad))
     } else {
         Rect::from_min_max(Pos2::new(body.left() + pad, grid.bottom() + 12.0), Pos2::new(body.right() - pad, body.bottom() - 12.0))

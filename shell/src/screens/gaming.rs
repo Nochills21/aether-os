@@ -22,7 +22,7 @@ pub fn draw(state: &mut Gaming, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rec
 
     let sidebar_w = 196.0;
     let sidebar = Rect::from_min_size(body.min, Vec2::new(sidebar_w, body.height()));
-    painter.rect_filled(sidebar, 0.0, theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, sidebar, 0.0, "glass-clear", true);
     painter.line_segment(
         [Pos2::new(sidebar.right(), sidebar.top()), Pos2::new(sidebar.right(), sidebar.bottom())],
         Stroke::new(1.0_f32, theme.colors.border_subtle()),
@@ -91,7 +91,7 @@ pub fn draw(state: &mut Gaming, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rec
     }
 
     let foot = Rect::from_min_size(Pos2::new(sidebar.left() + 12.0, sidebar.bottom() - 132.0), Vec2::new(sidebar.width() - 24.0, 120.0));
-    painter.rect_filled(foot, theme.radii().component("card"), theme.colors.surface(2));
+    crate::materials::glass_tokens(&painter, theme, foot, theme.radii().component("card"), "glass-regular", false);
     painter.text(Pos2::new(foot.left() + 12.0, foot.top() + 10.0), Align2::LEFT_TOP, "LIGHT BY DEFAULT", ty.medium(ty.caption), theme.colors.text_tertiary());
     for (index, line) in [
         "No launcher starts at login.",
@@ -181,7 +181,7 @@ fn approval_card(state: &mut Gaming, theme: &Theme, ty: &Type, ui: &mut Ui, pain
         );
     }
     let command = Rect::from_min_size(Pos2::new(rect.left() + 14.0, rect.top() + 80.0), Vec2::new(rect.width() - 210.0, 24.0));
-    painter.rect_filled(command, theme.radii().component("control"), theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, command, theme.radii().component("control"), "glass-clear", false);
     painter.text(
         Pos2::new(command.left() + 8.0, command.center().y),
         Align2::LEFT_CENTER,
@@ -868,8 +868,7 @@ fn click(ui: &mut Ui, theme: &Theme, focus: &mut Focus, rect: Rect, id: &str) ->
 }
 
 fn card(painter: &egui::Painter, theme: &Theme, rect: Rect) {
-    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0_f32, theme.colors.border_subtle()));
+    crate::materials::glass_tokens(painter, theme, rect, theme.radii().component("card"), "glass-regular", false);
 }
 
 fn chip(painter: &egui::Painter, theme: &Theme, ty: &Type, rect: Rect, text: &str, active: bool) {

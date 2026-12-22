@@ -54,7 +54,7 @@ pub fn draw(tasky: &mut Tasky, ai: &mut AiState, theme: &Theme, ty: &Type, ui: &
     let today = Local::now().date_naive();
     let sidebar = Rect::from_min_max(body.min, Pos2::new(body.left() + SIDEBAR_W, body.bottom()));
     let main = Rect::from_min_max(Pos2::new(sidebar.right(), body.top()), body.max);
-    painter.rect_filled(sidebar, 0.0, theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, sidebar, 0.0, "glass-clear", true);
     painter.line_segment([sidebar.right_top(), sidebar.right_bottom()], Stroke::new(1.0, theme.colors.border_subtle()));
     draw_sidebar(tasky, theme, ty, ui, sidebar, focus, today);
 

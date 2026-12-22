@@ -93,8 +93,7 @@ pub fn draw(view: &mut TrashView, root: &Path, theme: &Theme, ty: &Type, ui: &mu
     let list_top = area.top() + 56.0;
     let note_h = 26.0;
     let list = Rect::from_min_max(Pos2::new(area.left(), list_top), Pos2::new(area.right(), area.bottom() - note_h));
-    painter.rect_filled(list, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(list, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+    crate::materials::glass_tokens(&painter, theme, list, theme.radii().component("card"), "glass-regular", false);
 
     if view.items.is_empty() {
         painter.text(list.center() - Vec2::new(0.0, 10.0), Align2::CENTER_CENTER, "The trash is empty", ty.medium(ty.body), theme.colors.text_secondary());

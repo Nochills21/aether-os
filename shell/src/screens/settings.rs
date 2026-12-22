@@ -122,7 +122,7 @@ pub fn draw(state: &mut SettingsState, v: &View, ui: &mut Ui, body: Rect, focus:
     let compact = body.width() < 720.0;
     let sidebar_w = if compact { 64.0 } else { (body.width() * 0.26).clamp(208.0, 260.0) };
     let sidebar = Rect::from_min_size(body.min, Vec2::new(sidebar_w, body.height()));
-    painter.rect_filled(sidebar, 0.0, theme.colors.surface(1));
+    crate::materials::glass_tokens(&painter, theme, sidebar, 0.0, "glass-clear", true);
     painter.line_segment([sidebar.right_top(), sidebar.right_bottom()], Stroke::new(1.0, theme.colors.border_subtle()));
 
     let mut side = ui.new_child(egui::UiBuilder::new().max_rect(sidebar.shrink2(Vec2::new(10.0, 12.0))).layout(Layout::top_down(Align::Min)));

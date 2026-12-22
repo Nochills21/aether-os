@@ -377,6 +377,37 @@ pub fn panel(
     paint(painter, rect, radius, &style);
 }
 
+/// Glass resolved from tokens alone. In-app shells that do not carry a
+/// `Materials` handle use this so their chrome still follows the same paint
+/// path as every glass panel: tint, 1 px lighter border, top edge highlight
+/// and subtle lower lip. Depth names match `materials.toml` roles.
+pub fn glass_tokens(
+    painter: &Painter,
+    theme: &Theme,
+    rect: Rect,
+    radius: f32,
+    depth: &str,
+    active: bool,
+) -> GlassStyle {
+    let (fill_token, fill_alpha, border_alpha, highlight_alpha): (&str, f32, f32, f32) = if active {
+        ("surface-3", 0.72, 0.55, 0.16)
+    } else {
+        match depth {
+            "glass-thick" => ("surface-3", 0.80, 0.42, 0.12),
+            "glass-regular" => ("surface-1", 0.82, 0.46, 0.11),
+            _ => ("surface-2", 0.58, 0.34, 0.10),
+        }
+    };
+    let base = theme.colors.get(fill_token);
+    let edge = if active { theme.colors.accent() } else { theme.colors.get("border-strong") };
+    let fill = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), (fill_alpha * 255.0).round() as u8);
+    let border = Color32::from_rgba_unmultiplied(edge.r(), edge.g(), edge.b(), (border_alpha * 255.0).round() as u8);
+    let highlight = Color32::from_rgba_unmultiplied(255, 255, 255, (highlight_alpha * 255.0).round() as u8);
+    let style = GlassStyle { fill, border, highlight, reflection: if active { 0.06 } else { 0.035 }, blur_px: 0.0, solid: false };
+    paint(painter, rect, radius, &style);
+    style
+}
+
 /// A generated, cached fluid backdrop. One texture per theme mode, built once
 /// (not per frame), drawn as a single quad, with soft shapes that make the
 /// translucent surfaces readable without a full-screen blur.

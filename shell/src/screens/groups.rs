@@ -23,8 +23,8 @@ pub fn draw(groups: &mut Groups, view: &mut GroupsView, open: &[(String, String)
     let width = 720.0_f32.min(screen.width() - 40.0);
     let height = 604.0_f32.min(screen.height() - 60.0);
     let rect = Rect::from_center_size(screen.center(), Vec2::new(width, height));
-    painter.rect_filled(rect, theme.radii().component("card"), theme.colors.surface(1));
-    painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
+    crate::materials::shadow(&painter, rect, theme.radii().component("card"), theme.mode == crate::tokens::Mode::Light);
+    crate::materials::glass_tokens(&painter, theme, rect, theme.radii().component("card"), "glass-thick", false);
     let left = rect.left() + 20.0;
     let right = rect.right() - 20.0;
     painter.text(Pos2::new(left, rect.top() + 26.0), Align2::LEFT_BOTTOM, "Window groups", ty.semibold(ty.heading), theme.colors.text_primary());

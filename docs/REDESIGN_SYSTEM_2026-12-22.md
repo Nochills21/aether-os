@@ -196,3 +196,6 @@ or screen changes; working body surfaces stay legible.
 - Captures: `redesign-*` jobs render real offscreen frames at every target size
   and scale into `release/redesign-2026-12-22/after/`; screenshots were reviewed
   at 1024×768, 1280×800, 1366×768, 1600×900, 1920×1080 and 200%/150%/125% scales.
+- In-app chrome: `docs/REDESIGN_CHROME_AUDIT_2026-12-22.md` records the
+  screen-by-screen audit and the glass-chrome updates applied to every old-look
+  app shell through `materials::glass_tokens`.

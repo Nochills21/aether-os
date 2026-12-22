@@ -18,6 +18,8 @@ pub struct TimelineView {
 pub fn draw(timeline: &mut Timeline, view: &mut TimelineView, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     let painter = ui.painter().clone();
     painter.rect_filled(body, theme.radii().component("card"), theme.colors.surface(0));
+    let bar = Rect::from_min_size(body.min, Vec2::new(body.width(), 58.0));
+    crate::materials::glass_tokens(&painter, theme, bar, 0.0, "glass-clear", false);
     let left = body.left() + 20.0;
     let right = body.right() - 20.0;
     let now = chrono::Local::now().timestamp();
