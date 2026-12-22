@@ -101,7 +101,6 @@ pub fn input_config(input: &Input) -> String {
     <keybind key=\"W-Left\"><action name=\"SnapToEdge\" direction=\"left\" /></keybind>\n\
     <keybind key=\"W-Right\"><action name=\"SnapToEdge\" direction=\"right\" /></keybind>\n\
     <keybind key=\"W-Down\"><action name=\"Iconify\" /></keybind>\n\
-    <keybind key=\"W-d\"><action name=\"ToggleShowDesktop\" /></keybind>\n\
     <keybind key=\"F11\"><action name=\"ToggleFullscreen\" /></keybind>\n\
     <keybind key=\"Super_L\" onRelease=\"yes\">{SHELL_FOCUS}<action name=\"Execute\" command=\"aether-shell --request launcher\" /></keybind>\n\
     <keybind key=\"W-a\">{SHELL_FOCUS}<action name=\"Execute\" command=\"aether-shell --request launcher\" /></keybind>\n\

@@ -1,8 +1,6 @@
 # Window frames for applications in an AetherOS session (labwc), matching
 # the Aether dark palette in /etc/aether/theme.toml.
 border.width: 1
-padding.height: 8
-titlebar.height: 34
 window.titlebar.padding.width: 8
 window.titlebar.padding.height: 0
 window.button.width: 28

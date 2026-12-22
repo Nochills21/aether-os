@@ -22,7 +22,6 @@
 <keybind key="W-Left"><action name="SnapToEdge" direction="left" /></keybind>
 <keybind key="W-Right"><action name="SnapToEdge" direction="right" /></keybind>
 <keybind key="W-Down"><action name="Iconify" /></keybind>
-<keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
 <keybind key="F11"><action name="ToggleFullscreen" /></keybind>
 <keybind key="Super_L" onRelease="yes"><action name="ForEach"><query identifier="aether-shell" /><then><action name="Focus" /></then></action><action name="Execute" command="aether-shell --request launcher" /></keybind>
 <keybind key="W-a"><action name="ForEach"><query identifier="aether-shell" /><then><action name="Focus" /></then></action><action name="Execute" command="aether-shell --request launcher" /></keybind>
