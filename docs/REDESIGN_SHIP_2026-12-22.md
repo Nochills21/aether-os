@@ -157,3 +157,51 @@ returns the previous shell binary.
 - Optional per-user launcher category ordering and recents in the new grid.
 - Save/restore window geometry across dock/scale changes more richly.
 - Argon2id migration for local profile passwords (carried security residual).
+
+## Committed work and ISO rebuild — 22 December 2026
+
+Commits on `mission/aether-os-2026-12` (pushed to `origin`):
+
+- `e3ed85e` — owner-reference desktop redesign, icons, materials, scaling,
+  capture jobs, interaction checks, documents and reviewed screenshots.
+- `4ca0259` — shared glass-chrome pass for every app shell and toolbar,
+  Builder layout fix, extra capture jobs and the chrome audit document.
+- This document update is the final docs-only commit after the ISO build; it
+  does not change image inputs.
+
+**ISO rebuilt from this branch.** Clean clone of the branch at `4ca0259` in
+`/srv/aether-2026-12-22/src` on WSL Debian 13.5 trixie with rustc 1.89.0 and
+cargo 1.89.0, using the same command as Batch 7:
+
+```bash
+RUSTUP_TOOLCHAIN=1.89.0 WORK_DIR=/srv/aether-2026-12-22/work \
+  LIVE_WORK=/srv/aether-2026-12-22/live \
+  bash scripts/build-iso.sh --no-cosmic --clean
+```
+
+| Item | Result |
+|---|---|
+| Build exit code | **0** |
+| ISO path | `dist/aetheros-0.0.1-amd64.iso` (WSL: `/srv/aether-2026-12-22/src/dist/aetheros-0.0.1-amd64.iso`) |
+| ISO byte size | **1,804,861,440 bytes** |
+| ISO SHA-256 | `d4f5eee056fd4bad589a77618785aa3966a82f6ffa8c2393f235c18aca171356` |
+| Sidecar | `dist/aetheros-0.0.1-amd64.iso.sha256`; `sha256sum -c` reports `OK` |
+| `check-iso.sh` exit code | **0** — 60 PASS, 0 FAIL, `check-iso: all checks passed` |
+| Clean-clone test gate | 31 passed, 0 failed, 1 skipped (5 AI real-runtime checks skipped) |
+| Documented counts check | PASS (unchanged claims, 16 files) |
+| Boot asset checks | 236 passed, 0 failed |
+| Design lint | PASS, 0 warnings |
+| Shell SHA-256 in image | `d3a959bc656bd22122fe9cb570c7619c83800625193994d963c9b151bc1581a1` |
+| Connect SHA-256 in image | `6c55d0e5a847fd2361d9475550ba35475c0d2b21401cd3ad7878409ffb860027` (unchanged) |
+| Signing | Unsigned baseline (`--no-cosmic`, no sign step); no COSMIC layer |
+
+Raw `build.log` and `check-iso.log` sit beside the ISO in the gitignored
+`dist/` folder and are not committed. The ISO and logs are build artifacts and
+stay out of git.
+
+**Not verified for this ISO:** no QEMU/KVM, UEFI/BIOS or physical boot was run;
+the live desktop, first-boot lifecycle, installed-system wizard/PAM, Calamares
+GUI/LUKS, Secure Boot/MOK signing, real COSMIC session and physical hardware
+remain open. Idle CPU/RAM on the Linux target was not re-measured. The build
+fetched 1085 MB from Debian mirrors in 28 min 52 s (slow mirror); that is build
+network time, not runtime performance.

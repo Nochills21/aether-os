@@ -2379,3 +2379,35 @@ unsigned baseline or physical-hardware limits:
   `.unlazy/`) stay untracked. No hosting deploy (native desktop app, not
   requested), no commit or push. Not verified: live target-compositor boot and
   idle CPU/RAM re-measure on Linux; light-mode visual review.
+
+## 22 December 2026 — Redesign committed, chrome pass, fresh ISO
+
+- **Commits.** `e3ed85e` applied the owner-reference desktop redesign, icons,
+  materials, scaling, capture jobs, interaction checks, docs and reviewed
+  frames; `4ca0259` brought every remaining app shell, rail, toolbar, card and
+  modal onto the shared glass chrome (`materials::glass_tokens`), fixed the
+  Aether Image Builder layout that painted outside the window, and added
+  capture jobs for Hub, Calendar, Terminal, Timeline, Weather, Trash, Tasky,
+  Shortcuts and Groups. Both pushed to `origin` on `mission/aether-os-2026-12`.
+  The browser/account branch was not merged and `ai/**`, `ai_client.rs`,
+  `screens/assistant.rs`, `screens/browser.rs`, `accounts.rs`, `welcome.rs`
+  and `tests/test_browser.rs` were not touched by the chrome pass.
+- **Chrome audit.** `docs/REDESIGN_CHROME_AUDIT_2026-12-22.md` lists the old-look
+  screens found (Dev, Gaming, Network, Display & Audio, Organization, Builder,
+  Skills, Hub, Terminal, Timeline, Calendar, Weather, Trash, Tasky, Shortcuts,
+  Groups, Monitor, Settings) and their glass fixes; each was re-rendered
+  offscreen at 1280×800 and reviewed. Host checks passed: shell suite 786
+  passed, 0 failed, 1 ignored across 25 binaries; 537 synthetic-input checks
+  passed; lint 208 checks, 0 warnings; documented counts check passed; redesign
+  capture gate passed (15 expected files).
+- **ISO.** Rebuilt from commit `4ca0259` in a clean clone on WSL Debian 13.5
+  with rustc/cargo 1.89.0 using `build-iso.sh --no-cosmic --clean`. Build exit
+  0; `check-iso.sh` exit 0 (60 PASS, 0 FAIL); clean-clone gate 31 passed,
+  0 failed, 1 skipped; boot assets 236 passed; lint 208 checks. Image:
+  `dist/aetheros-0.0.1-amd64.iso`, 1,804,861,440 bytes, SHA-256
+  `d4f5eee056fd4bad589a77618785aa3966a82f6ffa8c2393f235c18aca171356`; shell
+  `d3a959bc656bd22122fe9cb570c7619c83800625193994d963c9b151bc1581a1`.
+  Unsigned, `--no-cosmic`; ISO and logs stay in gitignored `dist/`.
+- **Not verified on this image.** No QEMU/KVM, UEFI/BIOS or physical boot; no
+  live desktop, first-boot lifecycle, installed-system PAM, Calamares/LUKS,
+  COSMIC, Secure Boot or target idle CPU/RAM run.

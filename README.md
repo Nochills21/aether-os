@@ -132,6 +132,7 @@ and re-fits open windows.
 - Deploy: none. This is a native desktop shell in the repo, not a hosted site; no secrets, analytics or accounts change. Nothing is committed or pushed from this pass; working files stay untracked.
 - Rollback: discard the working-tree edits on `mission/aether-os-2026-12` (`git restore shell/src README.md docs/IMPLEMENTATION_ROADMAP.md docs/AETHER_DEV.md docs/AETHER_GAMING.md docs/AETHER_DISPLAY_AUDIO.md docs/HOST_INSPECTION.md`, then remove new `shell/src/redesign.rs`, `shell/src/icons.rs`, `docs/REDESIGN_*_2026-12-22.md` and `release/redesign-2026-12-22/` if a full rollback is wanted), or reset the branch to `ef3c941`.
 - Accounts: local profiles and PAM authentication are unchanged; the top-bar brand opens the existing account/session menu.
+- ISO: rebuilt from commit `4ca0259` on 22 December 2026 (`dist/aetheros-0.0.1-amd64.iso`, 1,804,861,440 bytes, SHA-256 `d4f5eee056fd4bad589a77618785aa3966a82f6ffa8c2393f235c18aca171356`); `check-iso.sh` passed. See `docs/REDESIGN_SHIP_2026-12-22.md`. Not booted; unsigned `--no-cosmic`.
 
 ## Aether Hub
 
