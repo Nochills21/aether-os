@@ -25,9 +25,14 @@ works.
 | M1–M7 | See `AETHER_MASTER_AUDIT.md` | Fixed | |
 | V1 | Installer stops: Calamares cannot load `bootloader-config` | Fixed, needs the next ISO | VMware run of ISO 63a2511, `AETHER_VM_VALIDATION.md` |
 | V2 | Control Center: Night light caption under the bottom buttons | Fixed, needs the next ISO | Same run |
-| V3 | Neritium missing from the image (no package list named it) | Fixed in the build host script | Same run |
-| V4 | Edit > Undo shows a toast without undoing anything | Discovered | Code review; not yet fixed |
+| V3 | Neritium missing from the image despite the feature inventory claiming it was bundled | Pinned v1.2.29 package download, SHA-256 verification and ISO install checks committed on recovery branch; clean ISO verification pending | `scripts/build-iso.sh`, `scripts/check-iso.sh`, recovery PR #1 |
+| V4 | Undo is a toast-only placeholder; the visible Files screen is read-only and its separate Files2 undo journal is not connected | Discovered; integration not yet implemented | `shell/src/app.rs::Cmd::Undo`, `shell/src/screens/files.rs`, `shell/src/fileops.rs` |
 | V5 | Image Builder layout draws badly | Discovered | Kept out of the launcher until reworked |
+| V6 | Night Light only tinted the Aether shell; other windows and outputs were unaffected | Output-wide gammastep controller and persistent session process committed; labwc runtime verification pending | `shell/src/night_light.rs`, `shell/src/app.rs`, `build/live/config/package-lists/aether-desktop.list.chroot` |
+| V7 | Clicking the desktop clock/calendar opened both the calendar panel and the Calendar app window | Source dispatch fixed on recovery branch; automated and runtime verification pending | `shell/src/screens/desktop_widgets.rs` |
+| V8 | App icons and shared surfaces were over-treated with jewel gradients, bloom and glass | Solid-first surfaces, flat app tiles, globe browser icon and restored Aether mark committed; screenshot review pending | `shell/src/icons.rs`, `shell/src/materials.rs`, `design/materials.toml`, `shell/src/app.rs` |
+| V9 | Zen-Lite's own tab model is not synchronized with the external Gecko browser; the image installs Firefox ESR, not a built Zen fork | Discovered; real engine integration remains open | `docs/ZEN_LITE.md`, `shell/src/browser.rs`, image package list |
+
 
 ## Known limitations (Deferred)
 
