@@ -339,8 +339,8 @@ pub fn shadow(painter: &Painter, rect: Rect, radius: f32, light_mode: bool) {
     painter.rect_filled(rect.translate(Vec2::new(0.0, 2.0)).expand(1.0), radius + 1.0, Color32::from_black_alpha(inner));
 }
 
-/// Paint one Aether Flow surface: tint, optional reflection band, top edge
-/// highlight and a 1 px border. `radius` must come from the token radius map.
+/// Paint one AetherOS surface: solid token fill, restrained edge and border.
+/// `radius` must come from the token radius map.
 pub fn paint(painter: &Painter, rect: Rect, radius: f32, style: &GlassStyle) {
     if rect.width() <= 0.0 || rect.height() <= 0.0 {
         return;
