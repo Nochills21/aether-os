@@ -3300,11 +3300,39 @@ impl ShellCore {
                 self.handle(Cmd::Open(WindowId::Files));
             }
             Cmd::CopyPath(path) => {
-                self.toast = Some((format!("Copied {}", path.display()), Instant::now()));
+                let value = path.to_string_lossy().to_string();
+                match crate::clipboard::Clipboard::write_platform(&value) {
+                    Ok(()) => self.toast = Some((format!("Copied {}", value), Instant::now())),
+                    Err(why) => self.toast = Some((format!("Could not copy path: {why}"), Instant::now())),
+                }
+            }
+            Cmd::FilesTrash(path) => {
+                let parent = path.parent().unwrap_or_else(|| std::path::Path::new("/")).to_path_buf();
+                self.files2.tab_mut().path = parent;
+                self.files2.select_only(&path);
+                match self.files2.delete_selected() {
+                    Ok(count) => {
+                        self.files.load_now();
+                        self.files.begin_load();
+                        self.trash_view.refresh(&self.files2.trash_dir);
+                        self.toast = Some((format!("Moved {count} item(s) to Trash"), Instant::now()));
+                    }
+                    Err(why) => self.toast = Some((format!("Could not move to Trash: {why}"), Instant::now())),
+                }
             }
             Cmd::Undo => {
-                // TODO: Implement undo stack for file operations
-                self.toast = Some((String::from("Undo"), Instant::now()));
+                let message = self.files2.undo().unwrap_or_else(|| "Nothing to undo".into());
+                self.files.load_now();
+                self.files.begin_load();
+                self.trash_view.refresh(&self.files2.trash_dir);
+                self.toast = Some((message, Instant::now()));
+            }
+            Cmd::Redo => {
+                let message = self.files2.redo().unwrap_or_else(|| "Nothing to redo".into());
+                self.files.load_now();
+                self.files.begin_load();
+                self.trash_view.refresh(&self.files2.trash_dir);
+                self.toast = Some((message, Instant::now()));
             }
             Cmd::AskReset => {
                 self.dialog = Some(Dialog {
@@ -4987,6 +5015,8 @@ impl ShellCore {
                     "brightness-down" => cmds.push(Cmd::NudgeBrightness(-0.06)),
                     "groups" => cmds.push(Cmd::GroupsOpen(true)),
                     "assistant" => cmds.push(Cmd::Open(WindowId::Assistant)),
+                    "files-undo" => cmds.push(Cmd::Undo),
+                    "files-redo" => cmds.push(Cmd::Redo),
                     "terminal-tab" => cmds.push(Cmd::TerminalNewTab),
                     "terminal-kill" => cmds.push(Cmd::TerminalKill),
                     "terminal-clear" => cmds.push(Cmd::TerminalClear),
