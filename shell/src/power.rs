@@ -1429,25 +1429,38 @@ fn split_list(raw: &str) -> Vec<String> {
 
 fn read_display(runner: &dyn Runner) -> DisplayPower {
     let mut display = DisplayPower::default();
-    // Prefer the same writable panel device used by the slider. Scripted
-    // runners cannot inspect the host's /sys tree, so keep the deterministic
-    // command-runner path as the fallback for the test backend.
-    if let Some(device) = crate::backlight::discover_writable_with(
-        std::path::Path::new("/sys/class/backlight"),
-        |path| runner.can_write_file(path),
-    ) {
-        display.backlight = Some(device.name);
-        display.brightness = Some(device.current);
-        display.max_brightness = Some(device.maximum);
-    } else {
-        // Read-only diagnostic fallback: it can show a value, but the UI must
-        // not expose a slider unless a writable backend was separately found.
-        let listing = text(runner, "ls", &["/sys/class/backlight"]);
-        if let Some(name) = listing.lines().next().map(|line| line.trim()).filter(|line| !line.is_empty()) {
-            let base = format!("/sys/class/backlight/{name}");
-            display.backlight = Some(name.to_string());
-            display.brightness = read_number::<u32>(runner, &format!("{base}/brightness"));
-            display.max_brightness = read_number::<u32>(runner, &format!("{base}/max_brightness"));
+    // Prefer a real brightnessctl device record if it exists; the percentage
+    // is the actual device level and is what the command-line backend changes.
+    if let Some(output) = out(runner, "brightnessctl", &["-m"]) {
+        if let Some(percent) = crate::backlight::parse_brightnessctl_percent(&output.stdout) {
+            if let Some(name) = output.stdout.lines().find(|line| !line.trim().is_empty()).and_then(|line| line.split(',').next()) {
+                display.backlight = Some(name.trim().to_string());
+                display.brightness = Some(percent as u32);
+                display.max_brightness = Some(100);
+            }
+        }
+    }
+    // Otherwise use the same writable kernel panel device the sysfs fallback
+    // will write. This avoids reading an ACPI shadow device while changing a
+    // different AMD GPU backlight.
+    if display.brightness.is_none() {
+        if let Some(device) = crate::backlight::discover_writable_with(
+            std::path::Path::new("/sys/class/backlight"),
+            |path| runner.can_write_file(path),
+        ) {
+            display.backlight = Some(device.name);
+            display.brightness = Some(device.current);
+            display.max_brightness = Some(device.maximum);
+        } else {
+            // Read-only diagnostic fallback for systems where no brightness
+            // control is available. The UI still hides adjustment controls.
+            let listing = text(runner, "ls", &["/sys/class/backlight"]);
+            if let Some(name) = listing.lines().next().map(|line| line.trim()).filter(|line| !line.is_empty()) {
+                let base = format!("/sys/class/backlight/{name}");
+                display.backlight = Some(name.to_string());
+                display.brightness = read_number::<u32>(runner, &format!("{base}/brightness"));
+                display.max_brightness = read_number::<u32>(runner, &format!("{base}/max_brightness"));
+            }
         }
     }
     let modes = text(runner, "cat", &["/sys/class/drm/card0-eDP-1/modes"]);
