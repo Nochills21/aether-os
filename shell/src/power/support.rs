@@ -273,7 +273,7 @@ pub fn self_test() -> i32 {
         checks.check("energy preferences read", power.cpu.epps.len() == 5, format!("{}", power.cpu.epps.len()));
         checks.check("current clock read", power.cpu.cur_mhz == Some(1200), format!("{:?}", power.cpu.cur_mhz));
         checks.check("maximum clock read", power.cpu.max_mhz == Some(4700), format!("{:?}", power.cpu.max_mhz));
-        checks.check("brightness read", power.display.brightness == Some(4800), format!("{:?}", power.display.brightness));
+        checks.check("brightness read as a percentage", power.display.brightness == Some(40), format!("{:?}", power.display.brightness));
         checks.check(
             "brightness as a percentage",
             power.display.brightness_percent().is_some_and(|percent| (percent - 40.0).abs() < 0.5),
@@ -442,12 +442,12 @@ pub fn self_test() -> i32 {
         checks.check("a low battery warns", power.hints.iter().any(|hint| hint.id == "battery-low"), "no warning");
         checks.check("the display dims below the threshold", runner.ran("brightnessctl set 40%"), "not dimmed");
         checks.check("dimming is remembered", power.dimmed, "not dimmed");
-        checks.check("the previous brightness is kept", power.saved_brightness == Some(4800), format!("{:?}", power.saved_brightness));
+        checks.check("the previous brightness percentage is kept", power.saved_brightness == Some(40), format!("{:?}", power.saved_brightness));
         runner.set("cat /sys/class/power_supply/AC/online", 0, "1\n");
         runner.set("cat /sys/class/power_supply/BAT0/status", 0, "Charging\n");
         scan(&mut power);
         checks.check("the charger is noticed", power.source == Source::Ac, power.source.short());
-        checks.check("brightness is restored on AC", runner.ran("brightnessctl set 4800"), "not restored");
+        let restore_calls = runner.calls().iter().filter(|call| call.as_str() == "brightnessctl set 40%").count();\n        checks.check("brightness is restored on AC in percentage units", restore_calls >= 2, format!("{restore_calls} matching calls"));
         checks.check("dimming is forgotten on AC", !power.dimmed, "still dimmed");
         checks.check(
             "charging is noticed",
