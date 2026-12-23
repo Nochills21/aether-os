@@ -1,15 +1,14 @@
 # AetherOS surface system: solid working surfaces, restrained depth and no blanket glass.
-# Source of truth for translucent surfaces. Colours come from design/theme.toml
-# by token name, never as hex here; this file owns opacity, blur, border and
-# fallback behaviour. Read by shell/src/materials.rs at startup.
+# Source of truth for surface roles, opacity, borders and accessible fallbacks.
+# Most application surfaces are opaque. Small transient controls may use a
+# near-opaque floating surface. Read by shell/src/materials.rs at startup.
 
 schema = 1
 name = "Aether Flow"
 version = "1.0.0"
 
-# Render profiles. `blur-px` is the maximum backdrop blur a surface may request;
-# a material's own blur is clamped to it. Boosting opacity is how the shell
-# degrades when blur is unavailable: no fake blur, just more tint.
+# Profiles affect transition timing and optional treatment. The supported
+# Aether desktop uses solid surfaces by default; blur remains disabled.
 [mode.enhanced]
 label = "Polished"
 blur-px = 0
