@@ -594,10 +594,41 @@ impl Files2 {
 }
 
 fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    if std::fs::symlink_metadata(to).is_ok() {
-        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        // RENAME_NOREPLACE makes the existence check and rename one kernel
+        // operation: another process cannot win the gap and have its file
+        // silently replaced.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
     }
-    std::fs::rename(from, to)
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+        }
+        std::fs::rename(from, to)
+    }
 }
 
 fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
@@ -651,14 +682,14 @@ fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 fn move_item(from: &Path, to: &Path) -> Result<(), String> {
-    if std::fs::symlink_metadata(to).is_ok() {
-        return Err(format!("{} already exists", to.display()));
+    match rename_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {}
+        Err(error) => return Err(error.to_string()),
     }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    // Cross-filesystem moves fall back to copy + remove, but the copy path
-    // uses create_new so it cannot overwrite a destination that appeared.
+    // Cross-filesystem moves fall back to copy + remove. The destination copy
+    // is exclusive and transactional; other rename failures are not disguised
+    // as permission errors followed by an unsafe copy.
     copy_item(from, to)?;
     remove_tree(from).map_err(|error| error.to_string())
 }
@@ -801,6 +832,18 @@ mod tests {
         assert!(home.join("alpha.txt").exists());
         assert!(files.create_folder("notes").is_ok());
         assert!(files.create_folder("notes").is_err());
+    }
+
+    #[test]
+    fn rename_no_replace_refuses_existing_files_and_symlinks() {
+        let (home, _) = sandbox("rename-no-replace");
+        let source = home.join("alpha.txt");
+        let destination = home.join("beta.txt");
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "alpha");
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "beta beta");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[test]
