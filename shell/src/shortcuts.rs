@@ -590,4 +590,15 @@ mod tests {
         assert_eq!(shortcuts.dispatch(&chord, Some(App::Terminal), true), Some("terminal-kill"));
         assert_eq!(shortcuts.dispatch(&chord, Some(App::Terminal), false), Some("terminal-kill"));
     }
+
+    #[test]
+    fn file_history_chords_are_scoped_to_files() {
+        let shortcuts = Shortcuts::new();
+        let undo = Chord::parse("Ctrl+Z").unwrap();
+        let redo = Chord::parse("Ctrl+Shift+Z").unwrap();
+        assert_eq!(shortcuts.dispatch(&undo, Some(App::Files), false), Some("files-undo"));
+        assert_eq!(shortcuts.dispatch(&redo, Some(App::Files), false), Some("files-redo"));
+        assert_eq!(shortcuts.dispatch(&undo, Some(App::Terminal), false), None);
+        assert_eq!(shortcuts.dispatch(&redo, Some(App::Browser), false), None);
+    }
 }
