@@ -21,23 +21,39 @@ fn snow_error(error: snow::Error) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("noise: {error}"))
 }
 
+/// Check the resolved socket address, not only the hostname string. A
+/// `.local` or `.lan` name can be misconfigured or poisoned to resolve to a
+/// public IP; its suffix must never bypass the local-network boundary.
+fn socket_is_on_link(address: &SocketAddr) -> bool {
+    crate::is_on_link(&address.ip().to_string())
+}
+
 pub fn tcp_connect(address: &str, port: u16) -> io::Result<TcpStream> {
     let host = if address.contains(':') && !address.starts_with('[') {
         format!("[{address}]:{port}")
     } else {
         format!("{address}:{port}")
     };
-    let addresses: Vec<SocketAddr> = host.to_socket_addrs()?.collect();
-    if addresses.is_empty() {
+    let resolved: Vec<SocketAddr> = host.to_socket_addrs()?.collect();
+    if resolved.is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "address did not resolve"));
     }
-    for socket_address in addresses {
+    let mut local_candidates = resolved.into_iter().filter(socket_is_on_link);
+    let mut attempted = false;
+    for socket_address in local_candidates.by_ref() {
+        attempted = true;
         if let Ok(stream) = TcpStream::connect_timeout(&socket_address, Duration::from_secs(3)) {
             let _ = stream.set_nodelay(true);
             return Ok(stream);
         }
     }
-    Err(io::Error::new(io::ErrorKind::ConnectionRefused, "connection failed"))
+    if !attempted {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "hostname resolved only to addresses outside the local network",
+        ));
+    }
+    Err(io::Error::new(io::ErrorKind::ConnectionRefused, "no local address accepted the connection"))
 }
 
 pub enum Message {
@@ -179,4 +195,30 @@ fn read_raw(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
     let mut frame = vec![0u8; length];
     stream.read_exact(&mut frame)?;
     Ok(frame)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolved_socket_addresses_must_be_local_not_just_local_looking_hostnames() {
+        for address in [
+            "192.168.1.20:41338".parse::<SocketAddr>().unwrap(),
+            "10.0.0.8:41338".parse::<SocketAddr>().unwrap(),
+            "[fe80::1]:41338".parse::<SocketAddr>().unwrap(),
+            "[fd00::1]:41338".parse::<SocketAddr>().unwrap(),
+            "127.0.0.1:41338".parse::<SocketAddr>().unwrap(),
+        ] {
+            assert!(socket_is_on_link(&address), "{address} should be allowed");
+        }
+        for address in [
+            "8.8.8.8:41338".parse::<SocketAddr>().unwrap(),
+            "203.0.113.9:41338".parse::<SocketAddr>().unwrap(),
+            "[2606:4700::1111]:41338".parse::<SocketAddr>().unwrap(),
+        ] {
+            assert!(!socket_is_on_link(&address), "{address} must be blocked");
+        }
+    }
 }
