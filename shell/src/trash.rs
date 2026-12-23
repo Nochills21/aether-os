@@ -52,6 +52,23 @@ fn encode_path(path: &Path) -> String {
     out
 }
 
+fn ensure_private_dir(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)?;
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.file_type().is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("{} must be a real directory, not a symlink or special file", path.display()),
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
 const MAX_TRASHINFO_BYTES: u64 = 16 * 1024;
 
 fn read_trash_info(path: &Path) -> std::io::Result<String> {
@@ -129,6 +146,26 @@ impl Trash {
         Self { root }
     }
 
+    fn ensure_layout(&self) -> std::io::Result<()> {
+        if self.root.parent().is_none() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the filesystem root cannot be used as a trash directory",
+            ));
+        }
+        fs::create_dir_all(&self.root)?;
+        let root_meta = fs::symlink_metadata(&self.root)?;
+        if !root_meta.file_type().is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the trash root must be a real directory, not a symlink or special file",
+            ));
+        }
+        ensure_private_dir(&self.files_dir())?;
+        ensure_private_dir(&self.info_dir())?;
+        Ok(())
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -146,14 +183,20 @@ impl Trash {
     pub fn trash(&self, path: &Path) -> Result<PathBuf, String> {
         let original = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_err(|e| e.to_string())?.join(path) };
         let base = original.file_name().ok_or_else(|| "That item has no name.".to_string())?.to_string_lossy().to_string();
-        fs::create_dir_all(self.files_dir()).map_err(|e| format!("Could not create the trash folder: {e}"))?;
-        fs::create_dir_all(self.info_dir()).map_err(|e| format!("Could not create the trash folder: {e}"))?;
+        self.ensure_layout().map_err(|error| format!("Could not prepare the private trash folder: {error}"))?;
         // Claim a free name by creating its info file; two deletions of the same name get " 2", " 3" and so on.
         let (name, mut info_file) = {
             let mut attempt = 1u32;
             loop {
                 let candidate = if attempt == 1 { base.clone() } else { format!("{base} {attempt}") };
-                match fs::OpenOptions::new().write(true).create_new(true).open(self.info_dir().join(format!("{candidate}.trashinfo"))) {
+                let mut options = fs::OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                match options.open(self.info_dir().join(format!("{candidate}.trashinfo"))) {
                     Ok(file) => {
                         match self.files_dir().join(&candidate).symlink_metadata() {
                             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -196,6 +239,9 @@ impl Trash {
     /// Everything in the trash that has a readable record, newest first. An
     /// item without a record is not listed: it cannot be restored honestly.
     pub fn list(&self) -> Vec<Entry> {
+        if self.ensure_layout().is_err() {
+            return Vec::new();
+        }
         let Ok(read) = fs::read_dir(self.info_dir()) else { return Vec::new() };
         let mut entries = Vec::new();
         for item in read.flatten() {
@@ -235,6 +281,7 @@ impl Trash {
 
     /// Permanently remove one item.
     pub fn delete_forever(&self, name: &str) -> Result<(), String> {
+        self.ensure_layout().map_err(|error| format!("Could not access the private trash folder: {error}"))?;
         if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
             return Err("That is not a trash item name.".into());
         }
@@ -351,6 +398,45 @@ mod tests {
         assert_eq!(listed[0].display_name(), "notes.txt");
         assert_eq!(trash.restore("notes.txt").unwrap(), file);
         assert_eq!(fs::read_to_string(&file).unwrap(), "keep me");
+        assert!(trash.list().is_empty());
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trash_directories_and_metadata_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let (home, trash) = sandbox("private-layout");
+        fs::create_dir_all(trash.files_dir()).unwrap();
+        fs::create_dir_all(trash.info_dir()).unwrap();
+        fs::set_permissions(trash.files_dir(), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(trash.info_dir(), fs::Permissions::from_mode(0o755)).unwrap();
+        let source = home.join("private.txt");
+        fs::write(&source, "private").unwrap();
+
+        trash.trash(&source).unwrap();
+
+        assert_eq!(fs::metadata(trash.files_dir()).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(trash.info_dir()).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(trash.info_dir().join("private.txt.trashinfo")).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trash_refuses_a_symlinked_metadata_directory() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("symlink-layout");
+        fs::create_dir_all(trash.files_dir()).unwrap();
+        let outside = home.parent().unwrap().join("outside-info");
+        fs::create_dir_all(&outside).unwrap();
+        symlink(&outside, trash.info_dir()).unwrap();
+
+        let source = home.join("private.txt");
+        fs::write(&source, "private").unwrap();
+        assert!(trash.trash(&source).is_err());
+        assert!(source.exists());
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
         assert!(trash.list().is_empty());
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }
