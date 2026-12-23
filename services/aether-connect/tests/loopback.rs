@@ -300,6 +300,21 @@ fn loopback_pair_connect_send_fetch_resume_cancel_revoke() {
         assert_eq!(mode & 0o111, 0, "received file must not be executable");
     }
 
+    // A paired sender must never replace an existing received file by reusing
+    // its name; the old contents stay intact and the attempt fails visibly.
+    let collision_dir = source_home.join("collision");
+    fs::create_dir_all(&collision_dir).unwrap();
+    let collision_file = collision_dir.join("review.bin");
+    fs::write(&collision_file, b"replacement attempt").unwrap();
+    let collision = run_client(
+        &client_home,
+        udp_port,
+        &["send", "--id", "peer", "--file", collision_file.to_str().unwrap()],
+    );
+    assert!(!collision.status.success(), "same-name send must be refused: {}", stdout_of(&collision));
+    assert!(stdout_of(&collision).contains("error destination already exists"));
+    assert_eq!(fs::read(&received).unwrap(), payload, "existing download must remain unchanged");
+
     // Cancel a slow transfer, keep the partial file, then resume to verified.
     let big = sample_data(2 * 1024 * 1024, 11);
     let big_file = source_home.join("cancel.bin");
@@ -369,7 +384,14 @@ fn loopback_pair_connect_send_fetch_resume_cancel_revoke() {
     let shared_digest = sha256_bytes(&shared);
     assert!(fetch_out.contains(&format!("sha256 {shared_digest} {shared_digest}")), "{fetch_out}");
     assert!(fetch_out.lines().any(|line| line == "done"), "{fetch_out}");
-    assert_eq!(fs::read(received_dir(&client_home).join("shared.bin")).unwrap(), shared);
+    let fetched_shared = received_dir(&client_home).join("shared.bin");
+    assert_eq!(fs::read(&fetched_shared).unwrap(), shared);
+
+    // Fetching a filename that already exists locally must not replace it.
+    let fetch_collision = run_client(&client_home, udp_port, &["fetch", "--id", "peer", "--name", "shared.bin"]);
+    assert!(!fetch_collision.status.success(), "same-name fetch must be refused: {}", stdout_of(&fetch_collision));
+    assert!(stdout_of(&fetch_collision).contains("error destination already exists"));
+    assert_eq!(fs::read(&fetched_shared).unwrap(), shared, "existing local file must remain unchanged");
 
     // Cancel and resume a fetch as well.
     let fetch_data = sample_data(1024 * 1024, 23);
