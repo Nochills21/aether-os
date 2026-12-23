@@ -552,7 +552,6 @@ pub struct ShellCore {
     pub accounts: crate::accounts::Accounts,
     pub signin: crate::screens::accounts::SignInState,
     pub user_menu: crate::screens::accounts::UserMenuState,
-    pub night_light_fade: f32,
     pub frames: u64,
     pub last_theme_error: Option<String>,
     pub pointer: Pos2,
@@ -687,7 +686,7 @@ impl ShellCore {
             toast: None,
             focus: Focus::default(),
             reduced_motion: reduced,
-            night_light: false,
+            night_light: saved.night_light,
             text_scale: 1.0,
             pixels_per_point: 1.0,
             workspace: 0,
@@ -799,7 +798,6 @@ impl ShellCore {
             ),
             signin: crate::screens::accounts::SignInState::default(),
             user_menu: crate::screens::accounts::UserMenuState::default(),
-            night_light_fade: 0.0,
             frames: 0,
             last_theme_error: None,
             pointer: egui::Pos2::new(args.size.0 / 2.0, args.size.1 / 2.0),
@@ -906,6 +904,17 @@ impl ShellCore {
         core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), if core.args.state_path.as_deref() == Some(crate::prefs::default_path().as_path()) { crate::trash::default_root() } else { core.config_dir.join("Trash") });
         core.init_intel();
         core.load_extras();
+        // Reapply the saved output-level temperature after the Wayland session
+        // exists. If the compositor/backend cannot do it, clear the saved
+        // switch rather than showing a state that was never applied.
+        if core.night_light {
+            if let Err(why) = crate::night_light::set(true) {
+                eprintln!("night light: could not restore saved setting: {why}");
+                core.night_light = false;
+                core.prefs.night_light = false;
+                core.save_state();
+            }
+        }
         // Staging and the trust record live beside the channel, not in it.
         core.updates.set_store(core.config_dir.join("updates-store"));
         // One real scan at boot: it names the home display before the first frame.
@@ -2988,9 +2997,23 @@ impl ShellCore {
                 self.save_extras();
             }
             Cmd::ToggleNightLight => {
-                self.night_light = !self.night_light;
-                let msg = if self.night_light {"Night light enabled"} else {"Night light disabled"};
-                self.toast = Some((msg.into(), Instant::now()));
+                let enabled = !self.night_light;
+                match crate::night_light::set(enabled) {
+                    Ok(()) => {
+                        self.night_light = enabled;
+                        self.prefs.night_light = enabled;
+                        self.save_state();
+                        let msg = if enabled {
+                            "Night light enabled for the display"
+                        } else {
+                            "Night light disabled; display colours restored"
+                        };
+                        self.toast = Some((msg.into(), Instant::now()));
+                    }
+                    Err(why) => {
+                        self.toast = Some((format!("Night light unavailable: {why}"), Instant::now()));
+                    }
+                }
             },
             Cmd::ReloadTokens => match self.theme.reload() {
                 Ok(fresh) => {
@@ -3092,12 +3115,26 @@ impl ShellCore {
                 self.apply_scale();
                 self.text_scale = 1.0;
                 self.reduced_motion = false;
-                self.night_light = false;
+                let night_light_error = if self.night_light {
+                    match crate::night_light::set(false) {
+                        Ok(()) => {
+                            self.night_light = false;
+                            self.prefs.night_light = false;
+                            None
+                        }
+                        Err(why) => Some(why),
+                    }
+                } else {
+                    None
+                };
                 if let Ok(fresh) = self.theme.reload() {
                     self.theme = fresh.with_mode(mode);
                 }
                 self.dialog = None;
-                self.toast = Some(("Appearance reset to the defaults".into(), Instant::now()));
+                let message = night_light_error
+                    .map(|why| format!("Appearance reset, but night light could not be disabled: {why}"))
+                    .unwrap_or_else(|| "Appearance reset to the defaults".into());
+                self.toast = Some((message, Instant::now()));
             }
             Cmd::ShowMenu(pos, kind) => {
                 let target = if kind == MenuKind::File { self.files.selected_path() } else { None };
@@ -5107,7 +5144,6 @@ impl ShellCore {
                         painter.galley(Pos2::new(rect.left() + 16.0, rect.center().y - galley.size().y / 2.0), galley, self.theme.colors.text_primary().gamma_multiply(alpha));
                     }
                 }
-                self.night_light(ui, screen);
             });
 
         for cmd in cmds {
@@ -5125,7 +5161,7 @@ impl ShellCore {
             .as_ref()
             .map(|(_, when)| when.elapsed() < Duration::from_secs(3))
             .unwrap_or(false);
-        if toast_live || self.night_light_fade != target_fade(self.night_light) || self.launcher_open {
+        if toast_live || self.launcher_open {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
         // Only the open System Monitor needs the full process list every
@@ -7083,20 +7119,6 @@ impl ShellCore {
         out
     }
 
-    fn night_light(&mut self, ui: &Ui, screen: Rect) {
-        let target = target_fade(self.night_light);
-        let step = if self.reduced_motion { 1.0 } else { 0.08 };
-        self.night_light_fade += (target - self.night_light_fade).clamp(-step, step);
-        if self.night_light_fade <= 0.001 {
-            return;
-        }
-        ui.painter().rect_filled(
-            screen,
-            0.0,
-            self.theme.colors.warning().gamma_multiply(0.10 * self.night_light_fade),
-        );
-    }
-
     /// Show the token path the way a person would type it, not the host path.
     pub fn relative_tokens_path(&self) -> String {
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -7157,10 +7179,6 @@ fn pressed_chord(ctx: &egui::Context) -> Option<crate::shortcuts::Chord> {
         }
     });
     found
-}
-
-fn target_fade(on: bool) -> f32 {
-    if on { 1.0 } else { 0.0 }
 }
 
 fn apply_style(ctx: &egui::Context, theme: &Theme, ty: &Type, reduced: bool) {
