@@ -72,8 +72,15 @@ class RescueScript(unittest.TestCase):
             "is_live",
             "device_mounted",
             "No action taken",
+            "readlink -m --",
+            "findmnt -T",
+            "mkdir -m 0700 --",
+            "umask 077",
+            "Backup target must be on a mounted external volume",
+            "Choose a new folder under /run, /tmp, /media, /mnt or /run/media",
         ):
             self.assertIn(needle, text, f"aether-rescue is missing: {needle}")
+        self.assertNotIn('mkdir -p "$target"', text, "rescue exports must not reuse an existing directory")
         self.assertNotIn("eval ", text, "aether-rescue must not use eval")
         self.assertNotIn("mkfs", text, "aether-rescue must not format disks")
 
