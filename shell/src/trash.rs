@@ -113,11 +113,19 @@ impl Trash {
                 let candidate = if attempt == 1 { base.clone() } else { format!("{base} {attempt}") };
                 match fs::OpenOptions::new().write(true).create_new(true).open(self.info_dir().join(format!("{candidate}.trashinfo"))) {
                     Ok(file) => {
-                        if self.files_dir().join(&candidate).symlink_metadata().is_err() {
-                            break (candidate, file);
+                        match self.files_dir().join(&candidate).symlink_metadata() {
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                                break (candidate, file);
+                            }
+                            Ok(_) => {
+                                let _ = fs::remove_file(self.info_dir().join(format!("{candidate}.trashinfo")));
+                                attempt += 1;
+                            }
+                            Err(error) => {
+                                let _ = fs::remove_file(self.info_dir().join(format!("{candidate}.trashinfo")));
+                                return Err(format!("Could not inspect the trash destination: {error}"));
+                            }
                         }
-                        let _ = fs::remove_file(self.info_dir().join(format!("{candidate}.trashinfo")));
-                        attempt += 1;
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => attempt += 1,
                     Err(error) => return Err(format!("Could not record the deletion: {error}")),
@@ -136,7 +144,7 @@ impl Trash {
             return Err(format!("Could not record the deletion: {error}"));
         }
         let target = self.files_dir().join(&name);
-        if let Err(error) = fs::rename(&original, &target) {
+        if let Err(error) = rename_no_replace(&original, &target) {
             let _ = fs::remove_file(&info_path);
             return Err(error.to_string());
         }
@@ -178,7 +186,7 @@ impl Trash {
         if let Some(parent) = entry.original.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("Could not recreate the folder: {e}"))?;
         }
-        fs::rename(self.files_dir().join(&entry.name), &entry.original).map_err(|e| e.to_string())?;
+        rename_no_replace(&self.files_dir().join(&entry.name), &entry.original).map_err(|e| e.to_string())?;
         let _ = fs::remove_file(self.info_dir().join(format!("{}.trashinfo", entry.name)));
         Ok(entry.original)
     }
@@ -216,6 +224,44 @@ impl Trash {
     }
 }
 
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("{} already exists", to.display()),
+            ));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,6 +271,21 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("home")).unwrap();
         (base.join("home"), Trash::new(base.join("Trash")))
+    }
+
+    #[test]
+    fn rename_no_replace_preserves_an_existing_destination() {
+        let (home, _) = sandbox("rename-collision");
+        let source = home.join("source.txt");
+        let destination = home.join("destination.txt");
+        fs::write(&source, "source").unwrap();
+        fs::write(&destination, "keep this").unwrap();
+
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&source).unwrap(), "source");
+        assert_eq!(fs::read_to_string(&destination).unwrap(), "keep this");
+        let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[test]
