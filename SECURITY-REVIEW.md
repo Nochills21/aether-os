@@ -89,6 +89,14 @@ audit baseline:
   Existing destination files and symlinks are refused; a paired peer can no
   longer silently replace a same-named received file. Unit and loopback
   regressions cover collisions in both transfer directions.
+- **Extension install file integrity:** installing a repository manifest now
+  uses exclusive file creation and mode 0600. An existing manifest or
+  pre-existing symlink is refused even when the in-memory extension registry
+  has not yet been scanned; tests verify the original file/target is unchanged.
+- **Extension download redirects:** curl now restricts both the initial URL and
+  redirect targets to HTTP/HTTPS and caps redirects at five. This prevents a
+  signed extension repository from redirecting the system curl process to a
+  different URL scheme.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
