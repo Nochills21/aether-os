@@ -206,17 +206,27 @@ installer; verify Kala Maris/Calamares in a full GUI VM; implement or remove
 claims about rollback; test dual boot, LUKS, recovery and installed login on a
 fresh image.
 
-### P2 — Hardware integrations are not target-verified
+### P2 — Audio and brightness integrations were not fully initialized
 
-Volume uses the PipeWire/PulseAudio-compatible `pactl` path and brightness
-uses `brightnessctl`/sysfs fallbacks. These are real integrations in source,
-not proof that they work on the owner's hardware. The current VM report had no
-sound card, and the latest redesign report did not run on the Linux target.
+The Display & Audio screen used `brightnessctl -m` as its only brightness
+probe, while Aether Power had a separate sysfs fallback. Brightness support was
+also inferred from the presence of the `brightnessctl` executable in one
+path, not from a real writable device. The recovery branch adds one shared
+kernel backlight selector, uses strict machine-readable device detection, and
+routes writes through the injected OS runner so scripted tests never touch a
+host panel.
 
-Required fix: test brightness, volume, mute, keyboard keys, Wi-Fi, Bluetooth,
-suspend/resume, external displays, GPU acceleration and power profiles on the
-actual target hardware. The UI must read back the resulting system state and
-report unsupported hardware accurately.
+The minimal labwc session also installed PipeWire, PipeWire-Pulse and
+WirePlumber packages without explicitly starting their user units. It now
+requests the user sockets and WirePlumber at session startup and verifies the
+Pulse-compatible server with `pactl info`. The shell reads the actual default
+output level and only changes its volume state after system read-back succeeds.
+
+These source changes are not yet live-hardware verification. A clean ISO and
+physical ASUS test must confirm a real sink, speaker/mic playback and capture,
+mute, keyboard volume keys, and the AMD backlight at multiple levels. The UI
+must report unsupported hardware and unavailable services rather than show
+controls that change only local state.
 
 ### P2 — Arabic/RTL and device usability
 
