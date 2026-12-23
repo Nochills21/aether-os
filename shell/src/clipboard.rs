@@ -425,7 +425,7 @@ impl Clipboard {
 
     /// The set of sources present, for the privacy summary.
     pub fn sources(&self) -> Vec<String> {
-        let mut names: BTreeSet<String> = self.entries.iter().map(|entry| entry.source.clone()).collect();
+        let names: BTreeSet<String> = self.entries.iter().map(|entry| entry.source.clone()).collect();
         names.into_iter().collect()
     }
 }
