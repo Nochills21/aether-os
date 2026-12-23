@@ -147,22 +147,14 @@ move major applications that need true window behaviour into independent
 processes. Start with Browser, Files and Settings. Define a stable app protocol
 and keep the small system tray/panel in the shell.
 
-### P1 — Aether AI is not ready as a fresh-install OS feature
+### OUT OF SCOPE — Aether AI is Kiln
 
-Evidence:
-- No model weight files (`.gguf`, `.onnx`, etc.) exist in the current Git tree.
-- `ai/README.md` marks the Linux AF_UNIX inference path untested.
-- The model/runtime is fetched separately; the model is not bundled.
-- The AI daemon is not installed as a system service.
-- The AppArmor profile is authored but not installed/loaded.
-- Voice and screen control are explicitly not implemented.
-- The reminders timer exists as a packaging file but is not installed.
-
-Required fix: first-run model setup with a clear hardware profile and verified
-download hashes; real Linux service/socket installation; AppArmor enforcement;
-a visible, accurate unavailable state when the model is absent; and a separate
-test for each claimed capability. Do not show model-powered functionality as
-ready when no model is installed.
+Aether AI in this operating system is Kiln. Kiln is being developed separately
+by its owner. This audit and recovery work must not modify Kiln, its training
+data, model, runtime, packaging, services, prompts or integration. No changes
+have been made to the `ai/` tree, and no Kiln work is included in this plan.
+Any AI-related integration work is deferred until the owner is ready to bring
+Kiln into AetherOS.
 
 ### P1 — Over-glass redesign is systemic, not isolated
 
