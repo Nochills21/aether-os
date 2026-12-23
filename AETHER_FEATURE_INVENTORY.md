@@ -53,7 +53,7 @@ command palette (Ctrl+K).
 
 | Piece | Status |
 | --- | --- |
-| Session (greetd → labwc → Aether shell) | Works on the Zenbook (ISO 4e8150b). |
+| Session (greetd → labwc → Aether shell) | Previously booted on the Zenbook with ISO 4e8150b. The current recovery branch has not yet been booted as a fresh ISO or revalidated on the physical machine. |
 | Lock screen | Fixed today: no longer asks for a password on an account that has none. |
 | Power menu (Lock, Sign out, Restart, Shut down) | New today. |
 | First-run setup (account, password) | Exists. Wi-Fi step and online accounts are still to do. |
@@ -62,5 +62,5 @@ command palette (Ctrl+K).
 | Text installer (`aether-installer`) | Kept as the fallback. Erases a whole disk only. |
 | Rescue boot entry (`aether-rescue`) | In the image. |
 | Diagnostics (`aether-doctor`) | In the image. |
-| Boot menu and splash | Still copper-coloured; restyle to violet is still to do. |
-| Zenbook Wi-Fi and screen brightness | Still to do (see AETHER_ZENBOOK_REPORT.md). |
+| Boot menu and splash | The recovery branch restores the two-piece Aether mark in the boot splash. The full boot-menu palette and end-to-end boot appearance still need screenshot and live-boot review. |
+| Zenbook Wi-Fi and screen brightness | Wi-Fi/firmware remains unverified. A shared writable AMD/sysfs backlight fallback is implemented on the recovery branch; a fresh ISO and physical ASUS brightness test are still required. |
