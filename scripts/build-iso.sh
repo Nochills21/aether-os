@@ -53,7 +53,7 @@ check_shell_same() {
 
 step "preflight"
 [ "$(id -u)" -eq 0 ] || die "must run as root (debootstrap and chroot need it)"
-for cmd in lb debootstrap mksquashfs xorriso cargo just mold clang pkg-config file sha256sum; do
+for cmd in lb debootstrap mksquashfs xorriso cargo just mold clang pkg-config file sha256sum curl dpkg-deb; do
     command -v "$cmd" >/dev/null 2>&1 || die "missing required tool: $cmd"
 done
 if [ -r /etc/os-release ]; then
@@ -207,6 +207,51 @@ for rel in \
         die "image is missing $rel"
 done
 echo "shell, connect service, theme and session entry are in the image"
+
+step "Neritium music player (pinned release)"
+NERITIUM_VERSION="1.2.29"
+NERITIUM_FILE="Neritium-${NERITIUM_VERSION}.deb"
+NERITIUM_URL="https://github.com/Neritium/neritium-releases/releases/download/v${NERITIUM_VERSION}/${NERITIUM_FILE}"
+NERITIUM_SHA256="5743d0599a81e01d5bc5c99342281654da5a09dd7ec22463401eb0c4c01dc0a0"
+NERITIUM_CACHE="${NERITIUM_CACHE:-$WORK/downloads/${NERITIUM_FILE}}"
+NERITIUM_DEB="$LIVE/config/packages.chroot/${NERITIUM_FILE}"
+mkdir -p "$(dirname "$NERITIUM_CACHE")" "$LIVE/config/packages.chroot"
+if [ ! -f "$NERITIUM_CACHE" ]; then
+    download_tmp="${NERITIUM_CACHE}.part"
+    rm -f "$download_tmp"
+    curl --fail --location --retry 3 --connect-timeout 20 --max-time 240 \
+        "$NERITIUM_URL" --output "$download_tmp" ||
+        die "could not download Neritium ${NERITIUM_VERSION}"
+    printf '%s  %s\n' "$NERITIUM_SHA256" "$download_tmp" | sha256sum --check --status ||
+        die "Neritium ${NERITIUM_VERSION} download failed SHA-256 verification"
+    mv "$download_tmp" "$NERITIUM_CACHE"
+fi
+printf '%s  %s\n' "$NERITIUM_SHA256" "$NERITIUM_CACHE" | sha256sum --check --status ||
+    die "cached Neritium package has the wrong SHA-256"
+NERITIUM_PACKAGE="$(dpkg-deb --field "$NERITIUM_CACHE" Package)"
+NERITIUM_DEB_VERSION="$(dpkg-deb --field "$NERITIUM_CACHE" Version)"
+NERITIUM_ARCH="$(dpkg-deb --field "$NERITIUM_CACHE" Architecture)"
+case "$NERITIUM_DEB_VERSION" in
+    "${NERITIUM_VERSION}"|"${NERITIUM_VERSION}-"*|"${NERITIUM_VERSION}~"*) ;;
+    *) die "Neritium package version mismatch: expected ${NERITIUM_VERSION}, found ${NERITIUM_DEB_VERSION}" ;;
+esac
+case "$NERITIUM_ARCH" in
+    amd64|all) ;;
+    *) die "Neritium package architecture is ${NERITIUM_ARCH}, expected amd64 or all" ;;
+esac
+NERITIUM_DESKTOP_REL="$(dpkg-deb --contents "$NERITIUM_CACHE" | awk '$NF ~ /^\.\/usr\/share\/applications\/[^/]+\.desktop$/ { sub(/^\.\//, "/", $NF); print $NF; exit }')"
+[ -n "$NERITIUM_DESKTOP_REL" ] || die "Neritium package has no /usr/share/applications desktop entry"
+install -m 0644 "$NERITIUM_CACHE" "$NERITIUM_DEB"
+NERITIUM_SHA_ACTUAL="$(sha256sum "$NERITIUM_DEB" | cut -d' ' -f1)"
+install -D -m 0644 /dev/null "$LIVE/config/includes.chroot/usr/share/aetheros/neritium-package.info"
+{
+    printf 'Package=%s\n' "$NERITIUM_PACKAGE"
+    printf 'Version=%s\n' "$NERITIUM_DEB_VERSION"
+    printf 'Architecture=%s\n' "$NERITIUM_ARCH"
+    printf 'Desktop=%s\n' "$NERITIUM_DESKTOP_REL"
+    printf 'SHA256=%s\n' "$NERITIUM_SHA_ACTUAL"
+} > "$LIVE/config/includes.chroot/usr/share/aetheros/neritium-package.info"
+echo "Neritium ${NERITIUM_DEB_VERSION} staged as a checksum-verified local package (${NERITIUM_PACKAGE})."
 
 step "live-build"
 LIVE_WORK="${LIVE_WORK:-/srv/aetheros-live}"
