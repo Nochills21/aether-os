@@ -1796,21 +1796,33 @@ fn missions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     c.truth("the collection keeps the typed name", h.core.groups.collections.first().is_some_and(|collection| collection.name == "Trip"),
         format!("collections {:?}", h.core.groups.collections.iter().map(|collection| &collection.name).collect::<Vec<_>>()));
 
-    let files_key = WindowId::Files.key().to_string();
-    let chip = h.rect_of(egui::Id::new(("group-open", &files_key))).expect("open window chip");
+    // Use Settings as the draggable example: it was opened and verified by
+    // the palette test above. Re-open it here so the test doesn't depend on a
+    // window surviving an intervening terminal shortcut or workspace change.
+    h.core.handle(Cmd::Open(WindowId::Settings));
+    h.settle(2);
+    let grouped_window_key = WindowId::Settings.key().to_string();
+    let chip_id = egui::Id::new(("group-open", &grouped_window_key));
+    let chip = h.rect_of(chip_id).unwrap_or_else(|| {
+        let open: Vec<String> = h.core.windows.iter()
+            .filter(|window| window.open && window.workspace == h.core.workspace)
+            .map(|window| window.id.key().to_string())
+            .collect();
+        panic!("open-window chip was not painted; current workspace {} has {open:?}", h.core.workspace);
+    });
     let row = h.rect_of(egui::Id::new(("group-row", 0usize))).expect("collection row");
     h.drag(chip.center(), row.center());
     h.settle(2);
     c.truth(
         "dropping a window on a collection adds it",
-        h.core.groups.contains(0, &files_key),
+        h.core.groups.contains(0, &grouped_window_key),
         format!("members {:?}", h.core.groups.collections[0].members),
     );
     let saved = std::fs::read_to_string(dir.join("groups.json")).unwrap_or_default();
     let reloaded = crate::groups::Groups::parse(&saved);
     c.truth(
         "the dropped window is saved to disk",
-        reloaded.collections.first().is_some_and(|collection| collection.members.contains(&files_key)),
+        reloaded.collections.first().is_some_and(|collection| collection.members.contains(&grouped_window_key)),
         format!("file {saved:?}"),
     );
     h.key(Key::Escape, Modifiers::NONE);
