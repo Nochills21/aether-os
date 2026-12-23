@@ -117,6 +117,7 @@ need 'usr/lib/x86_64-linux-gnu/libvulkan_radeon.so' 'graphics: AMD Vulkan driver
 need 'usr/lib/x86_64-linux-gnu/libvulkan_intel.so' 'graphics: Intel Vulkan driver is in the image'
 need 'usr/share/vulkan/icd.d/radeon_icd.json' 'graphics: AMD Vulkan ICD is registered'
 need 'usr/bin/cage' 'graphics: the cage compositor is in the image'
+need 'usr/bin/gammastep' 'night light: the output-wide gamma-control backend is in the image'
 
 # Session wrapper. These are the per-driver fallbacks; a wrapper without them
 # gives a black screen on a GPU whose first renderer does not work.
