@@ -275,7 +275,7 @@ for item in config auto; do
 done
 # Optional extras: copy them when they exist. An unconditional cp of a file
 # that is not in the tree stopped the whole build at this line (14 December).
-for item in filesystem.packages includes.chroot build; do
+for item in filesystem.packages packages.chroot includes.chroot build; do
     [ -e "$LIVE/$item" ] || continue
     rm -rf -- "${LIVE_WORK:?}/$item"
     cp -a "$LIVE/$item" "$LIVE_WORK/$item"
