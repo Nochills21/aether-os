@@ -101,6 +101,11 @@ audit baseline:
   non-regular manifest files and enforces the SDK's 256 KB manifest limit
   before parsing, with a bounded read. Regression tests cover oversized files
   and symlink targets.
+- **Connect private-state temp file:** the old predictable `.tmp` path was
+  opened with truncation and could follow a pre-created symlink. The writer
+  now allocates a random sibling name with exclusive creation, no-follow on
+  Unix and mode 0600. A regression verifies that a pre-planted symlink target
+  is unchanged.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
