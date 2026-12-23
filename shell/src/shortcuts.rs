@@ -80,16 +80,18 @@ pub enum Category {
     System,
     Terminal,
     Assistant,
+    Files,
 }
 
 impl Category {
-    pub const ALL: [Category; 6] = [
+    pub const ALL: [Category; 7] = [
         Category::Desktop,
         Category::Windows,
         Category::Workspaces,
         Category::System,
         Category::Terminal,
         Category::Assistant,
+        Category::Files,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -99,6 +101,7 @@ impl Category {
             Category::System => "System",
             Category::Terminal => "Terminal",
             Category::Assistant => "Aether AI",
+            Category::Files => "Files",
         }
     }
     pub fn key(self) -> &'static str {
@@ -109,6 +112,7 @@ impl Category {
             Category::System => "system",
             Category::Terminal => "terminal",
             Category::Assistant => "assistant",
+            Category::Files => "files",
         }
     }
 }
@@ -325,7 +329,7 @@ struct Spec {
     default: &'static str,
 }
 
-const SPECS: [Spec; 30] = [
+const SPECS: [Spec; 32] = [
     Spec { action: "palette", label: "Open the command palette", category: Category::Desktop, scope: Scope::Global, default: "Ctrl+K" },
     Spec { action: "launcher", label: "Open the app launcher", category: Category::Desktop, scope: Scope::Global, default: "Ctrl+Space" },
     Spec { action: "notifications", label: "Open notifications", category: Category::Desktop, scope: Scope::Global, default: "Ctrl+N" },
@@ -356,6 +360,8 @@ const SPECS: [Spec; 30] = [
     Spec { action: "terminal-tab", label: "New terminal tab", category: Category::Terminal, scope: Scope::App(App::Terminal), default: "Ctrl+Shift+T" },
     Spec { action: "terminal-kill", label: "Stop the running command", category: Category::Terminal, scope: Scope::App(App::Terminal), default: "Ctrl+C" },
     Spec { action: "assistant", label: "Open Aether AI", category: Category::Assistant, scope: Scope::Global, default: "Ctrl+Alt+A" },
+    Spec { action: "files-undo", label: "Undo the last file operation", category: Category::Files, scope: Scope::App(App::Files), default: "Ctrl+Z" },
+    Spec { action: "files-redo", label: "Redo the last file operation", category: Category::Files, scope: Scope::App(App::Files), default: "Ctrl+Shift+Z" },
 ];
 
 #[derive(Clone, Debug)]
