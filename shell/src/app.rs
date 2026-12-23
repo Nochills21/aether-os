@@ -6904,10 +6904,10 @@ impl ShellCore {
             if focused {
                 widgets::focus_ring(&painter, &self.theme, hit);
             }
-            // The same jewel tile family as the launcher and the desktop.
+            // The same distinct application glyph used in the launcher and desktop.
             let tile = Rect::from_center_size(hit.center(), Vec2::splat(slot * 0.86 * grow));
             widgets::app_tile(&painter, &self.theme, tile, glyphs[index], id.key(), self.theme.radii().component("card"), glyph * 0.95 * grow);
-            // Running applications get one small violet dot under the tile.
+            // Running applications get one small violet status dot beside the glyph.
             if open {
                 let color = if self.active == Some(*id) { self.theme.colors.accent() } else { self.theme.colors.accent().gamma_multiply(0.75) };
                 if vertical {
