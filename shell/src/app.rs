@@ -5790,8 +5790,10 @@ impl ShellCore {
                 self.theme.colors.text_tertiary(),
             );
         }
-        if let Some(percent) = self.power.display.brightness_percent() {
-            rows.push(("Brightness", percent / 100.0, OsdKind::Brightness));
+        if (self.power.support.brightnessctl || self.power.support.sysfs_backlight) {
+            if let Some(percent) = self.power.display.brightness_percent() {
+                rows.push(("Brightness", percent / 100.0, OsdKind::Brightness));
+            }
         }
         for (row_index, (label, value, kind)) in rows.into_iter().enumerate() {
             let y = footer.top() + 16.0 + (if volume_unavailable { 34.0 } else { 0.0 }) + row_index as f32 * 34.0;
