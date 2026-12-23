@@ -26,8 +26,8 @@ impl GlassMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            GlassMode::Enhanced => "Enhanced Glass",
-            GlassMode::Balanced => "Balanced",
+            GlassMode::Enhanced => "Polished",
+            GlassMode::Balanced => "Standard",
             GlassMode::Lightweight => "Lightweight",
             GlassMode::Instant => "Instant",
         }
