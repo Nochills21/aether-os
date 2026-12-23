@@ -1,4 +1,4 @@
-# Aether Flow material system.
+# AetherOS surface system: solid working surfaces, restrained depth and no blanket glass.
 # Source of truth for translucent surfaces. Colours come from design/theme.toml
 # by token name, never as hex here; this file owns opacity, blur, border and
 # fallback behaviour. Read by shell/src/materials.rs at startup.
@@ -11,66 +11,59 @@ version = "1.0.0"
 # a material's own blur is clamped to it. Boosting opacity is how the shell
 # degrades when blur is unavailable: no fake blur, just more tint.
 [mode.enhanced]
-label = "Enhanced Glass"
-blur-px = 24
-reflection = 0.06
-transition-ms = 220
+label = "Polished"
+blur-px = 0
+reflection = 0.0
+transition-ms = 180
 opacity-boost = 0.0
 [mode.balanced]
-label = "Balanced"
-blur-px = 12
-reflection = 0.035
-transition-ms = 160
-opacity-boost = 0.06
+label = "Standard"
+blur-px = 0
+reflection = 0.0
+transition-ms = 140
+opacity-boost = 0.0
 [mode.lightweight]
 label = "Lightweight"
 blur-px = 0
 reflection = 0.0
-transition-ms = 110
-opacity-boost = 0.14
+transition-ms = 100
+opacity-boost = 0.0
 [mode.instant]
 label = "Instant"
 blur-px = 0
 reflection = 0.0
 transition-ms = 0
-opacity-boost = 0.22
-
-# Each material: role, tint token, opacity per mode, border token and opacity,
-# edge highlight, own blur ceiling, fallback opacity for reduced transparency,
-# and the minimum text contrast expected on the resolved surface.
+opacity-boost = 0.0
 [material.glass-clear]
-role = "Floating controls, tooltips, dock chrome"
+role = "Small floating controls and transient tooltips"
 fill = "surface-2"
-opacity = { dark = 0.28, light = 0.42 }
+opacity = { dark = 0.96, light = 0.98 }
 border = "border-strong"
-border-opacity = { dark = 0.22, light = 0.36 }
-highlight-opacity = { dark = 0.10, light = 0.50 }
-blur-px = 18
-fallback-opacity = { dark = 0.94, light = 0.96 }
+border-opacity = { dark = 0.42, light = 0.50 }
+highlight-opacity = { dark = 0.0, light = 0.0 }
+blur-px = 0
+fallback-opacity = { dark = 1.0, light = 1.0 }
 min-text-contrast = 4.5
-
 [material.glass-regular]
-role = "Taskbar, Dock, navigation panels, menus"
+role = "Opaque application chrome, navigation and working panels"
 fill = "surface-1"
-opacity = { dark = 0.44, light = 0.56 }
-border = "border-strong"
-border-opacity = { dark = 0.26, light = 0.38 }
-highlight-opacity = { dark = 0.11, light = 0.52 }
-blur-px = 22
-fallback-opacity = { dark = 0.95, light = 0.97 }
+opacity = { dark = 1.0, light = 1.0 }
+border = "border-subtle"
+border-opacity = { dark = 0.42, light = 0.52 }
+highlight-opacity = { dark = 0.0, light = 0.0 }
+blur-px = 0
+fallback-opacity = { dark = 1.0, light = 1.0 }
 min-text-contrast = 4.5
-
 [material.glass-thick]
-role = "Dialogs, Control Center, information overlays"
+role = "Opaque dialogs, menus and information panels"
 fill = "surface-3"
-opacity = { dark = 0.68, light = 0.76 }
+opacity = { dark = 1.0, light = 1.0 }
 border = "border-strong"
-border-opacity = { dark = 0.30, light = 0.42 }
-highlight-opacity = { dark = 0.12, light = 0.56 }
-blur-px = 26
-fallback-opacity = { dark = 0.97, light = 0.98 }
+border-opacity = { dark = 0.56, light = 0.62 }
+highlight-opacity = { dark = 0.0, light = 0.0 }
+blur-px = 0
+fallback-opacity = { dark = 1.0, light = 1.0 }
 min-text-contrast = 4.5
-
 [material.surface-solid]
 role = "Document content and large working surfaces"
 fill = "surface-0"
@@ -83,12 +76,12 @@ fallback-opacity = { dark = 1.0, light = 1.0 }
 min-text-contrast = 4.5
 
 [material.glass-active]
-role = "Focused or hovered glass control"
+role = "Focused controls with a clear accent border"
 fill = "surface-3"
-opacity = { dark = 0.55, light = 0.66 }
+opacity = { dark = 1.0, light = 1.0 }
 border = "accent"
-border-opacity = { dark = 0.55, light = 0.55 }
-highlight-opacity = { dark = 0.20, light = 0.70 }
-blur-px = 20
-fallback-opacity = { dark = 0.96, light = 0.98 }
+border-opacity = { dark = 0.80, light = 0.80 }
+highlight-opacity = { dark = 0.0, light = 0.0 }
+blur-px = 0
+fallback-opacity = { dark = 1.0, light = 1.0 }
 min-text-contrast = 4.5
