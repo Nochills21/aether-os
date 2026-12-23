@@ -5048,9 +5048,6 @@ impl ShellCore {
                 self.windows_layer(ui, screen, &ty, &mut cmds);
                 self.dock(ui, screen, &ty, &mut cmds);
                 self.quick_cluster(ui, screen, &ty, &mut cmds);
-                // The Display & Audio window owns night light so both surfaces
-                // (window and Control Center) read the same switch.
-                self.night_light = self.display_audio.night_light;
                 if self.notif_open {
                     self.notification_center(ui, screen, &ty, &mut cmds);
                 }
@@ -6636,7 +6633,7 @@ impl ShellCore {
                     WindowId::Tasky => crate::screens::tasky::draw(&mut self.tasky, &mut self.tasky_ai, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Calendar => crate::screens::calendar::draw(&mut self.calendar, &mut self.calendar_view, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Trash => crate::screens::trash::draw(&mut self.trash_view, &self.files2.trash_dir, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
-                    WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Browser => {
