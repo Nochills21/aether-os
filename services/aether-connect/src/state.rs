@@ -83,8 +83,24 @@ fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // Open the directory itself without following a final symlink, then
+        // chmod the opened inode rather than resolving the pathname again.
+        let directory = OpenOptions::new()
+            .read(true)
+            .custom_flags(0o200000 | 0o400000) // O_DIRECTORY | O_NOFOLLOW
+            .open(path)?;
+        if !directory.metadata()?.is_dir() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "private state path is not a directory"));
+        }
+        directory.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.file_type().is_dir() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "private state path must be a real directory"));
+        }
     }
     Ok(())
 }
@@ -513,6 +529,23 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(fs::read(&outside).unwrap(), b"not an identity");
         assert!(fs::symlink_metadata(paths.identity_file()).unwrap().file_type().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_directory_helper_refuses_symlink_targets_without_chmodding_them() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let home = TempHome::new("private-dir-symlink");
+        let external = home.0.join("external");
+        fs::create_dir(&external).unwrap();
+        fs::set_permissions(&external, fs::Permissions::from_mode(0o755)).unwrap();
+        let linked = home.0.join("received");
+        symlink(&external, &linked).unwrap();
+
+        let error = create_private_dir(&linked).unwrap_err();
+        assert!(error.kind() == io::ErrorKind::FilesystemLoop || error.kind() == io::ErrorKind::NotADirectory || error.kind() == io::ErrorKind::InvalidInput, "{error}");
+        assert_eq!(fs::metadata(&external).unwrap().permissions().mode() & 0o777, 0o755);
+        assert!(fs::symlink_metadata(&linked).unwrap().file_type().is_symlink());
     }
 
     #[test]
