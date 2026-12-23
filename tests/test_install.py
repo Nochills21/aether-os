@@ -126,6 +126,10 @@ class InstallerAssets(unittest.TestCase):
         users = read(os.path.join(CAL, "modules/users.conf"))
         self.assertIn("minLength: 8", users)
         self.assertIn("setRootPassword: false", users)
+        default_groups = users.split("defaultGroups:", 1)[1].split("sudoersGroup:", 1)[0]
+        self.assertNotRegex(default_groups, r"(?m)^\\s*-\\s*input\\s*$")
+        # The installed account must use the active-seat ACL path, not global
+        # input-group access that can expose other sessions' keyboard devices.
         # The live image creates a locked aether account before Calamares.
         # The users module later calls useradd, so that name must be reserved.
         user_settings = users.split("user:", 1)[1].split("userGroup:", 1)[0]
