@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -280,6 +280,16 @@ pub struct RunOutput {
 
 pub trait Runner: Send + Sync {
     fn run(&self, program: &str, args: &[&str]) -> Result<RunOutput, String>;
+    /// Read-only capability check for a direct kernel interface. Scripted
+    /// runners default to false so tests never inspect or mutate host devices.
+    fn can_write_file(&self, _path: &Path) -> bool {
+        false
+    }
+    /// Write through the runner boundary. The real runner is the only default
+    /// implementation allowed to write to a system path.
+    fn write_file(&self, _path: &Path, _contents: &str) -> Result<(), String> {
+        Err("this runner does not allow direct file writes".into())
+    }
     /// Stream merged stdout/stderr lines. Returns the exit code (130 when the
     /// cancel flag stopped it).
     fn run_stream(
@@ -294,6 +304,14 @@ pub trait Runner: Send + Sync {
 pub struct RealRunner;
 
 impl Runner for RealRunner {
+    fn can_write_file(&self, path: &Path) -> bool {
+        std::fs::OpenOptions::new().write(true).open(path).is_ok()
+    }
+
+    fn write_file(&self, path: &Path, contents: &str) -> Result<(), String> {
+        std::fs::write(path, contents).map_err(|error| format!("{}: {error}", path.display()))
+    }
+
     fn run(&self, program: &str, args: &[&str]) -> Result<RunOutput, String> {
         let output = Command::new(program)
             .args(args)
