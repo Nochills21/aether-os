@@ -14,6 +14,7 @@ mod a11y_tree;
 mod app;
 mod accounts;
 mod audio_center;
+mod backlight;
 mod automations;
 mod capture_studio;
 mod clipboard;
