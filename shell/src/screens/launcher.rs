@@ -462,7 +462,7 @@ pub fn draw(
     let mut budget = 6u32;
     let ctx = ui.ctx().clone();
     let section_key = if searching { format!("search-{}", state.query.trim().to_lowercase()) } else { CATEGORIES[state.category].0.to_string() };
-    egui::ScrollArea::vertical().id_salt("launcher-scroll").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(&mut child, |ui| {
+    egui::ScrollArea::vertical().id_salt("launcher-scroll").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded).show(&mut child, |ui| {
         if flat.is_empty() {
             ui.add_space(56.0);
             ui.vertical_centered(|ui| {
