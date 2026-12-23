@@ -128,13 +128,13 @@ pub fn app_icon(key: &str, fallback: Icon) -> Icon {
         "store" => Icon::Store,
         "recovery" => Icon::Shield,
         "hardware" => Icon::Chip,
-        "power" => Icon::Bolt,
+        "power" => Icon::Battery,
         "connect" => Icon::Link,
         "network" => Icon::Network,
         "display" => Icon::Sun,
         "dev" => Icon::Code,
         "gaming" => Icon::Gamepad,
-        "browser" => Icon::Swirl,
+        "browser" => Icon::Globe,
         "spaces" => Icon::Layers,
         "skills" => Icon::Flow,
         "organization" => Icon::People,
@@ -174,56 +174,19 @@ pub fn app_ink(theme: &Theme, key: &str) -> Color32 {
     }
 }
 
-/// One Aether jewel tile. The face is the app token mixed into `surface-0`
-/// (kept opaque through `materials::composite`), then lit with a top sheen,
-/// edge light and offset shadow so it reads as a crafted object at every size.
+/// A flat, app-specific tile. Shape, silhouette and colour do the recognition;
+/// the icon is not dressed up as a glass object. Shared by launcher, dock and
+/// desktop shortcuts so an application has one consistent identity.
 pub fn app_tile(p: &Painter, theme: &Theme, rect: Rect, glyph: Icon, key: &str, radius: f32, glyph_size: f32) {
-    let token = app_color(theme, key);
-    let face = crate::materials::composite(token.gamma_multiply(0.94), theme.colors.surface(0));
-    let lit = crate::materials::composite(token.gamma_multiply(0.84), theme.colors.text_primary());
-    let deep = crate::materials::composite(token.gamma_multiply(0.60), theme.colors.surface(0));
-    // Soft squircle: large tiles use a 30% corner, small chrome keeps the token.
-    let radius = if rect.width() >= 36.0 { (rect.width() * 0.30).min(radius.max(rect.width() * 0.24)) } else { radius.min(rect.width() * 0.4) };
-    let dy = (rect.height() * 0.075).max(1.0);
-    p.rect_filled(rect.translate(Vec2::new(0.0, dy)).expand(0.5), radius + 0.5, Color32::from_black_alpha(56));
-    p.rect_filled(rect.translate(Vec2::new(0.0, dy * 0.45)), radius, Color32::from_black_alpha(36));
-    p.rect_filled(rect, radius, face);
-    // Smooth vertical jewel gradient: a rounded top cap, flat horizontal bands
-    // blended from lit to deep, then a rounded bottom cap. No texture, no blur;
-    // every band stays inside the squircle outline, so the tile keeps its shape.
-    let cap = radius.min(rect.height() * 0.5);
-    let top_round = egui::Rounding { nw: radius, ne: radius, sw: 0.0, se: 0.0 };
-    let bottom_round = egui::Rounding { nw: 0.0, ne: 0.0, sw: radius, se: radius };
-    p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + cap)), top_round, lit);
-    p.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - cap), rect.max), bottom_round, deep);
-    let mid_top = rect.top() + cap;
-    let mid_bottom = rect.bottom() - cap;
-    let bands = 8;
-    if mid_bottom > mid_top {
-        for band in 0..bands {
-            let t0 = band as f32 / bands as f32;
-            let t1 = (band + 1) as f32 / bands as f32;
-            let band_rect = Rect::from_min_max(
-                Pos2::new(rect.left(), mid_top + (mid_bottom - mid_top) * t0),
-                Pos2::new(rect.right(), if band + 1 == bands { mid_bottom } else { mid_top + (mid_bottom - mid_top) * t1 + 0.5 }),
-            );
-            let color = crate::materials::composite(deep.gamma_multiply(t0), lit);
-            p.rect_filled(band_rect, 0.0, color);
-        }
+    if rect.width() <= 0.0 || rect.height() <= 0.0 {
+        return;
     }
-    let sheen = Rect::from_min_size(
-        Pos2::new(rect.left() + rect.width() * 0.12, rect.top() + rect.height() * 0.07),
-        Vec2::new(rect.width() * 0.76, rect.height() * 0.24),
-    );
-    p.rect_filled(sheen, (radius * 0.60).min(sheen.height() * 0.5), Color32::from_white_alpha(18));
-    let edge_y = rect.top() + 1.0;
-    let inset = radius.min(rect.width() * 0.35);
-    p.line_segment([Pos2::new(rect.left() + inset, edge_y), Pos2::new(rect.right() - inset, edge_y)], Stroke::new(1.0, Color32::from_white_alpha(72)));
-    p.rect_stroke(rect, radius, Stroke::new(1.0, Color32::from_white_alpha(44)));
-    let icon_rect = Rect::from_center_size(rect.center() + Vec2::new(0.0, -rect.height() * 0.015), Vec2::splat(glyph_size));
-    let emblem = app_icon(key, glyph);
-    icon(p, icon_rect.translate(Vec2::new(0.0, (glyph_size * 0.045).max(1.0))), emblem, Color32::from_black_alpha(64));
-    icon(p, icon_rect, emblem, app_ink(theme, key));
+    let fill = app_color(theme, key);
+    let radius = radius.min(rect.width().min(rect.height()) * 0.28);
+    p.rect_filled(rect, radius, fill);
+    p.rect_stroke(rect, radius, Stroke::new(1.0, theme.colors.border_subtle().gamma_multiply(0.55)));
+    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(glyph_size.min(rect.width() * 0.68).min(rect.height() * 0.68)));
+    icon(p, icon_rect, app_icon(key, glyph), app_ink(theme, key));
 }
 
 /// Draw one system or application emblem on the 24-unit optical grid.
