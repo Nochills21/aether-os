@@ -1,14 +1,9 @@
-//! Aether Web: the browser surface drawn by the shell, in Aether Violet.
+//! Aether Web: a local link and external-browser manager.
 //!
-//! A rail of six places, optional sidebar tabs, one pill address bar and a
-//! page area. The page area is honest about what it is: the chrome and session
-//! Aether owns, with the Gecko engine rendering pages in its own surface. The
-//! start page is drawn here; a loaded tab shows its security state, its
-//! measurements and the actions Aether may take.
-//!
-//! Nothing in this file invents content: no fake page text, no invented frame
-//! times, no download progress Aether did not see. The status strip under the
-//! toolbar reports only actions this window actually took.
+//! Aether draws its own bookmark/start page and local link records. Opening a
+//! link launches the detected Gecko-based browser as a separate process; this
+//! window does not embed pages or synchronize live browser tabs. Only measured
+//! host-level information and locally stored Aether records are shown.
 
 use crate::browser::{
     display_url, download_risk, host, security, Browser, DownloadState, Layout, LibraryTab,
@@ -127,7 +122,7 @@ fn browse(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect
             Stroke::new(1.0, theme.colors.border_subtle()),
         );
         let header = Rect::from_min_size(Pos2::new(panel.left() + 16.0, panel.top() + 14.0), Vec2::new(panel.width() - 32.0, 20.0));
-        painter.text(header.left_center(), Align2::LEFT_CENTER, "TABS", ty.medium(ty.caption), theme.colors.text_tertiary());
+        painter.text(header.left_center(), Align2::LEFT_CENTER, "LOCAL LINKS", ty.medium(ty.caption), theme.colors.text_tertiary());
         let count = Rect::from_center_size(Pos2::new(header.right() - 9.0, header.center().y), Vec2::new(26.0, 20.0));
         painter.rect_filled(count, theme.radii().component("control"), theme.colors.surface(2));
         painter.text(count.center(), Align2::CENTER_CENTER, format!("{}", state.tabs.len()), ty.medium(ty.caption), theme.colors.text_secondary());
@@ -491,8 +486,8 @@ fn draw_toolbar(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, pain
     }
     painter.text(more.center(), Align2::CENTER_CENTER, "···", ty.medium(ty.body), theme.colors.text_secondary());
 
-    // Hand the current address to the engine. It is the one action here that
-    // opens a real window, and it asks first.
+    // Hand the address to the external browser. The live page opens in its
+    // own window; Aether asks before launching it.
     let open = Rect::from_min_size(Pos2::new(rect.right() - 92.0, rect.top() + 10.0), Vec2::new(80.0, rect.height() - 20.0));
     if small_button(ui, theme, ty, focus, open, "Open", ButtonKind::Secondary) {
         if let Some(tab) = state.active_tab() {
@@ -520,13 +515,12 @@ fn draw_status(state: &mut Browser, theme: &Theme, ty: &Type, painter: &egui::Pa
         .nav_status
         .clone()
         .or_else(|| if state.last_change.is_empty() { None } else { Some(state.last_change.clone()) })
-        .unwrap_or_else(|| "Ready. Tabs, bookmarks and history stay on this computer.".into());
+        .unwrap_or_else(|| "Saved links, bookmarks and history are local to Aether; live pages open separately.".into());
     let right_text = format!(
-        "{} tab{} · {} asleep · {}",
+        "{} local link{} · {}",
         state.tabs.len(),
         if state.tabs.len() == 1 { "" } else { "s" },
-        state.sleeping_count(),
-        if state.support.ready() { "engine ready" } else if state.loaded { "engine not installed" } else { "reading this machine" }
+        if state.support.ready() { "external browser ready" } else if state.loaded { "browser not installed" } else { "reading this machine" }
     );
     let right_w = painter.layout_no_wrap(right_text.clone(), ty.regular(ty.caption), theme.colors.text_tertiary()).size().x;
     painter.text(Pos2::new(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, widgets::ellipsis(painter, &message, ty.regular(ty.caption), rect.width() - right_w - 32.0), ty.regular(ty.caption), theme.colors.text_secondary());
@@ -601,7 +595,7 @@ fn start_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, painte
     painter.text(
         Pos2::new(hero.left() + 56.0, hero.top() + 44.0),
         Align2::LEFT_TOP,
-        "A quiet Gecko surface with Aether's chrome. Nothing starts at login.",
+        "A local link manager. Websites open in your separate browser window.",
         ty.regular(ty.meta),
         theme.colors.text_secondary(),
     );
@@ -728,14 +722,12 @@ fn tab_surface(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, paint
     // Facts as small cards, two columns.
     let facts = [
         ("Address", display_url(&tab.url)),
-        ("State", tab.state_label().to_string()),
-        ("Idle", tab.idle_label(crate::browser::now())),
-        ("Memory", if tab.sleeping { "unloaded while asleep".to_string() } else if tab.memory_mb > 0.0 { format!("{:.0} MB while awake", tab.memory_mb) } else { "not reported".to_string() }),
-        ("Frame evidence", match tab.worst_frame_ms {
-            Some(ms) => format!("{ms:.1} ms worst frame, reported by the page"),
-            None => "not measured".into(),
-        }),
-        ("Privacy", security.detail().to_string()),
+        ("Launch", "Open in the separate browser window".to_string()),
+        ("Browser", state.support.binary_label()),
+        ("Aether record", "Stored locally; not a live browser tab".to_string()),
+        ("Page", "Not rendered inside this Aether window".to_string()),
+        ("Certificate", "Verified by the external browser, not here".to_string()),
+        ("Address", security.detail().to_string()),
     ];
     let columns = if width > 560.0 { 2 } else { 1 };
     let gap = 10.0;
@@ -763,22 +755,18 @@ fn tab_surface(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, paint
         painter.rect_filled(card, theme.radii().component("card"), theme.colors.surface(1));
         painter.rect_stroke(card, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
         let pad = 18.0;
-        painter.text(Pos2::new(card.left() + pad, card.top() + 12.0), Align2::LEFT_TOP, "WHAT THIS TAB IS", ty.medium(ty.caption), theme.colors.text_tertiary());
-        let note = widgets::wrap_lines(painter, "The page itself is drawn by the Gecko engine; Aether draws this chrome, holds the session and the settings. Aether does not read page content, cookies, logins or form values.", ty.regular(ty.meta), card.width() - pad * 2.0);
+        painter.text(Pos2::new(card.left() + pad, card.top() + 12.0), Align2::LEFT_TOP, "ABOUT THIS LINK", ty.medium(ty.caption), theme.colors.text_tertiary());
+        let note = widgets::wrap_lines(painter, "This is a local Aether link record, not a live web page. Open launches the external browser in a separate window; its active tabs, page content and navigation are not mirrored here.", ty.regular(ty.meta), card.width() - pad * 2.0);
         for (index, line) in note.iter().take(2).enumerate() {
             painter.text(Pos2::new(card.left() + pad, card.top() + 32.0 + index as f32 * 16.0), Align2::LEFT_TOP, line, ty.regular(ty.meta), theme.colors.text_secondary());
         }
         let buttons_y = card.top() + 32.0 + note.len().min(2) as f32 * 16.0 + 8.0;
         if buttons_y + 30.0 < card.bottom() {
             let open = Rect::from_min_size(Pos2::new(card.left() + pad, buttons_y), Vec2::new(148.0, 28.0));
-            if small_button(ui, theme, ty, focus, open, "Open in surface", ButtonKind::Primary) {
+            if small_button(ui, theme, ty, focus, open, "Open in browser", ButtonKind::Primary) {
                 state.request_open(&tab.url, tab.private);
             }
-            let sleep = Rect::from_min_size(Pos2::new(open.right() + 8.0, buttons_y), Vec2::new(92.0, 28.0));
-            if small_button(ui, theme, ty, focus, sleep, if tab.sleeping { "Wake tab" } else { "Sleep tab" }, ButtonKind::Secondary) {
-                state.toggle_sleep(tab.id);
-            }
-            let bookmark = Rect::from_min_size(Pos2::new(sleep.right() + 8.0, buttons_y), Vec2::new(112.0, 28.0));
+            let bookmark = Rect::from_min_size(Pos2::new(open.right() + 8.0, buttons_y), Vec2::new(112.0, 28.0));
             if small_button(ui, theme, ty, focus, bookmark, if state.is_bookmarked(&tab.url) { "Bookmarked" } else { "Bookmark" }, ButtonKind::Ghost) {
                 state.toggle_bookmark();
             }
@@ -1486,11 +1474,11 @@ fn engine_page(state: &mut Browser, theme: &Theme, ty: &Type, ui: &mut Ui, paint
         painter.rect_stroke(rect, theme.radii().component("card"), Stroke::new(1.0, theme.colors.border_subtle()));
         painter.text(Pos2::new(rect.left() + 16.0, rect.top() + 13.0), Align2::LEFT_TOP, "The upstream decision", ty.medium(ty.body), theme.colors.text_primary());
         let lines = [
-            "Zen Browser is MPL-2.0 and builds from source; AetherOS derives its browser from it with its own name and icons.",
-            "Zen's logo and icon set are CC BY-NC-SA, so they are not shipped; the derived build carries Aether Flow branding.",
-            "A full Gecko build needs Node 21+, Python 3, Rust and about 30 GB of disk. The image builds it; this window never does.",
-            "Pages, sandboxing, decoders and extensions are Gecko's. Aether owns the chrome, the profile policy and the session.",
-            "Verified from source and docs. Not verified on this host: page rendering, sandboxing and decode, because no Linux Gecko build runs here.",
+            "Zen Browser is an MPL-2.0 Firefox fork, but it is not built or bundled in this AetherOS image.",
+            "The current image installs Firefox ESR; this window launches it separately and does not mirror its live tabs.",
+            "A full Zen build needs Node 21+, Python 3, Rust and about 30 GB of free disk. That build is not part of this image.",
+            "The external browser owns page rendering, TLS, sandboxing, decoders and extensions. Aether stores local links and profile preferences.",
+            "The browser integration is incomplete: page rendering, live tab sync and Linux sandbox/decode validation remain open.",
         ];
         let mut line_y = rect.top() + 38.0;
         for line in lines {

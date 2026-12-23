@@ -76,14 +76,14 @@ pub fn demo_support() -> Support {
     profile_prefs.insert("media.ffmpeg.vaapi.enabled".into(), "true".into());
     profile_prefs.insert("dom.security.https_only_mode".into(), "true".into());
     Support {
-        binary: Some("/usr/bin/zen-lite".into()),
-        candidates: vec!["zen-lite → /usr/bin/zen-lite".into(), "zen → /usr/bin/zen-lite".into()],
-        version: "Zen-Lite 1.0".into(),
-        version_source: "/usr/bin/zen-lite".into(),
+        binary: Some("/usr/bin/firefox-esr".into()),
+        candidates: vec!["firefox-esr → /usr/bin/firefox-esr (demo fixture)".into()],
+        version: "Firefox ESR (demo fixture)".into(),
+        version_source: "demo fixture".into(),
         profile: Some(PathBuf::from("/home/aether/.zen/7f3a.default-release")),
         profile_prefs,
         ublock: Some("uBlock0@raymondhill.net".into()),
-        engine: "Gecko 161.0 · Zen-Lite 1.0".into(),
+        engine: "External Firefox ESR · demo fixture".into(),
         os: "linux".into(),
         session: "wayland".into(),
         gpu: "AMD Radeon 780M".into(),
@@ -322,7 +322,7 @@ pub fn self_test() -> i32 {
     check!("sandbox level is read", demo_support().sandbox_label().contains("level 8"));
     check!("missing sandbox is not invented", Support::default().sandbox_label().contains("not reported"));
     check!("ublock is detected from the profile", demo_support().ublock.is_some());
-    check!("binary label includes the version", demo_support().binary_label().contains("Zen-Lite 1.0"));
+    check!("binary label includes the demo version", demo_support().binary_label().contains("Firefox ESR (demo fixture)"));
     check!("ready means a binary exists", demo_support().ready() && !Support::default().ready());
 
     // Measurement labels.
