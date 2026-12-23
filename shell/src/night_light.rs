@@ -78,14 +78,7 @@ impl Controller {
             }
             Ok(None) => {}
         }
-        let lower = messages.to_ascii_lowercase();
-        if lower.contains("zero outputs support gamma adjustment")
-            || lower.contains("no outputs support gamma adjustment")
-            || lower.contains("do not support gamma adjustment")
-            || lower.contains("could not connect to wayland display")
-            || lower.contains("no gamma control")
-            || lower.contains("failed to start adjustment method")
-        {
+        if gamma_failure(&messages) {
             let _ = child.kill();
             let _ = child.wait();
             return Err(format!("the compositor cannot apply output gamma: {messages}"));
@@ -100,6 +93,11 @@ impl Controller {
     /// uses this every frame while the switch is on, so the UI and saved state
     /// never claim that a dead gamma-control client is still tinting the output.
     pub fn check(&mut self) -> Result<(), String> {
+        let messages = self.stderr_rx.as_ref().map(collect_messages).unwrap_or_default();
+        if gamma_failure(&messages) {
+            let _ = self.disable();
+            return Err(format!("the compositor stopped accepting output gamma: {messages}"));
+        }
         let status = match self.child.as_mut() {
             Some(child) => child.try_wait(),
             None => return Err("the display colour-control process is not running".into()),
@@ -107,7 +105,6 @@ impl Controller {
         match status {
             Ok(None) => Ok(()),
             Ok(Some(status)) => {
-                let messages = self.stderr_rx.as_ref().map(collect_messages).unwrap_or_default();
                 self.child = None;
                 self.stderr_rx = None;
                 Err(format_exit(status.to_string(), &messages))
@@ -159,6 +156,20 @@ pub fn arguments() -> [&'static str; 8] {
 
 fn collect_messages(receiver: &Receiver<String>) -> String {
     receiver.try_iter().collect::<Vec<_>>().join("\n")
+}
+
+fn gamma_failure(messages: &str) -> bool {
+    let lower = messages.to_ascii_lowercase();
+    [
+        "zero outputs support gamma adjustment",
+        "no outputs support gamma adjustment",
+        "do not support gamma adjustment",
+        "could not connect to wayland display",
+        "no gamma control",
+        "failed to start adjustment method",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
 }
 
 fn format_exit(status: String, messages: &str) -> String {
