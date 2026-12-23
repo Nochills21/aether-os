@@ -45,19 +45,6 @@ fn platform_profile_word(profile: Profile) -> &'static str {
     }
 }
 
-/// First writable backlight device under `/sys/class/backlight`, if any.
-fn backlight_write_path() -> Option<std::path::PathBuf> {
-    let dir = std::path::Path::new("/sys/class/backlight");
-    let entries = std::fs::read_dir(dir).ok()?;
-    for entry in entries.flatten() {
-        let path = entry.path().join("brightness");
-        if std::fs::OpenOptions::new().write(true).open(&path).is_ok() {
-            return Some(path);
-        }
-    }
-    None
-}
-
 // ---------------------------------------------------------------------------
 // Model
 // ---------------------------------------------------------------------------
@@ -407,7 +394,10 @@ impl Job {
 #[derive(Clone, Debug, Default)]
 pub struct Support {
     pub power_profiles_daemon: bool,
+    /// brightnessctl found a real kernel backlight device in machine-readable output.
     pub brightnessctl: bool,
+    /// A writable /sys/class/backlight device is available as a direct fallback.
+    pub sysfs_backlight: bool,
     pub systemd: bool,
 }
 
@@ -883,7 +873,7 @@ impl Power {
     /// Dim to the target below the low threshold, and restore on AC. Reversible,
     /// so it does not ask; it is announced instead.
     pub fn maybe_dim(&mut self) {
-        if !self.auto_dim || !self.support.brightnessctl {
+        if !self.auto_dim || !(self.support.brightnessctl || self.support.sysfs_backlight) {
             return;
         }
         let wants_dim = self.source == Source::Battery
@@ -891,9 +881,28 @@ impl Power {
         if wants_dim && !self.dimmed {
             self.saved_brightness = self.display.brightness;
             let target = self.dim_target;
-            self.run_command(JobKind::Profile, "Dimming the display".into(), "brightnessctl", &["set", &format!("{target}%")]);
-            self.dimmed = true;
-            self.notice = Some(format!("Battery is below {threshold}%. The display was dimmed to {target}%.", threshold = self.low_threshold, target = target));
+            if self.support.brightnessctl {
+                self.run_command(JobKind::Profile, "Dimming the display".into(), "brightnessctl", &["set", &format!("{target}%")]);
+                self.dimmed = true;
+            } else if let Some(device) = crate::backlight::writable_device() {
+                match crate::backlight::set_percent(target) {
+                    Ok(updated) => {
+                        self.display.backlight = Some(updated.name);
+                        self.display.brightness = Some(updated.current);
+                        self.display.max_brightness = Some(updated.maximum);
+                        self.dimmed = true;
+                    }
+                    Err(error) => {
+                        self.notice = Some(format!("Automatic dimming could not change the backlight: {error}"));
+                    }
+                }
+                let _ = device;
+            } else {
+                self.notice = Some("Automatic dimming is unavailable because this user cannot write to the kernel backlight.".into());
+            }
+            if self.dimmed {
+                self.notice = Some(format!("Battery is below {threshold}%. The display was dimmed to {target}%.", threshold = self.low_threshold, target = target));
+            }
         } else if !wants_dim && self.dimmed {
             self.restore_brightness();
         }
@@ -904,7 +913,17 @@ impl Power {
             return;
         }
         if let Some(saved) = self.saved_brightness {
-            self.run_command(JobKind::Profile, "Restoring brightness".into(), "brightnessctl", &["set", &saved.to_string()]);
+            if self.support.brightnessctl {
+                self.run_command(JobKind::Profile, "Restoring brightness".into(), "brightnessctl", &["set", &saved.to_string()]);
+            } else {
+                match crate::backlight::set_raw(saved) {
+                    Ok(device) => {
+                        self.display.brightness = Some(device.current);
+                        self.display.max_brightness = Some(device.maximum);
+                    }
+                    Err(error) => self.notice = Some(format!("Brightness could not be restored: {error}")),
+                }
+            }
         }
         self.dimmed = false;
         self.saved_brightness = None;
@@ -916,23 +935,20 @@ impl Power {
             self.run_command(JobKind::Profile, format!("Brightness {percent}%"), "brightnessctl", &["set", &format!("{percent}%")]);
             return true;
         }
-        // No brightnessctl: write the kernel backlight class directly. This
-        // works when the session already has write access to the backlight
-        // (the video group or a udev rule); otherwise it reports the error.
-        let Some(path) = backlight_write_path() else {
-            self.notice = Some("This screen's brightness can't be changed from AetherOS. Install brightnessctl or grant this account write access to /sys/class/backlight.".into());
+        if !self.support.sysfs_backlight {
+            self.notice = Some("This screen's brightness can't be changed from AetherOS. No usable brightnessctl device or writable kernel backlight was found.".into());
             return false;
-        };
-        let max = self.display.max_brightness.unwrap_or(100).max(1);
-        let target = ((max as u64 * percent as u64) / 100).max(1) as u32;
-        match std::fs::write(&path, target.to_string()) {
-            Ok(()) => {
-                self.display.brightness = Some(target);
+        }
+        match crate::backlight::set_percent(percent) {
+            Ok(device) => {
+                self.display.backlight = Some(device.name);
+                self.display.brightness = Some(device.current);
+                self.display.max_brightness = Some(device.maximum);
                 self.notice = None;
                 true
             }
             Err(error) => {
-                self.notice = Some(format!("Brightness could not be written to {}: {error}", path.display()));
+                self.notice = Some(format!("Brightness could not be changed: {error}"));
                 false
             }
         }
@@ -1045,9 +1061,8 @@ impl Power {
             let _ = runner.run("systemctl", &["set-property", "user.slice", "CPUQuota=50%"]);
             self.background_limit = Some(50);
         }
-        if self.support.brightnessctl {
-            let runner = self.runner.clone();
-            let _ = runner.run("brightnessctl", &["set", "40%"]);
+        if self.support.brightnessctl || self.support.sysfs_backlight {
+            let _ = self.set_brightness(40);
         }
         self.events.insert(0, HistoryItem {
             at: now_label(),
@@ -1252,10 +1267,12 @@ fn read_number<T: std::str::FromStr>(runner: &dyn Runner, path: &str) -> Option<
 fn collect(runner: &dyn Runner) -> Snapshot {
     let mut snapshot = Snapshot::default();
     snapshot.support.power_profiles_daemon = out(runner, "powerprofilesctl", &["--version"]).is_some();
-    // brightnessctl has answered `--version` on every packaged release, but a
-    // build without it still lists devices with `-m`. Either answer means the
-    // tool is present; if both fail the kernel backlight class is tried later.
-    snapshot.support.brightnessctl = out(runner, "brightnessctl", &["--version"]).is_some() || out(runner, "brightnessctl", &["-m"]).is_some();
+    // A version string only proves that the executable exists. Only enable
+    // the brightnessctl route when machine-readable output lists a device.
+    snapshot.support.brightnessctl = out(runner, "brightnessctl", &["-m"])
+        .and_then(|output| crate::backlight::parse_brightnessctl_percent(&output.stdout))
+        .is_some();
+    snapshot.support.sysfs_backlight = crate::backlight::has_writable_device();
     snapshot.support.systemd = out(runner, "systemctl", &["--version"]).is_some();
 
     let source = read_source(runner);
