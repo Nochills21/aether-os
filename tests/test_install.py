@@ -130,7 +130,7 @@ class InstallerAssets(unittest.TestCase):
         # The users module later calls useradd, so that name must be reserved.
         user_settings = users.split("user:", 1)[1].split("userGroup:", 1)[0]
         self.assertIn("forbidden_names:", user_settings)
-        self.assertRegex(user_settings, r"(?m)^\\s*- aether\\s*$")
+        self.assertRegex(user_settings, r"(?m)^\s*- aether\s*$")
         live_hook = read(os.path.join(LIVE, "config/hooks/live/0100-aether-branding.hook.chroot"))
         self.assertIn('LIVE_USER="${LIVE_USER:-aether}"', live_hook)
         post = read(CAL_POST)
