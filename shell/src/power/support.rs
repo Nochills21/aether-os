@@ -439,7 +439,7 @@ pub fn self_test() -> i32 {
         let runner = laptop_runner("15", "Discharging", "0");
         // Start above the dim target so this verifies a real reduction and
         // restoration, not a no-op at the target itself.
-        runner.set("brightnessctl -m", 0, "intel_backlight,backlight,9600,80%,12000\\n");
+        runner.set("brightnessctl -m", 0, "intel_backlight,backlight,9600,80%,12000\n");
         let mut power = Power::new(runner.clone());
         settle(&mut power);
         checks.check("a low battery warns", power.hints.iter().any(|hint| hint.id == "battery-low"), "no warning");
