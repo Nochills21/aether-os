@@ -5777,12 +5777,24 @@ impl ShellCore {
         // Quick settings at the foot of the panel: real values, fixed steps.
         let footer = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - 96.0), Vec2::new(rect.width() - 20.0, 86.0));
         painter.line_segment([footer.left_top(), footer.right_top()], Stroke::new(1.0, self.theme.colors.border_subtle()));
-        let mut rows = vec![("Volume", self.volume, OsdKind::Volume)];
+        let mut rows = Vec::new();
+        let volume_unavailable = self.audio.error.is_some();
+        if !volume_unavailable {
+            rows.push(("Volume", self.volume, OsdKind::Volume));
+        } else {
+            painter.text(
+                Pos2::new(footer.left() + 8.0, footer.top() + 16.0),
+                Align2::LEFT_CENTER,
+                "Volume unavailable",
+                ty.regular(ty.caption),
+                self.theme.colors.text_tertiary(),
+            );
+        }
         if let Some(percent) = self.power.display.brightness_percent() {
             rows.push(("Brightness", percent / 100.0, OsdKind::Brightness));
         }
         for (row_index, (label, value, kind)) in rows.into_iter().enumerate() {
-            let y = footer.top() + 16.0 + row_index as f32 * 34.0;
+            let y = footer.top() + 16.0 + (if volume_unavailable { 34.0 } else { 0.0 }) + row_index as f32 * 34.0;
             painter.text(Pos2::new(footer.left() + 8.0, y), Align2::LEFT_CENTER, label, ty.regular(ty.caption), self.theme.colors.text_secondary());
             let track = Rect::from_min_size(Pos2::new(footer.left() + 92.0, y - 2.0), Vec2::new(footer.width() - 176.0, 4.0));
             painter.rect_filled(track, 2.0, self.theme.colors.surface(3));
@@ -6295,7 +6307,13 @@ impl ShellCore {
 
         let vol = Rect::from_center_size(Pos2::new(cursor + 17.0, cy), Vec2::new(34.0, 34.0));
         cursor = vol.right() + 2.0;
-        let volume_tip = if self.audio.muted { "Sound muted".to_string() } else { format!("Volume {:.0}%", self.volume * 100.0) };
+        let volume_tip = if let Some(error) = &self.audio.error {
+            format!("Sound unavailable: {error}")
+        } else if self.audio.muted {
+            "Sound muted".to_string()
+        } else {
+            format!("Volume {:.0}%", self.volume * 100.0)
+        };
         let vresp = ui.interact(vol.expand(self.hit_pad()), egui::Id::new("panel-volume"), Sense::click());
         let vfocused = self.focus.register(vresp.id, vol);
         if vresp.hovered() {
