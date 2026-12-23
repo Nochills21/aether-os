@@ -74,6 +74,16 @@ audit baseline:
 - **Browser test accuracy:** the launch-plan test asserts the executable
   returned by browser discovery; it no longer hard-codes the unshipped
   `zen-lite` executable.
+- **Organization policy trust:** the local `signature_verified_by` value was
+  serialized alongside user-editable policy data. It is now skipped by
+  serialization/deserialization, so a marker inserted into the local JSON
+  cannot restore trusted status after restart. A policy must be verified
+  against the pinned key again in the current process.
+- **Organization preview honesty:** the UI no longer claims a local mode
+  selection enrolled a device or suggests a live management service exists.
+  It labels records and policy state as local, removes fixed 1,400-seat sample
+  data from the normal overview, and explicitly says enrollment, remote
+  actions and policy synchronization are unavailable in this build.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
