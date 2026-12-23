@@ -29,7 +29,7 @@ services behind the controls.
 | --- | --- | --- |
 | Outputs, modes, refresh, scale, rotation, position, adaptive sync | `wlr-randr --json` (Wayland) or `xrandr --query` (X11) | `wlr-randr --output …` / `xrandr --output …` |
 | Primary output | the `primary` flag in `xrandr --query` | `xrandr --output … --primary` |
-| Backlight | `brightnessctl -m` | `brightnessctl set …%` |
+| Backlight | `brightnessctl -m`, then writable `/sys/class/backlight/*` if needed | `brightnessctl set …%`, or a bounded write to the selected kernel backlight device |
 | Ambient light sensor | `/sys/bus/iio/devices/*/in_illuminance*` | — |
 | ICC / colour profile | `colormgr get-devices`, `colormgr get-profiles` | `colormgr device-add-profile` |
 | Screen timeout, lid action, adaptive brightness | `gsettings get …` on the desktop schemas | `gsettings set …` |
