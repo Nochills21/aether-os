@@ -79,6 +79,9 @@ pub fn discover_at(root: &Path) -> Option<Device> {
 pub fn discover_with(root: &Path, can_write: impl Fn(&Path) -> bool) -> Option<Device> {
     inspect(root, &can_write).into_iter().next()
 }
+pub fn discover_writable_with(root: &Path, can_write: impl Fn(&Path) -> bool) -> Option<Device> {
+    discover_with(root, can_write).filter(|device| device.writable)
+}
 
 pub fn writable_device() -> Option<Device> {
     discover().filter(|device| device.writable)
