@@ -482,7 +482,6 @@ pub fn self_test() -> i32 {
         let runner = Arc::new(ScriptRunner::new());
         runner.add("powerprofilesctl --version", 0, "1.5\n");
         runner.add("powerprofilesctl get", 0, "balanced\n");
-        runner.add("brightnessctl --version", 0, "brightnessctl 0.5.1\n");
         runner.add("systemctl --version", 0, "systemd 255\n");
         runner.add("cat /sys/class/power_supply/AC/online", 0, "1\n");
         runner.add("cat /sys/class/power_supply/ADP1/online", 0, "1\n");
@@ -494,6 +493,11 @@ pub fn self_test() -> i32 {
         settle(&mut desktop);
         checks.check("a desktop reports AC", desktop.source == Source::Ac, desktop.source.short());
         checks.check("a desktop reports no battery", !desktop.battery.present, "battery invented");
+        checks.check(
+            "a brightness executable alone does not imply a controllable backlight",
+            !desktop.support.brightnessctl && !desktop.support.sysfs_backlight,
+            format!("brightnessctl={}, sysfs={}", desktop.support.brightnessctl, desktop.support.sysfs_backlight),
+        );
         checks.check("a missing battery has no percentage", desktop.battery.percent.is_none(), "invented");
         checks.check(
             "missing health explains itself",
