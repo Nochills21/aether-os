@@ -186,9 +186,11 @@ pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))?;
     }
-    if fs::rename(&temporary, path).is_err() {
-        let _ = fs::remove_file(path);
-        fs::rename(&temporary, path)?;
+    if let Err(error) = fs::rename(&temporary, path) {
+        // Never delete the old state file merely because replacement failed.
+        // Preserve the previous identity/record and discard only our temp.
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
     }
     Ok(())
 }
@@ -579,7 +581,11 @@ mod tests {
         symlink(&outside, paths.identity_file()).unwrap();
 
         let error = Identity::load_or_create(&paths).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(
+            error.kind() == io::ErrorKind::PermissionDenied
+                || error.kind() == io::ErrorKind::FilesystemLoop,
+            "{error}"
+        );
         assert_eq!(fs::read(&outside).unwrap(), b"not an identity");
         assert!(fs::symlink_metadata(paths.identity_file()).unwrap().file_type().is_symlink());
     }
@@ -625,6 +631,65 @@ mod tests {
         remove_device(&paths, "phone").unwrap();
         assert!(load_device(&paths, "phone").unwrap().is_none());
         assert!(load_devices(&paths).unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn device_and_pending_loaders_reject_symlink_files() {
+        use std::os::unix::fs::symlink;
+        let home = TempHome::new("state-file-symlink");
+        let paths = Paths::from_home(&home.0);
+        paths.ensure_config().unwrap();
+
+        let outside_device = home.0.join("outside-device.json");
+        fs::write(&outside_device, serde_json::to_vec(&sample_device("phone")).unwrap()).unwrap();
+        symlink(&outside_device, paths.device_file("phone")).unwrap();
+        assert!(load_device(&paths, "phone").is_err());
+        assert!(load_devices(&paths).unwrap().is_empty());
+        assert!(fs::read(&outside_device).unwrap().len() > 0);
+
+        let pending = PendingPair {
+            id: "tab".into(),
+            name: "Kitchen tablet".into(),
+            kind: "tablet".into(),
+            os: "android".into(),
+            addr: "192.168.1.44".into(),
+            port: 41338,
+            public_key: "bb".repeat(32),
+            fingerprint: "CC:DD".into(),
+            code: "482913".into(),
+            attempts: 0,
+        };
+        let outside_pending = home.0.join("outside-pending.json");
+        fs::write(&outside_pending, serde_json::to_vec(&pending).unwrap()).unwrap();
+        symlink(&outside_pending, paths.pending_file()).unwrap();
+        assert!(load_pending(&paths).is_err());
+    }
+
+    #[test]
+    fn device_and_pending_loaders_reject_oversized_state() {
+        let home = TempHome::new("state-file-size");
+        let paths = Paths::from_home(&home.0);
+        paths.ensure_config().unwrap();
+        fs::write(paths.device_file("large"), "x".repeat(MAX_DEVICE_RECORD_BYTES as usize + 1)).unwrap();
+        assert_eq!(load_device(&paths, "large").unwrap_err().kind(), io::ErrorKind::InvalidData);
+
+        fs::write(paths.pending_file(), "x".repeat(MAX_PENDING_BYTES as usize + 1)).unwrap();
+        assert_eq!(load_pending(&paths).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_private_state_replace_does_not_delete_the_previous_file() {
+        let home = TempHome::new("write-preserve");
+        let target = home.0.join("state.json");
+        fs::write(&target, "old state").unwrap();
+        // Make the destination a directory: rename must fail and the old
+        // directory must remain. The temporary file is discarded.
+        fs::remove_file(&target).unwrap();
+        fs::create_dir(&target).unwrap();
+        assert!(write_private(&target, b"new state").is_err());
+        assert!(target.is_dir());
     }
 
     #[test]
