@@ -2727,12 +2727,12 @@ fn collect(runner: &dyn Runner) -> Snapshot {
     // brightnessctl does not enumerate them. Fall back to the writable sysfs
     // class, and expose the slider only when that path can actually be opened.
     if !snapshot.support.brightness {
-        if let Some(device) = crate::backlight::discover_with(
+        if let Some(device) = crate::backlight::discover_writable_with(
             std::path::Path::new("/sys/class/backlight"),
             |path| runner.can_write_file(path),
         ) {
             snapshot.brightness = Some(device.percent());
-            snapshot.support.brightness = device.writable;
+            snapshot.support.brightness = true;
         }
     }
 
