@@ -120,15 +120,13 @@ start_audio_services() {
     fi
     attempt=0
     while [ "$attempt" -lt 10 ]; do
-        if pactl info >/tmp/aether-pactl-info.$ 2>>"$LOG"; then
-            server="$(sed -n 's/^Server Name: //p' /tmp/aether-pactl-info.$ | head -n 1)"
-            default_sink="$(sed -n 's/^Default Sink: //p' /tmp/aether-pactl-info.$ | head -n 1)"
-            default_source="$(sed -n 's/^Default Source: //p' /tmp/aether-pactl-info.$ | head -n 1)"
-            rm -f /tmp/aether-pactl-info.$
+        if info="$(pactl info 2>>"$LOG")"; then
+            server="$(printf '%s\n' "$info" | sed -n 's/^Server Name: //p' | head -n 1)"
+            default_sink="$(printf '%s\n' "$info" | sed -n 's/^Default Sink: //p' | head -n 1)"
+            default_source="$(printf '%s\n' "$info" | sed -n 's/^Default Source: //p' | head -n 1)"
             log "audio ready: server=${server:-unknown}, default_sink=${default_sink:-none}, default_source=${default_source:-none}"
             return 0
         fi
-        rm -f /tmp/aether-pactl-info.$
         sleep 0.5
         attempt=$((attempt + 1))
     done
