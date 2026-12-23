@@ -879,8 +879,17 @@ impl Power {
         let wants_dim = self.source == Source::Battery
             && self.battery.percent.is_some_and(|percent| percent <= self.low_threshold as f32);
         if wants_dim && !self.dimmed {
-            self.saved_brightness = self.display.brightness;
             let target = self.dim_target;
+            let Some(current_percent) = self.display.brightness_percent() else {
+                self.notice = Some("Automatic dimming is unavailable because the current brightness could not be read safely.".into());
+                return;
+            };
+            // Never raise a screen the person already dimmed below the target.
+            // Only remember a previous level when Aether will actually lower it.
+            if current_percent <= target as f32 {
+                return;
+            }
+            self.saved_brightness = self.display.brightness;
             if self.support.brightnessctl {
                 self.run_command(JobKind::Profile, "Dimming the display".into(), "brightnessctl", &["set", &format!("{target}%")]);
                 self.dimmed = true;
@@ -943,6 +952,12 @@ impl Power {
     }
 
     pub fn set_brightness(&mut self, percent: u8) -> bool {
+        // A deliberate manual adjustment takes ownership back from auto-dim;
+        // do not overwrite that choice when AC power returns.
+        if self.dimmed {
+            self.dimmed = false;
+            self.saved_brightness = None;
+        }
         let percent = percent.clamp(1, 100);
         if self.support.brightnessctl {
             self.run_command(JobKind::Profile, format!("Brightness {percent}%"), "brightnessctl", &["set", &format!("{percent}%")]);
