@@ -228,7 +228,23 @@ fn curl(url: &str) -> Result<Vec<u8>, String> {
     }
     let limit = MAX_BYTES.to_string();
     let output = Command::new("curl")
-        .args(["--fail", "--silent", "--show-error", "--location", "--max-time", "20", "--proto", "=http,https", "--max-filesize", limit.as_str(), url])
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--max-time",
+            "20",
+            "--max-redirs",
+            "5",
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+            "--max-filesize",
+            limit.as_str(),
+            url,
+        ])
         .output()
         .map_err(|error| format!("curl could not start: {error}"))?;
     if !output.status.success() {
