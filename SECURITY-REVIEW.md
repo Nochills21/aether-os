@@ -111,6 +111,26 @@ audit baseline:
   Both parsers now derive the fingerprint from the public key and refuse a
   mismatch, preventing a forged fingerprint label from being shown for a
   different key.
+- **Connect network boundary:** TCP connections now validate resolved socket
+  addresses against the local-network policy instead of trusting a hostname's
+  `.local` or `.lan` suffix. A hostname resolving only to an off-link IP is
+  refused.
+- **Connect state integrity:** config/device directories reject final
+  symlinks, private modes are applied through opened directory/file handles,
+  and identity/device/pending state reads are bounded and no-follow. Device
+  IDs are matched to filenames and public-key fingerprints are re-derived.
+  Failed state replacement no longer deletes the existing file as a fallback.
+- **Files and Trash integrity:** incomplete copies are rolled back; Linux moves
+  use atomic no-replace rename and only fall back to copy on cross-device
+  errors. Search does not traverse directory symlinks and respects the hidden
+  preference. Trash metadata is no-follow and capped at 16 KB, records and
+  directories are private, and trash/restore renames cannot replace existing
+  files.
+- **Installer account collision:** the Calamares users module runs `useradd`
+  against the installed root. The live image already contains a locked
+  `aether` account, so that username is now forbidden on the account-creation
+  page; otherwise the post-install cleanup would run too late to prevent the
+  collision.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
