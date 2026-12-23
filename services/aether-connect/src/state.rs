@@ -5,7 +5,7 @@
 //! `~/.local/share/aether/connect/`.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -105,6 +105,41 @@ fn create_private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+const MAX_IDENTITY_BYTES: u64 = 1024;
+const MAX_DEVICE_RECORD_BYTES: u64 = 64 * 1024;
+const MAX_PENDING_BYTES: u64 = 16 * 1024;
+
+/// Read private JSON/state without following a final symlink or allocating
+/// from an attacker-controlled file length. On Unix, repair permissions on
+/// the opened inode rather than chmodding the pathname.
+fn read_private_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    let mut file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "private state path is not a regular file"));
+    }
+    if file.metadata()?.len() > limit {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("private state file exceeds {limit} bytes")));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("private state file exceeds {limit} bytes")));
+    }
+    Ok(bytes)
+}
+
 /// Write a file atomically with mode 0600 on Unix.
 pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
@@ -170,23 +205,11 @@ impl Identity {
         // only when generating a new identity.
         paths.ensure_config()?;
         let file = paths.identity_file();
-        match fs::symlink_metadata(&file) {
-            Ok(metadata) => {
-                if !metadata.file_type().is_file() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::PermissionDenied,
-                        "identity.key must be a regular file, not a symlink or special file",
-                    ));
-                }
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    fs::set_permissions(&file, fs::Permissions::from_mode(0o600))?;
-                }
-                let bytes = fs::read(&file)?;
-            let identity: Identity = serde_json::from_slice(&bytes)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("identity.key: {error}")))?;
-            identity.private_bytes()?;
+        match read_private_file(&file, MAX_IDENTITY_BYTES) {
+            Ok(bytes) => {
+                let identity: Identity = serde_json::from_slice(&bytes)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("identity.key: {error}")))?;
+                identity.private_bytes()?;
                 identity.public_bytes()?;
                 return Ok(identity);
             }
@@ -278,12 +301,19 @@ pub fn load_device(paths: &Paths, id: &str) -> io::Result<Option<DeviceRecord>> 
         return Ok(None);
     }
     let file = paths.device_file(id);
-    if !file.exists() {
-        return Ok(None);
-    }
-    let bytes = fs::read(file)?;
-    let record: DeviceRecord = serde_json::from_slice(&bytes)
+    let bytes = match read_private_file(&file, MAX_DEVICE_RECORD_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut record: DeviceRecord = serde_json::from_slice(&bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("device record: {error}")))?;
+    if record.id != id {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "device record id does not match its file name"));
+    }
+    let public_key = decode_key(&record.public_key)?;
+    record.fingerprint = crate::naming::fingerprint(&public_key);
+    record.enabled = canonical_enabled(&record.enabled);
     Ok(Some(record))
 }
 
@@ -311,18 +341,36 @@ pub fn remove_device(paths: &Paths, id: &str) -> io::Result<()> {
 }
 
 pub fn load_devices(paths: &Paths) -> io::Result<Vec<DeviceRecord>> {
+    paths.ensure_config()?;
     let mut devices = Vec::new();
-    if let Ok(entries) = fs::read_dir(&paths.devices) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+    for entry in fs::read_dir(&paths.devices)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(expected_id) = path.file_stem().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        if !is_valid_id(expected_id) {
+            continue;
+        }
+        let Ok(bytes) = read_private_file(&path, MAX_DEVICE_RECORD_BYTES) else {
+            continue;
+        };
+        if let Ok(mut record) = serde_json::from_slice::<DeviceRecord>(&bytes) {
+            if record.id != expected_id {
                 continue;
             }
-            if let Ok(bytes) = fs::read(&path) {
-                if let Ok(record) = serde_json::from_slice::<DeviceRecord>(&bytes) {
-                    devices.push(record);
-                }
-            }
+            let Ok(public_key) = decode_key(&record.public_key) else {
+                continue;
+            };
+            record.fingerprint = crate::naming::fingerprint(&public_key);
+            record.enabled = canonical_enabled(&record.enabled);
+            devices.push(record);
         }
     }
     devices.sort_by(|left, right| left.id.cmp(&right.id));
@@ -331,12 +379,17 @@ pub fn load_devices(paths: &Paths) -> io::Result<Vec<DeviceRecord>> {
 
 pub fn load_pending(paths: &Paths) -> io::Result<Option<PendingPair>> {
     let file = paths.pending_file();
-    if !file.exists() {
-        return Ok(None);
-    }
-    let bytes = fs::read(file)?;
+    let bytes = match read_private_file(&file, MAX_PENDING_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let pending: PendingPair = serde_json::from_slice(&bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("pending.json: {error}")))?;
+    if !is_valid_id(&pending.id) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "pending pairing record has an invalid device id"));
+    }
+    decode_key(&pending.public_key)?;
     Ok(Some(pending))
 }
 
