@@ -211,7 +211,7 @@ class CleanCloneBootAssets(unittest.TestCase):
         self.assertIn("filesystem.packages packages.chroot includes.chroot build", build_text)
         for required in (
             'NERITIUM_VERSION="1.2.29"',
-            "Neritium-1.2.29.deb",
+            'NERITIUM_FILE="Neritium-${NERITIUM_VERSION}.deb"',
             "5743d0599a81e01d5bc5c99342281654da5a09dd7ec22463401eb0c4c01dc0a0",
             "sha256sum --check",
             "dpkg-deb --field",
