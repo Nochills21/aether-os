@@ -1331,15 +1331,6 @@ impl DisplayAudio {
         }
     }
 
-    pub fn toggle_night_light(&mut self) {
-        self.night_light = !self.night_light;
-        self.log.push(format!(
-            "{} night light {} (Aether compositor tint)",
-            now_label(),
-            if self.night_light { "on" } else { "off" }
-        ));
-    }
-
     pub fn set_volume(&mut self, percent: u8) {
         let percent = percent.min(100);
         let Some(sink) = self.default_sink().cloned() else { return };
