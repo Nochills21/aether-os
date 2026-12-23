@@ -38,11 +38,12 @@ impl Controller {
                 Ok(Some(_)) | Err(_) => {
                     self.child = None;
                     self.stderr_rx = None;
+                    let _ = std::fs::remove_file(&self.pid_file);
                 }
             }
         }
 
-        let mut child = Command::new("gammastep")
+        let child = Command::new("gammastep")
             .args(arguments())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -56,8 +57,32 @@ impl Controller {
                 }
             })?;
 
+        // Record and own the child immediately. If the shell panics during
+        // Wayland negotiation, Controller::drop and shell-loop both know the
+        // exact PID to stop; there is no untracked 350 ms orphan window.
+        if let Some(parent) = self.pid_file.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                let mut child = child;
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("could not prepare night-light runtime state: {error}"));
+            }
+        }
+        let mut child = child;
+        if let Err(error) = std::fs::write(&self.pid_file, child.id().to_string()) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("could not record night-light process ownership: {error}"));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.pid_file, std::fs::Permissions::from_mode(0o600));
+        }
+        self.child = Some(child);
+
         let (tx, rx) = mpsc::sync_channel(32);
-        if let Some(stderr) = child.stderr.take() {
+        if let Some(stderr) = self.child.as_mut().and_then(|child| child.stderr.take()) {
             std::thread::spawn(move || {
                 for line in BufReader::new(stderr).lines() {
                     match line {
@@ -72,41 +97,24 @@ impl Controller {
         // unsupported outputs before the UI claims that the tint is active.
         std::thread::sleep(Duration::from_millis(350));
         let messages = collect_messages(&rx);
-        match child.try_wait() {
+        let status = self.child.as_mut().expect("child was stored before negotiation").try_wait();
+        match status {
             Ok(Some(status)) => {
+                self.child = None;
+                self.stderr_rx = None;
+                let _ = std::fs::remove_file(&self.pid_file);
                 return Err(format_exit(status.to_string(), &messages));
             }
             Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                let _ = self.disable();
                 return Err(format!("could not inspect gammastep: {error}"));
             }
             Ok(None) => {}
         }
         if gamma_failure(&messages) {
-            let _ = child.kill();
-            let _ = child.wait();
+            let _ = self.disable();
             return Err(format!("the compositor cannot apply output gamma: {messages}"));
         }
-
-        if let Some(parent) = self.pid_file.parent() {
-            if let Err(error) = std::fs::create_dir_all(parent) {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("could not prepare night-light runtime state: {error}"));
-            }
-        }
-        if let Err(error) = std::fs::write(&self.pid_file, child.id().to_string()) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("could not record night-light process ownership: {error}"));
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&self.pid_file, std::fs::Permissions::from_mode(0o600));
-        }
-        self.child = Some(child);
         self.stderr_rx = Some(rx);
         Ok(())
     }
@@ -160,7 +168,13 @@ impl Controller {
                 let _ = std::fs::remove_file(&self.pid_file);
                 Ok(())
             }
-            Err(error) => Err(format!("could not inspect night-light process: {error}")),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                self.stderr_rx = None;
+                let _ = std::fs::remove_file(&self.pid_file);
+                Err(format!("could not inspect night-light process: {error}"))
+            }
         }
     }
 }
@@ -189,8 +203,8 @@ fn pid_file_path() -> std::path::PathBuf {
 /// Keep a single, foreground process attached to the current Wayland session.
 /// Equal day/night temperatures make the selected warmth constant; the manual
 /// coordinates prevent a geolocation service or network request being needed.
-pub fn arguments() -> [&'static str; 8] {
-    ["-m", "wayland", "-l", "0:0", "-t", "4000:4000", "-r", "-v"]
+pub fn arguments() -> [&'static str; 9] {
+    ["-m", "wayland", "-l", "0:0", "-t", "4000:4000", "-P", "-r", "-v"]
 }
 
 fn collect_messages(receiver: &Receiver<String>) -> String {
@@ -225,7 +239,7 @@ mod tests {
 
     #[test]
     fn daemon_uses_wayland_and_constant_warm_temperature_without_location_lookup() {
-        assert_eq!(arguments(), ["-m", "wayland", "-l", "0:0", "-t", "4000:4000", "-r", "-v"]);
+        assert_eq!(arguments(), ["-m", "wayland", "-l", "0:0", "-t", "4000:4000", "-P", "-r", "-v"]);
     }
 
     #[test]
