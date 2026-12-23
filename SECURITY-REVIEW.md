@@ -97,6 +97,10 @@ audit baseline:
   redirect targets to HTTP/HTTPS and caps redirects at five. This prevents a
   signed extension repository from redirecting the system curl process to a
   different URL scheme.
+- **Extension discovery resource bound:** the scanner now rejects symlinks and
+  non-regular manifest files and enforces the SDK's 256 KB manifest limit
+  before parsing, with a bounded read. Regression tests cover oversized files
+  and symlink targets.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
