@@ -26,45 +26,34 @@ log() {
     printf 'aether-session: %s\n' "$*" >>"$LOG" 2>/dev/null || true
 }
 
-fail() {
-    log "$*"
-    # Show the real reason on the screen, not only in the log. A black screen
-    # with no message is the worst failure mode a first boot can have.
+show_failure() {
     {
         printf '\nAetherOS: %s\n\nLast lines of %s:\n' "$*" "$LOG"
         tail -n 20 "$LOG" 2>/dev/null || true
-        printf '\nPress Ctrl+Alt+F2 for the recovery console.\n'
-    } | sudo -n tee /dev/tty1 >/dev/null 2>&1 || true
+        printf '\nPress Ctrl+Alt+F2 for a text console. Sign in, then run: sudo aether-doctor\n'
+        printf 'To retry the desktop: sudo systemctl restart greetd\n'
+    } >/dev/tty 2>&1 || {
+        printf 'AetherOS: the desktop did not start. Reason: %s. Log: %s\n' "$*" "$LOG" >&2
+    }
+}
+
+fail() {
+    log "$*"
+    # This session runs as the signed-in user. Installed systems deliberately
+    # require a password for sudo, so diagnostics must not depend on sudo -n.
+    # greetd gives the session the active VT; write to its controlling tty.
+    show_failure "$*"
     printf 'aether-session: %s\n' "$*" >&2
 
-    # Collect the facts before the machine is touched again: the graphics
-    # driver, the DRM nodes, the seat, the kernel messages and a cage run
-    # without the shell. One report answers most "no desktop" reports.
+    # Collect facts before the machine is touched again. The diagnostic is
+    # intentionally best-effort and does not depend on a cached sudo ticket.
     if [ -x /usr/bin/aether-doctor ]; then
         log "running aether-doctor"
         /usr/bin/aether-doctor >>"$LOG" 2>&1 || true
     fi
 
-    # Put the reason into /etc/issue too, for anything that prints it later.
-    # The text goes straight from this pipe to tee as root: no predictable
-    # /tmp file can be pre-created or replaced with a symlink before the read.
-    printf '\nAetherOS: %s\nSee %s for the full log.\n' "$*" "$LOG" \
-        | sudo -n tee -a /etc/issue >/dev/null 2>&1 || true
-
-    # Move the visible console to VT2. greetd restarts the session as soon as
-    # this process exits, and that restart takes VT1 back in a loop, so a user
-    # cannot read the screen or hold a console. A live text console is the only
-    # way out of a failed first boot.
-    if sudo -n chvt 2 2>/dev/null; then
-        log "the console is on VT2; the session stays alive so greetd does not restart it"
-    else
-        log "could not switch the console to VT2; the session stays alive so greetd does not restart it"
-    fi
-    printf '\nAetherOS: the desktop did not start.\nReason: %s\nFull log: %s\nDiagnosis: sudo aether-doctor\nRetry: sudo systemctl restart greetd\n' \
-        "$*" "$LOG" | sudo -n tee /dev/tty2 >/dev/null 2>&1 || true
-
-    # Stay alive instead of exiting. A restart loop hides the reason and takes
-    # the console back every few seconds; a sleeping session leaves VT1 calm.
+    # Keep the session alive instead of letting greetd restart it in a loop.
+    # The person can switch to a text VT with Ctrl+Alt+F2.
     while :; do
         sleep 3600
     done
