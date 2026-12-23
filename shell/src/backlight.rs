@@ -202,6 +202,30 @@ mod tests {
     }
 
     #[test]
+    fn injected_writer_updates_only_the_selected_backlight_file() {
+        let root = fixture();
+        let device = set_percent_with(
+            &root,
+            25,
+            |path| path.exists(),
+            |path, value| fs::write(path, value).map_err(|error| error.to_string()),
+        ).unwrap();
+        assert_eq!(device.name, "amdgpu_bl1");
+        assert_eq!(device.current, 63);
+        assert_eq!(fs::read_to_string(&device.brightness_path).unwrap(), "63");
+        assert_eq!(fs::read_to_string(root.join("acpi_video0/brightness")).unwrap(), "20\n");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn brightnessctl_parser_requires_a_real_device_record() {
+        assert_eq!(parse_brightnessctl_percent("intel_backlight,backlight,620,62%,1000\n"), Some(62));
+        assert_eq!(parse_brightnessctl_percent(""), None);
+        assert_eq!(parse_brightnessctl_percent("brightnessctl 0.5.1"), None);
+        assert_eq!(parse_brightnessctl_percent("device,backlight,2,wat,100\n"), None);
+    }
+
+    #[test]
     fn rejects_invalid_or_missing_backlight_devices() {
         let root = fixture();
         fs::remove_file(root.join("amdgpu_bl1/max_brightness")).unwrap();
