@@ -173,7 +173,7 @@ opacity. Establish a surface hierarchy:
 - the original two-piece angled Aether mark, consistently reused;
 - real folder, gear, music, browser, power and other recognizable iconography.
 
-The new system must be validated on actual screens, not only a design lint.
+The shared app icon renderer now draws each recognizable app glyph directly in its own accent colour, with no square backplate. The two-piece Aether mark is restored in setup and the boot splash. The new system must be validated on actual screens, not only a design lint.
 
 ### P1 — Application inventory and visibility are inconsistent
 
