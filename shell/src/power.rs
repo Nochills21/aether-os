@@ -919,7 +919,9 @@ impl Power {
         }
         if let Some(saved) = self.saved_brightness {
             if self.support.brightnessctl {
-                // `read_display` stores brightnessctl values as percentages (0–100),\n                // not the kernel backlight raw value. Restore using the same unit.\n                self.run_command(JobKind::Profile, "Restoring brightness".into(), "brightnessctl", &["set", &format!("{saved}%")]);
+                // `read_display` stores brightnessctl values as percentages (0–100),
+                // not the kernel backlight raw value. Restore using the same unit.
+                self.run_command(JobKind::Profile, "Restoring brightness".into(), "brightnessctl", &["set", &format!("{saved}%")]);
             } else {
                 let runner = self.runner.clone();
                 match crate::backlight::set_raw_with(
