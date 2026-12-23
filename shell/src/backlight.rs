@@ -24,7 +24,7 @@ impl Device {
     }
 }
 
-fn inspect(root: &Path) -> Vec<Device> {
+fn inspect(root: &Path, can_write: &impl Fn(&Path) -> bool) -> Vec<Device> {
     let Ok(entries) = fs::read_dir(root) else { return Vec::new() };
     let mut devices = Vec::new();
     for entry in entries.flatten() {
@@ -40,7 +40,7 @@ fn inspect(root: &Path) -> Vec<Device> {
             continue;
         };
         if current > maximum { continue; }
-        let writable = OpenOptions::new().write(true).open(&brightness_path).is_ok();
+        let writable = can_write(&brightness_path);
         let kind = fs::read_to_string(path.join("type")).unwrap_or_default();
         let kind_rank = match kind.trim() {
             "raw" => 2,
@@ -73,7 +73,11 @@ pub fn discover() -> Option<Device> {
 }
 
 pub fn discover_at(root: &Path) -> Option<Device> {
-    inspect(root).into_iter().next()
+    discover_with(root, |path| OpenOptions::new().write(true).open(path).is_ok())
+}
+
+pub fn discover_with(root: &Path, can_write: impl Fn(&Path) -> bool) -> Option<Device> {
+    inspect(root, &can_write).into_iter().next()
 }
 
 pub fn writable_device() -> Option<Device> {
@@ -104,13 +108,27 @@ pub fn set_percent(percent: u8) -> Result<Device, String> {
 }
 
 pub fn set_percent_at(root: &Path, percent: u8) -> Result<Device, String> {
-    let device = discover_at(root).ok_or_else(|| "No usable kernel backlight device was found.".to_string())?;
+    set_percent_with(
+        root,
+        percent,
+        |path| OpenOptions::new().write(true).open(path).is_ok(),
+        |path, value| fs::write(path, value).map_err(|error| error.to_string()),
+    )
+}
+
+pub fn set_percent_with(
+    root: &Path,
+    percent: u8,
+    can_write: impl Fn(&Path) -> bool,
+    write: impl Fn(&Path, &str) -> Result<(), String>,
+) -> Result<Device, String> {
+    let device = discover_with(root, can_write).ok_or_else(|| "No usable writable kernel backlight device was found.".to_string())?;
     if !device.writable {
         return Err(format!("Backlight device {} is not writable by this user.", device.name));
     }
     let percent = percent.clamp(1, 100);
     let value = ((device.maximum as u64 * percent as u64) / 100).clamp(1, device.maximum as u64) as u32;
-    set_raw_at(&device.brightness_path, value)
+    write(&device.brightness_path, &value.to_string())
         .map_err(|error| format!("Could not write {}: {error}", device.brightness_path.display()))?;
     let mut updated = device;
     updated.current = value;
@@ -118,16 +136,30 @@ pub fn set_percent_at(root: &Path, percent: u8) -> Result<Device, String> {
 }
 
 pub fn set_raw(value: u32) -> Result<Device, String> {
-    let device = discover().ok_or_else(|| "No usable kernel backlight device was found.".to_string())?;
-    set_raw_at(&device.brightness_path, value.min(device.maximum).max(1))
-        .map_err(|error| format!("Could not write {}: {error}", device.brightness_path.display()))?;
-    let mut updated = device;
-    updated.current = value.min(updated.maximum).max(1);
-    Ok(updated)
+    set_raw_with(
+        Path::new("/sys/class/backlight"),
+        value,
+        |path| OpenOptions::new().write(true).open(path).is_ok(),
+        |path, value| fs::write(path, value).map_err(|error| error.to_string()),
+    )
 }
 
-fn set_raw_at(path: &Path, value: u32) -> std::io::Result<()> {
-    fs::write(path, value.to_string())
+pub fn set_raw_with(
+    root: &Path,
+    value: u32,
+    can_write: impl Fn(&Path) -> bool,
+    write: impl Fn(&Path, &str) -> Result<(), String>,
+) -> Result<Device, String> {
+    let device = discover_with(root, can_write).ok_or_else(|| "No usable writable kernel backlight device was found.".to_string())?;
+    if !device.writable {
+        return Err(format!("Backlight device {} is not writable by this user.", device.name));
+    }
+    let value = value.min(device.maximum).max(1);
+    write(&device.brightness_path, &value.to_string())
+        .map_err(|error| format!("Could not write {}: {error}", device.brightness_path.display()))?;
+    let mut updated = device;
+    updated.current = value;
+    Ok(updated)
 }
 
 #[cfg(test)]
