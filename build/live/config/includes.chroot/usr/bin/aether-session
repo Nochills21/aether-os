@@ -98,6 +98,45 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-/nonexistent}" ];
     chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 fi
 
+# Start the per-user audio graph explicitly. The Debian packages ship
+# user units, but a minimal labwc/cage session has no desktop environment to
+# enable them on the user's behalf. pactl is the same Pulse-compatible API the
+# shell uses for every volume/mute read and write.
+start_audio_services() {
+    if ! command -v systemctl >/dev/null 2>&1; then
+        log "audio: systemctl is unavailable; PipeWire user services were not started"
+        return 0
+    fi
+    if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
+        log "audio: no user D-Bus/systemd session bus at XDG_RUNTIME_DIR; audio controls may be unavailable"
+        return 0
+    fi
+    if ! systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >>"$LOG" 2>&1; then
+        log "audio: could not start PipeWire/WirePlumber user units; checking pactl anyway"
+    fi
+    if ! command -v pactl >/dev/null 2>&1; then
+        log "audio: pactl is not installed"
+        return 0
+    fi
+    attempt=0
+    while [ "$attempt" -lt 10 ]; do
+        if pactl info >/tmp/aether-pactl-info.$ 2>>"$LOG"; then
+            server="$(sed -n 's/^Server Name: //p' /tmp/aether-pactl-info.$ | head -n 1)"
+            default_sink="$(sed -n 's/^Default Sink: //p' /tmp/aether-pactl-info.$ | head -n 1)"
+            default_source="$(sed -n 's/^Default Source: //p' /tmp/aether-pactl-info.$ | head -n 1)"
+            rm -f /tmp/aether-pactl-info.$
+            log "audio ready: server=${server:-unknown}, default_sink=${default_sink:-none}, default_source=${default_source:-none}"
+            return 0
+        fi
+        rm -f /tmp/aether-pactl-info.$
+        sleep 0.5
+        attempt=$((attempt + 1))
+    done
+    log "audio: PipeWire Pulse interface did not answer after starting user services; volume controls will report unavailable"
+    return 0
+}
+start_audio_services
+
 if command -v cosmic-session >/dev/null 2>&1; then
     log "starting cosmic-session"
     exec cosmic-session "$@" >>"$LOG" 2>&1
