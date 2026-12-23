@@ -80,6 +80,17 @@ pub fn writable_device() -> Option<Device> {
     discover().filter(|device| device.writable)
 }
 
+pub fn parse_brightnessctl_percent(output: &str) -> Option<u8> {
+    let line = output.lines().find(|line| !line.trim().is_empty())?;
+    let fields: Vec<&str> = line.split(',').collect();
+    if fields.len() < 5 || fields[0].trim().is_empty() || fields[1].trim().is_empty() {
+        return None;
+    }
+    let percent = fields[3].trim().strip_suffix('%')?.parse::<u8>().ok()?;
+    let maximum = fields[4].trim().parse::<u32>().ok()?;
+    (maximum > 0 && percent <= 100).then_some(percent)
+}
+
 pub fn read_percent() -> Option<u8> {
     discover().map(|device| device.percent())
 }
