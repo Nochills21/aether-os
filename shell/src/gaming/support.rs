@@ -160,7 +160,6 @@ pub fn demo_gaming() -> Gaming {
                 Tool::Vkd3d => "3.1 (bundled)".into(),
                 Tool::GameMode => "1.8.2".into(),
                 Tool::MangoHud => "0.8.4".into(),
-                _ => String::new(),
             },
             detail: tool.summary().into(),
         })
