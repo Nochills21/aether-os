@@ -574,7 +574,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let external = dir.join("external.aether");
         let linked = dir.join("linked.aether");
-        std::fs::write(&external, Manifest::example().render()).unwrap();
+        std::fs::write(&external, example_manifest().render()).unwrap();
         symlink(&external, &linked).unwrap();
         let error = tool::check(&linked, &Intel::new()).unwrap_err();
         assert!(error.contains("could not be read"), "{error}");
