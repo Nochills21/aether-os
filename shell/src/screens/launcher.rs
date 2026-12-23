@@ -191,12 +191,12 @@ fn group_entries(index: usize, apps: &[DesktopApp]) -> Vec<Entry> {
             out
         }
         1 => {
-            let mut out = shells(&[WindowId::Browser, WindowId::Connect, WindowId::Network, WindowId::Hub]);
+            let mut out = shells(&[WindowId::Browser, WindowId::Connect, WindowId::Network]);
             out.extend(matching("Internet"));
             out
         }
         2 => {
-            let mut out = shells(&[WindowId::Tasky, WindowId::Calendar, WindowId::Organization, WindowId::Weather]);
+            let mut out = shells(&[WindowId::Tasky, WindowId::Calendar, WindowId::Weather]);
             out.extend(matching("Office"));
             out
         }
@@ -206,7 +206,7 @@ fn group_entries(index: usize, apps: &[DesktopApp]) -> Vec<Entry> {
             out
         }
         4 => {
-            let mut out = shells(&[WindowId::Builder, WindowId::Spaces]);
+            let mut out = shells(&[WindowId::Spaces]);
             out.extend(matching("Graphics"));
             out
         }
@@ -236,7 +236,6 @@ fn group_entries(index: usize, apps: &[DesktopApp]) -> Vec<Entry> {
                 WindowId::Terminal,
                 WindowId::Store,
                 WindowId::Assistant,
-                WindowId::Skills,
                 WindowId::Timeline,
             ]);
             out.extend(matching("System"));
@@ -576,6 +575,27 @@ mod tests {
         assert_eq!(sections[1].0, "AetherOS");
         assert!(sections.iter().any(|(t, e)| t == "Internet" && e == &vec![Entry::App(0)]));
         assert!(sections.iter().any(|(t, e)| t == "Office" && e == &vec![Entry::App(1)]));
+    }
+
+    #[test]
+    fn unfinished_internal_tools_are_not_exposed_in_launcher_categories() {
+        let hidden = [
+            WindowId::Organization,
+            WindowId::Builder,
+            WindowId::Skills,
+            WindowId::Hub,
+        ];
+        for category in 0..CATEGORIES.len() {
+            let entries = group_entries(category, &[]);
+            for id in hidden {
+                assert!(
+                    !entries.contains(&Entry::Shell(id)),
+                    "{:?} must not appear in launcher category {}",
+                    id,
+                    CATEGORIES[category].0
+                );
+            }
+        }
     }
 
     #[test]
