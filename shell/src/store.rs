@@ -801,7 +801,7 @@ impl Store {
         let mut items: Vec<&Package> = self
             .catalog
             .iter()
-            .filter(|p| !self.only_sandboxed || self.backend == Backend::Flatpak)
+            .filter(|_| !self.only_sandboxed || self.backend == Backend::Flatpak)
             .filter(|p| self.category.map_or(true, |c| p.category == c))
             .filter(|p| {
                 needle.is_empty()
