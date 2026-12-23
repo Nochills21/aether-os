@@ -95,15 +95,38 @@ pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
         create_private_dir(parent)?;
     }
     let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("aether");
-    let temporary = path.with_file_name(format!(".{name}.tmp"));
-    let mut options = OpenOptions::new();
-    options.create(true).write(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&temporary)?;
+    // Use an unpredictable sibling path and O_EXCL semantics. A predictable
+    // temp name opened with truncate could follow a pre-created symlink.
+    let (temporary, mut file) = {
+        let mut created = None;
+        for _ in 0..8 {
+            let mut random = [0u8; 16];
+            getrandom::getrandom(&mut random)
+                .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))?;
+            let candidate = path.with_file_name(format!(
+                ".{name}.{}.{}.tmp",
+                std::process::id(),
+                hex::encode(random)
+            ));
+            let mut options = OpenOptions::new();
+            options.create_new(true).write(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+                options.custom_flags(0o400000); // O_NOFOLLOW
+            }
+            match options.open(&candidate) {
+                Ok(file) => {
+                    created = Some((candidate, file));
+                    break;
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        created.ok_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate a unique private temporary file"))?
+    };
     file.write_all(data)?;
     file.flush()?;
     drop(file);
@@ -421,6 +444,26 @@ mod tests {
             let dir_mode = fs::metadata(&paths.config).unwrap().permissions().mode() & 0o777;
             assert_eq!(dir_mode, 0o700);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_writer_does_not_follow_a_precreated_temporary_symlink() {
+        use std::os::unix::fs::symlink;
+        let home = TempHome::new("writer-symlink");
+        let target = home.0.join("identity.key");
+        let outside = home.0.join("protected.txt");
+        let predictable_temp = home.0.join(".identity.key.tmp");
+        fs::write(&outside, b"keep this file").unwrap();
+        symlink(&outside, &predictable_temp).unwrap();
+
+        write_private(&target, b"new private state").unwrap();
+
+        assert_eq!(fs::read(&outside).unwrap(), b"keep this file");
+        assert_eq!(fs::read(&target).unwrap(), b"new private state");
+        assert!(fs::symlink_metadata(&predictable_temp).unwrap().file_type().is_symlink());
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
     #[test]
