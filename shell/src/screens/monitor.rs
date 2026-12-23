@@ -287,6 +287,36 @@ impl Default for MonitorState {
 /// GPU utilization. `None` when this host exposes no GPU sensor; the panel
 /// says so instead of drawing a fake zero.
 fn gpu_sample() -> Option<f32> {
+    gpu_sample_from(std::path::Path::new("/sys/class/drm"))
+}
+
+/// Read the AMDGPU busy counter exposed by the kernel. Keep this
+/// driver-specific and honest: drivers without a counter return None rather
+/// than drawing a synthetic zero. At most the small DRM card directory is
+/// scanned; each counter is a tiny sysfs value.
+fn gpu_sample_from(root: &std::path::Path) -> Option<f32> {
+    let mut cards: Vec<(u32, std::path::PathBuf)> = std::fs::read_dir(root)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            let index = name.strip_prefix("card")?.parse::<u32>().ok()?;
+            Some((index, entry.path().join("device/gpu_busy_percent")))
+        })
+        .collect();
+    cards.sort_by_key(|(index, _)| *index);
+    for (_, counter) in cards {
+        let Ok(raw) = std::fs::read_to_string(counter) else {
+            continue;
+        };
+        let Ok(percent) = raw.trim().parse::<f32>() else {
+            continue;
+        };
+        if percent.is_finite() && (0.0..=100.0).contains(&percent) {
+            return Some(percent);
+        }
+    }
     None
 }
 
@@ -655,6 +685,40 @@ fn num_cpus() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_realistic_amdgpu_busy_counter_without_inventing_values() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "aether-monitor-gpu-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let counter = root.join("card0/device/gpu_busy_percent");
+        std::fs::create_dir_all(counter.parent().unwrap()).unwrap();
+        std::fs::write(&counter, "47\\n").unwrap();
+        assert_eq!(gpu_sample_from(&root), Some(47.0));
+        std::fs::write(&counter, "101\\n").unwrap();
+        assert_eq!(gpu_sample_from(&root), None);
+        std::fs::write(&counter, "busy\\n").unwrap();
+        assert_eq!(gpu_sample_from(&root), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn unsupported_gpu_driver_reports_no_sample() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "aether-monitor-gpu-empty-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(gpu_sample_from(&root), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn startup_takes_one_real_sample_with_full_history_shape() {
