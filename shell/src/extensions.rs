@@ -11,11 +11,49 @@
 
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::intel::{Grants, Intel, Subscription};
 use crate::sdk::{extension_file, Manifest};
+
+/// Read a manifest without following symlinks and enforce the SDK size limit
+/// before it can consume unbounded memory during extension discovery.
+fn read_manifest(path: &Path) -> std::io::Result<String> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    #[cfg(not(unix))]
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "manifest symlinks are not followed"));
+    }
+
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "manifest is not a regular file"));
+    }
+    let limit = crate::sdk::tool::MAX_MANIFEST;
+    if metadata.len() > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("manifest exceeds the {} KB limit", limit / 1024),
+        ));
+    }
+    let mut text = String::new();
+    file.take(limit + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("manifest exceeds the {} KB limit", limit / 1024),
+        ));
+    }
+    Ok(text)
+}
 
 #[derive(Clone, Debug)]
 pub struct Extension {
@@ -111,7 +149,7 @@ impl Extensions {
             if path.extension().and_then(|value| value.to_str()) != Some("aether") {
                 continue;
             }
-            match std::fs::read_to_string(&path) {
+            match read_manifest(&path) {
                 Ok(text) => {
                     self.read_bytes += text.len() as u64;
                     let bytes = text.len() as u64;
@@ -429,6 +467,40 @@ mod tests {
         let aether_bytes = std::fs::read(dir.join("a.aether")).unwrap().len() + std::fs::read(dir.join("b.aether")).unwrap().len();
         assert_eq!(extensions.read_bytes, aether_bytes as u64, "the .txt must not be read");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn discovery_refuses_oversized_manifests_before_reading_them() {
+        let dir = sandbox("oversized");
+        std::fs::create_dir_all(&dir).unwrap();
+        let oversized = "x".repeat(crate::sdk::tool::MAX_MANIFEST as usize + 1);
+        std::fs::write(dir.join("large.aether"), oversized).unwrap();
+
+        let mut extensions = Extensions::new(dir.clone());
+        assert_eq!(extensions.discover(), 1);
+        let item = &extensions.items()[0];
+        assert!(item.error.as_deref().is_some_and(|error| error.contains("limit")));
+        assert_eq!(extensions.read_bytes, 0, "oversized content must not be read into memory");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discovery_does_not_follow_manifest_symlinks() {
+        use std::os::unix::fs::symlink;
+        let dir = sandbox("symlink");
+        std::fs::create_dir_all(&dir).unwrap();
+        let outside = dir.with_extension("external.aether");
+        std::fs::write(&outside, manifest().render()).unwrap();
+        symlink(&outside, dir.join("linked.aether")).unwrap();
+
+        let mut extensions = Extensions::new(dir.clone());
+        assert_eq!(extensions.discover(), 1);
+        let item = &extensions.items()[0];
+        assert!(item.error.is_some(), "symlink must be isolated as a broken entry");
+        assert_eq!(extensions.read_bytes, 0, "symlink target content must not be read");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(outside);
     }
 
     #[test]
