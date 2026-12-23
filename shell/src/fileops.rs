@@ -566,6 +566,7 @@ impl Files2 {
         if needle.is_empty() {
             return found;
         }
+        let show_hidden = self.tab().show_hidden;
         let mut stack = vec![(self.tab().path.clone(), 0usize)];
         while let Some((dir, depth)) = stack.pop() {
             if depth > 6 || found.len() >= limit {
@@ -575,6 +576,10 @@ impl Files2 {
             for item in read.flatten() {
                 let path = item.path();
                 let name = item.file_name().to_string_lossy().to_string();
+                let hidden = name.starts_with('.');
+                if hidden && !show_hidden {
+                    continue;
+                }
                 let is_symlink = item.file_type().map(|kind| kind.is_symlink()).unwrap_or(false);
                 let meta = item.metadata().ok();
                 let is_dir = meta.as_ref().map(|value| value.is_dir()).unwrap_or(false);
@@ -585,7 +590,7 @@ impl Files2 {
                         dir: is_dir,
                         size: meta.as_ref().map(|value| value.len()).unwrap_or(0),
                         modified_ms: 0,
-                        hidden: false,
+                        hidden,
                     });
                 }
                 // The link itself may appear in results, but don't follow it
@@ -936,6 +941,19 @@ mod tests {
         let found = files.search("alpha", 20);
         assert_eq!(found.len(), 1);
         assert!(files.search(" ", 20).is_empty());
+    }
+
+    #[test]
+    fn recursive_search_respects_the_show_hidden_setting() {
+        let (home, trash) = sandbox("search-hidden");
+        std::fs::write(home.join(".private-marker"), "hidden").unwrap();
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.search("private-marker", 100).is_empty());
+        files.tab_mut().show_hidden = true;
+        let matches = files.search("private-marker", 100);
+        assert_eq!(matches.len(), 1);
+        assert!(matches[0].hidden);
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[cfg(unix)]
