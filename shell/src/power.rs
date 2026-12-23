@@ -884,8 +884,14 @@ impl Power {
             if self.support.brightnessctl {
                 self.run_command(JobKind::Profile, "Dimming the display".into(), "brightnessctl", &["set", &format!("{target}%")]);
                 self.dimmed = true;
-            } else if let Some(device) = crate::backlight::writable_device() {
-                match crate::backlight::set_percent(target) {
+            } else if self.support.sysfs_backlight {
+                let runner = self.runner.clone();
+                match crate::backlight::set_percent_with(
+                    std::path::Path::new("/sys/class/backlight"),
+                    target,
+                    |path| runner.can_write_file(path),
+                    |path, value| runner.write_file(path, value),
+                ) {
                     Ok(updated) => {
                         self.display.backlight = Some(updated.name);
                         self.display.brightness = Some(updated.current);
@@ -896,7 +902,6 @@ impl Power {
                         self.notice = Some(format!("Automatic dimming could not change the backlight: {error}"));
                     }
                 }
-                let _ = device;
             } else {
                 self.notice = Some("Automatic dimming is unavailable because this user cannot write to the kernel backlight.".into());
             }
@@ -916,7 +921,13 @@ impl Power {
             if self.support.brightnessctl {
                 self.run_command(JobKind::Profile, "Restoring brightness".into(), "brightnessctl", &["set", &saved.to_string()]);
             } else {
-                match crate::backlight::set_raw(saved) {
+                let runner = self.runner.clone();
+                match crate::backlight::set_raw_with(
+                    std::path::Path::new("/sys/class/backlight"),
+                    saved,
+                    |path| runner.can_write_file(path),
+                    |path, value| runner.write_file(path, value),
+                ) {
                     Ok(device) => {
                         self.display.brightness = Some(device.current);
                         self.display.max_brightness = Some(device.maximum);
@@ -939,7 +950,13 @@ impl Power {
             self.notice = Some("This screen's brightness can't be changed from AetherOS. No usable brightnessctl device or writable kernel backlight was found.".into());
             return false;
         }
-        match crate::backlight::set_percent(percent) {
+        let runner = self.runner.clone();
+        match crate::backlight::set_percent_with(
+            std::path::Path::new("/sys/class/backlight"),
+            percent,
+            |path| runner.can_write_file(path),
+            |path, value| runner.write_file(path, value),
+        ) {
             Ok(device) => {
                 self.display.backlight = Some(device.name);
                 self.display.brightness = Some(device.current);
@@ -1272,7 +1289,10 @@ fn collect(runner: &dyn Runner) -> Snapshot {
     snapshot.support.brightnessctl = out(runner, "brightnessctl", &["-m"])
         .and_then(|output| crate::backlight::parse_brightnessctl_percent(&output.stdout))
         .is_some();
-    snapshot.support.sysfs_backlight = crate::backlight::has_writable_device();
+    snapshot.support.sysfs_backlight = crate::backlight::discover_with(
+        std::path::Path::new("/sys/class/backlight"),
+        |path| runner.can_write_file(path),
+    ).is_some_and(|device| device.writable);
     snapshot.support.systemd = out(runner, "systemctl", &["--version"]).is_some();
 
     let source = read_source(runner);
