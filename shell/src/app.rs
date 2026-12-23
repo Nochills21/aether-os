@@ -437,6 +437,7 @@ pub struct ShellCore {
     pub focus: Focus,
     pub reduced_motion: bool,
     pub night_light: bool,
+    pub night_light_controller: crate::night_light::Controller,
     pub text_scale: f32,
     pub pixels_per_point: f32,
     pub workspace: usize,
@@ -687,6 +688,7 @@ impl ShellCore {
             focus: Focus::default(),
             reduced_motion: reduced,
             night_light: saved.night_light,
+            night_light_controller: crate::night_light::Controller::default(),
             text_scale: 1.0,
             pixels_per_point: 1.0,
             workspace: 0,
@@ -908,7 +910,7 @@ impl ShellCore {
         // exists. If the compositor/backend cannot do it, clear the saved
         // switch rather than showing a state that was never applied.
         if core.night_light {
-            if let Err(why) = crate::night_light::set(true) {
+            if let Err(why) = core.night_light_controller.set(true) {
                 eprintln!("night light: could not restore saved setting: {why}");
                 core.night_light = false;
                 core.prefs.night_light = false;
@@ -2998,7 +3000,7 @@ impl ShellCore {
             }
             Cmd::ToggleNightLight => {
                 let enabled = !self.night_light;
-                match crate::night_light::set(enabled) {
+                match self.night_light_controller.set(enabled) {
                     Ok(()) => {
                         self.night_light = enabled;
                         self.prefs.night_light = enabled;
@@ -3116,7 +3118,7 @@ impl ShellCore {
                 self.text_scale = 1.0;
                 self.reduced_motion = false;
                 let night_light_error = if self.night_light {
-                    match crate::night_light::set(false) {
+                    match self.night_light_controller.set(false) {
                         Ok(()) => {
                             self.night_light = false;
                             self.prefs.night_light = false;
