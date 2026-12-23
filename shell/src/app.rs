@@ -3424,8 +3424,11 @@ impl ShellCore {
             }
             Cmd::ClipboardCopyText(text) => match crate::clipboard::Clipboard::write_platform(&text) {
                 Ok(()) => {
-                    self.clipboard.admit(&text, "hub");
-                    self.toast = Some(("Copied to the clipboard.".into(), Instant::now()));
+                    let message = match self.clipboard.admit(&text, "hub") {
+                        Ok(_) => "Copied to the clipboard.".to_string(),
+                        Err(refusal) => format!("Copied. {}", refusal.reason()),
+                    };
+                    self.toast = Some((message, Instant::now()));
                 }
                 Err(why) => {
                     self.toast = Some((why, Instant::now()));
