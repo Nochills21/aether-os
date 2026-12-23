@@ -961,6 +961,25 @@ impl Support {
     }
 }
 
+fn profile_roots(home: &Path, binary: Option<&str>) -> Vec<PathBuf> {
+    let name = binary
+        .and_then(|path| Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    match name {
+        "zen" | "zen-bin" | "zen-lite" => vec![
+            home.join(".zen"),
+            home.join(".var/app/app.zen_browser.zen/.zen"),
+            home.join(".var/app/app.zen_browser.zen/.mozilla/firefox"),
+        ],
+        "firefox" | "firefox-esr" | "firefox-bin" => vec![
+            home.join(".mozilla/firefox"),
+            home.join(".var/app/org.mozilla.firefox/.mozilla/firefox"),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or("").trim().to_string()
 }
@@ -1001,12 +1020,7 @@ pub fn collect_support(runner: &dyn Runner) -> Support {
     }
 
     let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/"));
-    let roots = [
-        home.join(".zen"),
-        home.join(".mozilla/firefox"),
-        home.join(".var/app/app.zen_browser.zen/.zen"),
-        home.join(".var/app/app.zen_browser.zen/.mozilla/firefox"),
-    ];
+    let roots = profile_roots(&home, support.binary.as_deref());
     support.profile = roots.iter().find_map(|root| find_profile(root));
 
     if let Some(profile) = support.profile.clone() {

@@ -1,7 +1,7 @@
 //! Scripted runner, demo state and the Zen-Lite self-test.
 //!
-//! The runner is the same shape as the one the rest of the shell uses, so the
-//! browser engine is exercised with no machine, no Gecko and no network.
+//! The runner is the same shape as the one the rest of the shell uses, so
+//! Aether's external-browser state and policy are exercised with no Gecko or network.
 
 use super::*;
 use crate::store::{RunOutput, Runner};
@@ -295,7 +295,7 @@ pub fn self_test() -> i32 {
     // Launch plans.
     let support = demo_support();
     let plan = launch_plan(&support, "https://example.org", false).expect("plan");
-    check!("launch uses the binary path", plan.program == "/usr/bin/zen-lite");
+    check!("launch uses the detected external browser path", plan.program == "/usr/bin/firefox-esr");
     check!("launch passes the URL as one argument", plan.args == vec!["https://example.org".to_string()]);
     check!("private launch uses the private flag", launch_plan(&support, "https://example.org", true).unwrap().args[0] == "--private-window");
     check!("no shell is used", !plan.display().contains("sh -c") && !plan.display().contains("&&"));
@@ -317,6 +317,15 @@ pub fn self_test() -> i32 {
     check!("unclean session is detected", !crashed.clean);
     check!("unknown session is empty", load_from(&dir.join("missing.json")).tabs.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
+
+    // Profile discovery must follow the selected browser, never a leftover profile
+    // from another installation.
+    let profile_home = Path::new("/home/profile-test");
+    let firefox_roots = profile_roots(profile_home, Some("/usr/bin/firefox-esr"));
+    let zen_roots = profile_roots(profile_home, Some("/opt/zen/zen"));
+    check!("Firefox only probes Firefox profile roots", firefox_roots.first() == Some(&profile_home.join(".mozilla/firefox")) && !firefox_roots.iter().any(|root| root == &profile_home.join(".zen")));
+    check!("Zen only probes Zen profile roots", zen_roots.first() == Some(&profile_home.join(".zen")) && !zen_roots.iter().any(|root| root == &profile_home.join(".mozilla/firefox")));
+    check!("no browser means no profile probing", profile_roots(profile_home, None).is_empty());
 
     // Support parsing.
     check!("sandbox level is read", demo_support().sandbox_label().contains("level 8"));
