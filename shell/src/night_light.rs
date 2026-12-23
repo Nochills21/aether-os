@@ -13,11 +13,16 @@ use std::time::Duration;
 pub struct Controller {
     child: Option<Child>,
     stderr_rx: Option<Receiver<String>>,
+    pid_file: std::path::PathBuf,
 }
 
 impl Default for Controller {
     fn default() -> Self {
-        Self { child: None, stderr_rx: None }
+        let pid_file = pid_file_path();
+        // shell-loop can relaunch the shell after a panic/kill. Recover the
+        // previous session's helper before requesting gamma control again.
+        cleanup_orphan(&pid_file);
+        Self { child: None, stderr_rx: None, pid_file }
     }
 }
 
@@ -84,6 +89,23 @@ impl Controller {
             return Err(format!("the compositor cannot apply output gamma: {messages}"));
         }
 
+        if let Some(parent) = self.pid_file.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("could not prepare night-light runtime state: {error}"));
+            }
+        }
+        if let Err(error) = std::fs::write(&self.pid_file, child.id().to_string()) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("could not record night-light process ownership: {error}"));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.pid_file, std::fs::Permissions::from_mode(0o600));
+        }
         self.child = Some(child);
         self.stderr_rx = Some(rx);
         Ok(())
@@ -107,11 +129,13 @@ impl Controller {
             Ok(Some(status)) => {
                 self.child = None;
                 self.stderr_rx = None;
+                let _ = std::fs::remove_file(&self.pid_file);
                 Err(format_exit(status.to_string(), &messages))
             }
             Err(error) => {
                 self.child = None;
                 self.stderr_rx = None;
+                let _ = std::fs::remove_file(&self.pid_file);
                 Err(format!("could not inspect gammastep: {error}"))
             }
         }
@@ -120,17 +144,20 @@ impl Controller {
     fn disable(&mut self) -> Result<(), String> {
         let Some(mut child) = self.child.take() else {
             self.stderr_rx = None;
+            let _ = std::fs::remove_file(&self.pid_file);
             return Ok(());
         };
         match child.try_wait() {
             Ok(Some(_)) => {
                 self.stderr_rx = None;
+                let _ = std::fs::remove_file(&self.pid_file);
                 Ok(())
             }
             Ok(None) => {
                 child.kill().map_err(|error| format!("could not stop night light: {error}"))?;
                 child.wait().map_err(|error| format!("could not restore display colours: {error}"))?;
                 self.stderr_rx = None;
+                let _ = std::fs::remove_file(&self.pid_file);
                 Ok(())
             }
             Err(error) => Err(format!("could not inspect night-light process: {error}")),
@@ -144,6 +171,57 @@ impl Drop for Controller {
             let _ = child.kill();
             let _ = child.wait();
         }
+        let _ = std::fs::remove_file(&self.pid_file);
+    }
+}
+
+fn pid_file_path() -> std::path::PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir())
+        .join("aether-night-light.pid")
+}
+
+/// Clean only the process recorded by this Aether session. Never kill by name:
+/// another application may legitimately be using gammastep on the same user.
+fn cleanup_orphan(pid_file: &std::path::Path) {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(text) = std::fs::read_to_string(pid_file) else {
+            return;
+        };
+        let Ok(pid) = text.trim().parse::<u32>() else {
+            let _ = std::fs::remove_file(pid_file);
+            return;
+        };
+        if pid <= 1 {
+            let _ = std::fs::remove_file(pid_file);
+            return;
+        }
+        let process_exe = || std::fs::read_link(format!("/proc/{pid}/exe")).ok();
+        if process_exe().as_deref().and_then(std::path::Path::file_name) != Some(std::ffi::OsStr::new("gammastep")) {
+            let _ = std::fs::remove_file(pid_file);
+            return;
+        }
+        let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(50));
+            if process_exe().is_none() {
+                let _ = std::fs::remove_file(pid_file);
+                return;
+            }
+        }
+        // A stale helper must not hold the compositor's exclusive gamma
+        // control forever. Recheck the executable before sending SIGKILL in
+        // case the PID was recycled while we waited.
+        if process_exe().as_deref().and_then(std::path::Path::file_name) == Some(std::ffi::OsStr::new("gammastep")) {
+            let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+        }
+        let _ = std::fs::remove_file(pid_file);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = std::fs::remove_file(pid_file);
     }
 }
 
@@ -191,8 +269,10 @@ mod tests {
 
     #[test]
     fn unsupported_output_messages_are_not_reported_as_success() {
-        let warning = "Warning: Zero outputs support gamma adjustment.";
-        assert!(warning.to_ascii_lowercase().contains("zero outputs support gamma adjustment"));
+        assert!(gamma_failure("Warning: Zero outputs support gamma adjustment."));
+        assert!(gamma_failure("Warning: 1/1 output(s) do not support gamma adjustment."));
+        assert!(gamma_failure("Could not connect to Wayland display."));
+        assert!(!gamma_failure("Using method wayland, location 0:0."));
     }
 
     #[test]
