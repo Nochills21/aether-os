@@ -33,6 +33,7 @@ works.
 | V8 | App icons and shared surfaces were over-treated with jewel gradients, bloom and glass | Solid-first surfaces, glyph-only app icons with app-specific colours, globe browser icon, two-piece setup/boot branding and restored Aether mark committed; screenshot review pending | `shell/src/icons.rs`, `shell/src/materials.rs`, `design/materials.toml`, `shell/src/app.rs`, `build/live/config/bootloaders/splash.svg` |
 | V9 | Zen-Lite's own tab model is not synchronized with the external Gecko browser; the image installs Firefox ESR, not a built Zen fork | Discovered; real engine integration remains open | `docs/ZEN_LITE.md`, `shell/src/browser.rs`, image package list |
 | V10 | Brightness controls did not expose the Zenbook's AMD backlight through brightnessctl | Source-level sysfs fallback and runner-safe write path implemented; clean ISO and physical ASUS validation pending | `shell/src/backlight.rs`, `shell/src/display_audio.rs`, `shell/src/power.rs` |
+| V11 | Minimal labwc session did not explicitly start the per-user PipeWire/WirePlumber graph, and the shell quick-volume path did not read back system volume on startup | Session now starts the PipeWire sockets/WirePlumber, checks `pactl info`, reads the real sink level and verifies writes; clean ISO and hardware playback/volume verification pending | `build/live/config/includes.chroot/usr/bin/aether-session`, `shell/src/app.rs`, `shell/src/audio_center.rs` |
 
 
 ## Known limitations (Deferred)
