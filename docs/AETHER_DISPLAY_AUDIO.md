@@ -38,7 +38,7 @@ services behind the controls.
 | Device profiles and channels | `pactl list cards` | `pactl set-card-profile` |
 | Graph sample rate | `pw-metadata -n settings 0 clock.rate` | `pw-metadata -n settings 0 clock.rate <rate>` |
 | Bluetooth devices | `bluetoothctl devices Paired` | `bluetoothctl connect <mac>` |
-| Night light | the Aether compositor overlay | drawn by this shell, not a gamma tool |
+| Night light | wlroots `wlr-gamma-control-unstable-v1` via `gammastep` | `gammastep -m wayland -P -O 4000`; `gammastep -m wayland -x` restores the output |
 
 The interface is `pactl` because PipeWire ships the PulseAudio-compatible
 interface as its stable, scriptable surface; the window reports the server line
@@ -93,9 +93,14 @@ identifier.
 - **Brightness** is the panel backlight, read back from `brightnessctl -m` and
   written with `brightnessctl set`. It is explicitly separated from colour
   temperature.
-- **Night light** is a warm tint drawn by the Aether compositor, not a gamma or
-  ICC change. It is the same switch as the Control Center's, and it is honest
-  about not altering screenshots or video colour.
+- **Night light** changes the output gamma through `gammastep` and the
+  wlroots `wlr-gamma-control-unstable-v1` protocol. It affects the whole output,
+  including other application windows, rather than painting an overlay over the
+  Aether shell. The setting is persisted and reapplied at session start. If
+  `gammastep` is missing or the compositor does not expose gamma control, the
+  switch remains off and Aether reports the failure instead of faking success.
+  Gamma adjustments can be reset by the compositor or display stack; disabling
+  Night light explicitly restores the original output ramp.
 - **Adaptive brightness** appears only when both an ambient light sensor is
   present under `/sys/bus/iio/devices` and the desktop exposes
   `ambient-enabled`; the toggle writes that key. Aether does not poll the sensor
