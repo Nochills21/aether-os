@@ -49,7 +49,7 @@ pub enum Icon {
     Image,
     Download,
     Music,
-    /// Compass: the Zen-Lite web browser.
+    /// Compass: Aether Browser.
     Globe,
     Tasks,
     Calendar,
