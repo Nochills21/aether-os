@@ -20,6 +20,8 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 pub struct WelcomeState {
     pub step: usize,
     pub name: String,
+    /// Avatar palette tile chosen during first-run account setup.
+    pub avatar: u8,
     pub password: String,
     pub password_confirm: String,
     /// Shown under the fields. Set only when a validation rule fails.
@@ -43,6 +45,7 @@ impl Default for WelcomeState {
             // This session already runs as an account, so the form starts
             // with the account name that exists instead of a blank that fails.
             name: live_account(),
+            avatar: 0,
             password: String::new(),
             password_confirm: String::new(),
             error: None,
@@ -409,19 +412,26 @@ pub struct Context {
 /// The account manager owns the name, the password digest and the avatar; the
 /// system password (live image or PAM) stays with `apply_account`. A second
 /// run of the wizard updates the same account instead of adding another.
-pub fn register_account(accounts: &mut crate::accounts::Accounts, name: &str, password: &str) -> Result<(), String> {
+pub fn register_account(accounts: &mut crate::accounts::Accounts, name: &str, password: &str, avatar: u8) -> Result<(), String> {
     match accounts.find_by_name(name) {
         Some(account) => {
             let id = account.id.clone();
             if accounts.verify(&id, password).is_ok() {
+                accounts.set_avatar(&id, avatar);
                 Ok(())
             } else {
                 // `apply_account` has already verified or set the system
                 // password; keep the local profile digest in step.
-                accounts.sync_verified_password(&id, password)
+                accounts.sync_verified_password(&id, password)?;
+                accounts.set_avatar(&id, avatar);
+                Ok(())
             }
         }
-        None => accounts.create(name, password).map(|_| ()),
+        None => {
+            let account = accounts.create(name, password)?;
+            accounts.set_avatar(&account.id, avatar);
+            Ok(())
+        }
     }
 }
 
@@ -533,7 +543,7 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
                 cmds.push(Cmd::Desktop(DesktopCmd::Scale(if pick == 0 { None } else { Some(crate::prefs::SCALE_STEPS[pick - 1]) })));
             }
         }
-        2 => submit_with_enter = account_fields(state, theme, ty, ui, &painter, screen),
+        2 => submit_with_enter = account_fields(state, theme, ty, ui, focus, &painter, screen),
         3 => wifi_step(state, theme, ty, ui, &painter, focus, cmds, info, network, left, right, top, next_button_rect(screen, step).top() - 12.0),
         _ => {
             let keys = [("Super", "Open applications and search"), ("Super + L", "Lock the screen"), ("Alt + Tab", "Switch windows"), ("Super + Left / Right", "Put a window on half the screen")];
@@ -585,7 +595,7 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
                     return Err("The two passwords do not match.".into());
                 }
                 apply_account(&state.name, &state.password)?;
-                register_account(accounts, state.name.trim(), &state.password)
+                register_account(accounts, state.name.trim(), &state.password, state.avatar)
             });
             match checked {
                 Ok(()) => {
@@ -617,8 +627,32 @@ pub fn draw(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, foc
 }
 
 /// The account step's three fields. Returns true when Enter asks to continue.
-fn account_fields(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, painter: &egui::Painter, screen: Rect) -> bool {
+fn account_fields(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut Ui, focus: &mut Focus, painter: &egui::Painter, screen: Rect) -> bool {
     let labels = labels_for_step(2);
+    // Keep the three form fields at their normal heights; the six avatar
+    // choices sit beside the name field instead of pushing the password fields.
+    let name_rect = field_rect(screen, 0);
+    let picker_w = 190.0_f32.min(name_rect.width() * 0.42);
+    let picker_left = name_rect.right() - picker_w;
+    let name_width = (name_rect.width() - picker_w - 12.0).max(140.0);
+    painter.text(Pos2::new(picker_left, name_rect.top() - 6.0), Align2::LEFT_BOTTOM, "Avatar", ty.medium(ty.meta), theme.colors.text_secondary());
+    let gap = 6.0;
+    let cell = (picker_w - gap * (crate::accounts::AVATAR_TILES as f32 - 1.0)) / crate::accounts::AVATAR_TILES as f32;
+    let size = cell.min(name_rect.height()).clamp(18.0, 30.0);
+    for tile in 0..crate::accounts::AVATAR_TILES as u8 {
+        let rect = Rect::from_center_size(
+            Pos2::new(picker_left + cell * 0.5 + tile as f32 * (cell + gap), name_rect.center().y),
+            Vec2::splat(size),
+        );
+        let response = ui.interact(rect, egui::Id::new(("welcome-avatar", tile)), Sense::click());
+        let focused = focus.register(response.id, rect);
+        let chosen = state.avatar == tile;
+        let preview = crate::accounts::avatar_preview(&state.name, tile);
+        crate::screens::accounts::draw_avatar(painter, theme, ty, rect, Some(&preview), chosen || focused);
+        if widgets::activated(ui.ctx(), &response, focused) {
+            state.avatar = tile;
+        }
+    }
     let ids: Vec<egui::Id> = labels.iter().map(|(label, _, _)| egui::Id::new(("welcome-field", *label))).collect();
     let mut typed = false;
     let mut focused_index: Option<usize> = None;
@@ -647,7 +681,12 @@ fn account_fields(state: &mut WelcomeState, theme: &Theme, ty: &Type, ui: &mut U
     }
     let mut values: Vec<&mut String> = vec![&mut state.name, &mut state.password, &mut state.password_confirm];
     for (index, ((label, hint, secret), value)) in labels.iter().zip(values.iter_mut()).enumerate() {
-        let rect = field_rect(screen, index);
+        let full = field_rect(screen, index);
+        let rect = if index == 0 {
+            Rect::from_min_size(full.min, Vec2::new(name_width, full.height()))
+        } else {
+            full
+        };
         let radius = theme.radii().component("input");
         painter.text(Pos2::new(rect.left(), rect.top() - 6.0), Align2::LEFT_BOTTOM, *label, ty.medium(ty.meta), theme.colors.text_secondary());
         painter.rect_filled(rect, radius, theme.colors.surface(0));
