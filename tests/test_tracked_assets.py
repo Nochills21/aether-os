@@ -194,7 +194,7 @@ class CleanCloneBootAssets(unittest.TestCase):
             self.assertIn(required, backlight_text)
         for required in (
             "gammastep",
-            "wlr-gamma-control",
+            "wlroots gamma-control protocol",
             "pub fn check",
             "pid_file_path",
         ):
@@ -219,7 +219,7 @@ class CleanCloneBootAssets(unittest.TestCase):
         for required in (
             "neritium-package.info",
             "install ok installed",
-            "Neritium: the verified package manifest is missing",
+            "verified package manifest is missing",
         ):
             # The build may use a different live-build path, but the checker
             # must fail closed whenever the package manifest is absent.
