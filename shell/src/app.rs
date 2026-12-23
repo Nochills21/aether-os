@@ -3133,6 +3133,7 @@ impl ShellCore {
                     self.theme = fresh.with_mode(mode);
                 }
                 self.dialog = None;
+                self.save_state();
                 let message = night_light_error
                     .map(|why| format!("Appearance reset, but night light could not be disabled: {why}"))
                     .unwrap_or_else(|| "Appearance reset to the defaults".into());
@@ -7271,6 +7272,14 @@ impl eframe::App for Shell {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.core.night_light {
+            if let Err(why) = self.core.night_light_controller.check() {
+                self.core.night_light = false;
+                self.core.prefs.night_light = false;
+                self.core.save_state();
+                self.core.toast = Some((format!("Night light stopped: {why}"), Instant::now()));
+            }
+        }
         self.core.poll_clipboard(ctx);
         self.core.draw(ctx);
         if let Some(path) = self.core.args.capture.clone() {
