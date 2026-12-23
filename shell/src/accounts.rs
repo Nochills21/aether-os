@@ -96,6 +96,17 @@ impl Account {
     }
 }
 
+/// A password-free account record for drawing a chosen avatar before
+/// the account exists. It is never inserted into or saved by the account store.
+pub fn avatar_preview(name: &str, tile: u8) -> Account {
+    Account {
+        name: name.to_string(),
+        glyph: first_letter(name),
+        avatar: tile % AVATAR_TILES as u8,
+        ..Account::default()
+    }
+}
+
 fn first_letter(name: &str) -> String {
     name.trim()
         .chars()
