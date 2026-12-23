@@ -61,6 +61,7 @@ mod gaming;
 mod groups;
 mod management;
 mod network;
+mod night_light;
 mod notifications;
 mod observability;
 mod palette;
