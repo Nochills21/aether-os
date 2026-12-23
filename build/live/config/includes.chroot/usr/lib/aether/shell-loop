@@ -5,10 +5,49 @@
 # /usr/bin/aether-session then reports why.
 set -u
 crashes=0
+
+# The shell owns the gammastep child while it is alive. If it aborts or is
+# killed, this supervisor removes the helper before restarting the shell.
+# The pid file is per user session and is checked against /proc before a signal.
+cleanup_night_light() {
+    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        pid_file="$XDG_RUNTIME_DIR/aether-night-light.pid"
+    else
+        pid_file="${HOME:-/tmp}/.cache/aether/aether-night-light.pid"
+    fi
+    [ -r "$pid_file" ] || return 0
+    pid="$(cat "$pid_file" 2>/dev/null || true)"
+    case "$pid" in
+        ''|*[!0-9]*) rm -f "$pid_file"; return 0 ;;
+    esac
+    exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+    case "$exe" in
+        */gammastep|*/gammastep\ \(deleted\))
+            kill -TERM "$pid" 2>/dev/null || true
+            tries=0
+            while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 15 ]; do
+                sleep 0.1
+                tries=$((tries + 1))
+            done
+            if kill -0 "$pid" 2>/dev/null; then
+                # Recheck identity immediately before escalation in case the
+                # original process exited and the PID was reused.
+                exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+                case "$exe" in
+                    */gammastep|*/gammastep\ \(deleted\)) kill -KILL "$pid" 2>/dev/null || true ;;
+                esac
+            fi
+            ;;
+    esac
+    rm -f "$pid_file"
+}
+trap cleanup_night_light EXIT
+
 while :; do
     started=$(date +%s)
     /usr/bin/aether-shell --tokens /etc/aether/theme.toml
     status=$?
+    cleanup_night_light
     if [ "$status" -eq 0 ]; then
         exit 0
     fi
