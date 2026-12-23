@@ -26,7 +26,7 @@ ISO's end-to-end test covers those.
 | Displays & Audio | Screens, scale, outputs, volume. | In launcher; opens from the top-bar volume icon |
 | Aether Power | Battery, power profiles, what is using power. | In launcher; opens from the top-bar battery icon |
 | Aether Hardware | Devices and drivers, Bluetooth. | In launcher |
-| Aether Recovery | Snapshots and repair tools. | In launcher |
+| Aether Recovery | Read-only system diagnostics, independent backups and restores, plus recovery-boot tools. Snapshot creation and rollback are available only on supported Btrfs, NixOS or atomic foundations; the current ext4 image has no system-snapshot or A/B rollback support. | In launcher; ext4 snapshot rollback unavailable |
 | Aether AI | The on-device assistant. | In launcher |
 | Weather | Forecast for a chosen place (needs internet). | In launcher |
 | Aether Connect | Pairs with other AetherOS computers on the same network and sends files between them (`aether-connect` ships in the image). There is no phone app yet. | Brought back today |
