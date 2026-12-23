@@ -3294,7 +3294,12 @@ impl ShellCore {
                     Err(why) => self.toast = Some((why, Instant::now())),
                 }
             }
-            Cmd::Quit => std::process::exit(0),
+            Cmd::Quit => {
+                // std::process::exit skips Rust destructors, so stop the
+                // session-owned gamma helper explicitly before logging out.
+                let _ = self.night_light_controller.set(false);
+                std::process::exit(0);
+            }
             Cmd::OpenPath(path) => {
                 self.files.open_path(path);
                 self.handle(Cmd::Open(WindowId::Files));
