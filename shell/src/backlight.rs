@@ -7,6 +7,8 @@
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
@@ -169,8 +171,11 @@ pub fn set_raw_with(
 mod tests {
     use super::*;
 
+    static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(1);
+
     fn fixture() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("aether-backlight-{}", std::process::id()));
+        let sequence = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!("aether-backlight-{}-{sequence}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("acpi_video0")).unwrap();
         fs::create_dir_all(root.join("amdgpu_bl1")).unwrap();

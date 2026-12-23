@@ -1782,15 +1782,19 @@ fn missions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     let panel_height = 604.0_f32.min(h.screen.height() - 60.0);
     let panel_left = h.screen.center().x - panel_width / 2.0;
     let field_top = h.screen.center().y - panel_height / 2.0 + 68.0;
-    let field_center = Pos2::new(panel_left + 20.0 + 120.0, field_top + 15.0);
-    let create_center = Pos2::new(panel_left + 20.0 + 240.0 + 8.0 + 37.0, field_top + 15.0);
+    let field_center = h.rect_of(egui::Id::new("groups-name")).map(|rect| rect.center())
+        .unwrap_or_else(|| Pos2::new(panel_left + 20.0 + 120.0, field_top + 15.0));
+    let create_center = h.rect_of(egui::Id::new("groups-create")).map(|rect| rect.center())
+        .unwrap_or_else(|| Pos2::new(panel_left + 20.0 + 240.0 + 8.0 + 37.0, field_top + 15.0));
     h.click(field_center);
     h.settle(1);
     h.typed("Trip");
+    h.settle(1);
     h.click(create_center);
     h.settle(2);
     c.eq("typing a name and clicking Create makes a collection", h.core.groups.collections.len(), 1);
-    c.eq("the collection keeps the typed name", h.core.groups.collections[0].name.clone(), "Trip".to_string());
+    c.truth("the collection keeps the typed name", h.core.groups.collections.first().is_some_and(|collection| collection.name == "Trip"),
+        format!("collections {:?}", h.core.groups.collections.iter().map(|collection| &collection.name).collect::<Vec<_>>()));
 
     let files_key = WindowId::Files.key().to_string();
     let chip = h.rect_of(egui::Id::new(("group-open", &files_key))).expect("open window chip");
