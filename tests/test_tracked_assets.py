@@ -62,6 +62,10 @@ BUILD_INPUTS = [
     "shell/Cargo.lock",
     "shell/Cargo.toml",
     "shell/src/main.rs",
+    "shell/src/lib.rs",
+    "shell/src/backlight.rs",
+    "shell/src/night_light.rs",
+    "build/live/config/includes.chroot/usr/lib/aether/shell-loop",
     "tests/run-all.sh",
 ]
 BOOT_TEXT_FILES = REQUIRED_ASSETS + [
@@ -158,6 +162,71 @@ class CleanCloneBootAssets(unittest.TestCase):
             with open(os.path.join(self.export, rel), "rb") as handle:
                 data = handle.read()
             self.assertNotIn(b"\r\n", data, f"{rel} has CRLF in a clean clone")
+
+    def test_session_starts_and_verifies_real_audio_services(self):
+        session = os.path.join(
+            self.export,
+            "build/live/config/includes.chroot/usr/bin/aether-session",
+        )
+        with open(session, encoding="utf-8") as handle:
+            text = handle.read()
+        for required in (
+            "systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service",
+            "pactl info",
+            "audio ready:",
+            "PipeWire Pulse interface did not answer",
+        ):
+            self.assertIn(required, text)
+        self.assertNotIn("pactl set-sink-volume", text)
+
+    def test_brightness_and_night_light_backends_are_in_the_clean_export(self):
+        backlight = os.path.join(self.export, "shell/src/backlight.rs")
+        night_light = os.path.join(self.export, "shell/src/night_light.rs")
+        with open(backlight, encoding="utf-8") as handle:
+            backlight_text = handle.read()
+        with open(night_light, encoding="utf-8") as handle:
+            night_text = handle.read()
+        for required in (
+            "discover_writable_with",
+            "set_percent_with",
+            "parse_brightnessctl_percent",
+        ):
+            self.assertIn(required, backlight_text)
+        for required in (
+            "gammastep",
+            "wlr-gamma-control",
+            "pub fn check",
+            "pid_file_path",
+        ):
+            self.assertIn(required, night_text)
+
+    def test_neritium_release_is_pinned_and_verified_before_staging(self):
+        build = os.path.join(self.export, "scripts/build-iso.sh")
+        check = os.path.join(self.export, "scripts/check-iso.sh")
+        with open(build, encoding="utf-8") as handle:
+            build_text = handle.read()
+        with open(check, encoding="utf-8") as handle:
+            check_text = handle.read()
+        for required in (
+            'NERITIUM_VERSION="1.2.29"',
+            "Neritium-1.2.29.deb",
+            "5743d0599a81e01d5bc5c99342281654da5a09dd7ec22463401eb0c4c01dc0a0",
+            "sha256sum --check",
+            "dpkg-deb --field",
+            "config/packages.chroot",
+        ):
+            self.assertIn(required, build_text)
+        for required in (
+            "neritium-package.info",
+            "install ok installed",
+            "Neritium: the verified package manifest is missing",
+        ):
+            # The build may use a different live-build path, but the checker
+            # must fail closed whenever the package manifest is absent.
+            if required == "Neritium: the verified package manifest is missing":
+                self.assertIn("verified package manifest is missing", check_text)
+            else:
+                self.assertIn(required, check_text)
 
     def test_check_boot_assets_passes_in_clean_export(self):
         proc = subprocess.run(
