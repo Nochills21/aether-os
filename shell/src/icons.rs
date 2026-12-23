@@ -1,11 +1,10 @@
 //! Aether's owned icon language.
 //!
-//! System glyphs are drawn on one 24 x 24 optical grid with a single stroke
-//! weight, rounded caps and joins, and consistent margins. Application icons
-//! use the same grid on an Aether jewel tile: a deep-toned face derived from
-//! the decorative `app-*` tokens, a top sheen, crisp edge light, a small
-//! offset shadow and one unique emblem per application. No icon pack and no
-//! image assets are involved.
+//! System and application glyphs use a shared 24 x 24 optical grid with a
+//! consistent stroke weight, rounded caps and joins. Each application keeps
+//! its own recognizable symbol and accent colour; icons are not placed inside
+//! generic glass or jewel squares. No icon pack or external image assets are
+//! required.
 
 use crate::tokens::Theme;
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2};
@@ -149,44 +148,34 @@ pub fn app_icon(key: &str, fallback: Icon) -> Icon {
     }
 }
 
-/// Decorative tile colour for an application icon. Text and state never use
-/// these tokens.
+/// Accent ink for each application. The glyph itself carries the identity;
+/// there is no generic square or glass treatment behind it.
 pub fn app_color(theme: &Theme, key: &str) -> Color32 {
     match key {
-        "home" | "files" | "files-tab" | "documents" | "dev" | "spaces" | "store" | "weather" => theme.colors.get("app-blue"),
+        "home" | "files" | "files-tab" | "documents" => theme.colors.get("app-blue"),
         "downloads" | "network" | "connect" | "activity" | "timeline" => theme.colors.get("app-teal"),
-        "browser" | "assistant" | "skills" | "hub" | "music" => theme.colors.get("app-violet"),
+        "browser" => theme.colors.get("app-violet"),
+        "assistant" | "skills" | "hub" => theme.colors.accent(),
         "display" | "hardware" | "builder" => theme.colors.get("app-amber"),
         "recovery" | "gaming" | "calendar" | "pictures" => theme.colors.get("app-rose"),
         "monitor" | "power" | "tasky" | "organization" => theme.colors.get("app-green"),
-        "settings" | "terminal" | "apps" | "trash" => theme.colors.surface(4),
+        "settings" | "terminal" | "apps" | "trash" => theme.colors.text_primary(),
+        "store" => theme.colors.get("app-blue"),
+        "music" => theme.colors.get("app-violet"),
         _ => theme.colors.accent(),
     }
 }
 
-/// Ink on an application tile: white on the deep jewel face, primary text on
-/// the dark terminal/apps face; the lavender Apps tile uses the accent dots.
-pub fn app_ink(theme: &Theme, key: &str) -> Color32 {
-    match key {
-        "apps" => theme.colors.accent(),
-        "settings" | "terminal" | "trash" => theme.colors.text_primary(),
-        _ => theme.colors.on_accent(),
-    }
-}
-
-/// A flat, app-specific tile. Shape, silhouette and colour do the recognition;
-/// the icon is not dressed up as a glass object. Shared by launcher, dock and
-/// desktop shortcuts so an application has one consistent identity.
-pub fn app_tile(p: &Painter, theme: &Theme, rect: Rect, glyph: Icon, key: &str, radius: f32, glyph_size: f32) {
+/// Retained as the shared app-icon entry point so launcher, dock, desktop
+/// shortcuts and window titles all draw the same distinctive glyph.
+pub fn app_tile(p: &Painter, theme: &Theme, rect: Rect, glyph: Icon, key: &str, _radius: f32, glyph_size: f32) {
     if rect.width() <= 0.0 || rect.height() <= 0.0 {
         return;
     }
-    let fill = app_color(theme, key);
-    let radius = radius.min(rect.width().min(rect.height()) * 0.28);
-    p.rect_filled(rect, radius, fill);
-    p.rect_stroke(rect, radius, Stroke::new(1.0, theme.colors.border_subtle().gamma_multiply(0.55)));
-    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(glyph_size.min(rect.width() * 0.68).min(rect.height() * 0.68)));
-    icon(p, icon_rect, app_icon(key, glyph), app_ink(theme, key));
+    let color = app_color(theme, key);
+    let size = glyph_size.min(rect.width() * 0.82).min(rect.height() * 0.82);
+    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(size));
+    icon(p, icon_rect, app_icon(key, glyph), color);
 }
 
 /// Draw one system or application emblem on the 24-unit optical grid.
