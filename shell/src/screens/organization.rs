@@ -94,15 +94,20 @@ fn header(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, body:
     widgets::icon(&painter, Rect::from_center_size(mark.center(), Vec2::splat(17.0)), Icon::Network, theme.colors.on_accent());
     painter.text(Pos2::new(body.left() + 64.0, body.top() + 15.0), Align2::LEFT_TOP, "Aether Organization", ty.semibold(ty.heading), theme.colors.text_primary());
     let subtitle = if state.mode.managed() {
-        format!("{} · {} mode · administration console", state.branding.org_name, state.mode.label())
+        format!("{} · {} policy preview · local only · not connected", state.branding.org_name, state.mode.label())
     } else {
-        "Personal mode · this device is not managed".to_string()
+        "Personal mode · local only · not enrolled".to_string()
     };
     painter.text(Pos2::new(body.left() + 64.0, body.top() + 37.0), Align2::LEFT_TOP, subtitle, ty.regular(ty.meta), theme.colors.text_secondary());
 
     let switcher = Rect::from_min_size(Pos2::new(body.right() - 24.0 - 300.0, body.top() + 16.0), Vec2::new(300.0, 26.0));
-    let actor = state.actor().map(|principal| format!("{} · {} · actions are audited", principal.name, principal.role.label())).unwrap_or_else(|| "No administrator account".into());
-    painter.text(Pos2::new(body.right() - 24.0, body.top() + 50.0), Align2::RIGHT_TOP, actor, ty.regular(ty.caption), theme.colors.text_tertiary());
+    painter.text(
+        Pos2::new(body.right() - 24.0, body.top() + 50.0),
+        Align2::RIGHT_TOP,
+        "LOCAL PREVIEW · NO REMOTE ACTIONS",
+        ty.medium(ty.caption),
+        theme.colors.warning(),
+    );
     if let Some(chosen) = segmented(ui, theme, ty, focus, switcher, &["Personal", "School", "Enterprise"], Mode::ALL.iter().position(|mode| *mode == state.mode).unwrap_or(0), "org-mode") {
         if let Some(mode) = Mode::ALL.get(chosen).copied() {
             state.set_mode(mode);
@@ -174,13 +179,13 @@ fn rail_nav(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, rai
 
     let foot = Rect::from_min_size(Pos2::new(rail.left() + 20.0, rail.bottom() - 62.0), Vec2::new(rail.width() - 40.0, 44.0));
     painter.text(Pos2::new(foot.left(), foot.top()), Align2::LEFT_TOP, "ENDPOINT", ty.medium(ty.caption), theme.colors.text_tertiary());
-    let managed = state.mode.managed();
+    let preview = state.mode.managed();
     painter.text(
         Pos2::new(foot.left(), foot.top() + 16.0),
         Align2::LEFT_TOP,
-        if managed { "Managed by this organization" } else { "Unmanaged device" },
+        if preview { "Preview only · not enrolled" } else { "Unmanaged device" },
         ty.regular(ty.caption),
-        if managed { theme.colors.success() } else { theme.colors.text_secondary() },
+        if preview { theme.colors.warning() } else { theme.colors.text_secondary() },
     );
 }
 
@@ -202,9 +207,9 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     let stats_top = top + 54.0;
     let card_w = (width - 24.0) / 3.0;
     let stats = [
-        ("Devices enrolled", config(&total.to_string()), "In this organization", theme.colors.text_primary()),
-        ("Compliant", config(&compliant.to_string()), "Encryption, Secure Boot and checking in", theme.colors.success()),
-        ("Needs attention", config(&attention.to_string()), "Non-compliant or unreported facts", if attention > 0 { theme.colors.warning() } else { theme.colors.text_primary() }),
+        ("Saved device records", config(&total.to_string()), "Local records only · not enrolled", theme.colors.text_primary()),
+        ("Recorded compliant", config(&compliant.to_string()), "Calculated from saved device data", theme.colors.text_primary()),
+        ("Needs review", config(&attention.to_string()), "Local records needing attention", if attention > 0 { theme.colors.warning() } else { theme.colors.text_primary() }),
     ];
     for (index, (label, value, note, color)) in stats.iter().enumerate() {
         let rect = Rect::from_min_size(Pos2::new(left + index as f32 * (card_w + 12.0), stats_top), Vec2::new(card_w, 88.0));
@@ -223,25 +228,28 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     if !state.mode.managed() {
         let notice = Rect::from_min_size(Pos2::new(left, stats_top + 100.0), Vec2::new(width, 150.0));
         panel(&painter, theme, notice);
-        card_title(&painter, theme, ty, notice, "This device is not managed");
+        card_title(&painter, theme, ty, notice, "No management service is connected");
         painter.text(
             Pos2::new(notice.left() + 16.0, notice.top() + 44.0),
             Align2::LEFT_TOP,
-            "Personal mode has no organization, no enrollment, no policy cache and no administrator. Nothing on this",
+            "This build has no organization server or enrollment flow. No device data is sent to an administrator.",
             ty.regular(ty.meta),
             theme.colors.text_secondary(),
         );
         painter.text(
             Pos2::new(notice.left() + 16.0, notice.top() + 62.0),
             Align2::LEFT_TOP,
-            "device is reported anywhere, and Aether AI uses its personal capability set without organizational limits.",
+            "School and Enterprise options above are local policy previews only; they do not enroll or manage this device.",
             ty.regular(ty.meta),
             theme.colors.text_secondary(),
         );
-        let setup = Rect::from_min_size(Pos2::new(notice.left() + 16.0, notice.bottom() - 40.0), Vec2::new(180.0, 28.0));
-        if small_button(ui, theme, ty, focus, setup, "Set up an organization", ButtonKind::Primary) {
-            state.set_mode(Mode::School);
-        }
+        painter.text(
+            Pos2::new(notice.left() + 16.0, notice.bottom() - 28.0),
+            Align2::LEFT_TOP,
+            "Organization enrollment is not available in this build.",
+            ty.medium(ty.caption),
+            theme.colors.warning(),
+        );
         return;
     }
 
@@ -252,45 +260,32 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     // Deployment recommendation.
     let deploy = Rect::from_min_size(Pos2::new(left, body_top), Vec2::new(column, half * 0.52));
     panel(&painter, theme, deploy);
-    card_title(&painter, theme, ty, deploy, "Management server");
-    let facts = crate::organization::DeploymentFacts { seats: 1400, sites: 3, offline_hours: 12, requires_residency: true, has_it_staff: true };
-    let (recommendation, why) = crate::organization::recommend_deployment(&facts);
-    let mut y = deploy.top() + 44.0;
+    card_title(&painter, theme, ty, deploy, "Management connection");
     painter.text(
-        Pos2::new(deploy.left() + 16.0, y),
+        Pos2::new(deploy.left() + 16.0, deploy.top() + 46.0),
         Align2::LEFT_TOP,
-        format!("Recommended: {}", recommendation.label()),
-        ty.medium(ty.meta),
-        theme.colors.accent(),
+        "Not connected",
+        ty.semibold(ty.body),
+        theme.colors.warning(),
     );
-    y += 18.0;
-    painter.text(
-        Pos2::new(deploy.left() + 16.0, y),
-        Align2::LEFT_TOP,
-        format!("1,400 seats · {} sites · {} · TLS {}", facts.sites, if facts.requires_residency { "residency required" } else { "no residency constraint" }, if state.server.tls_pinned { "pinned" } else { "unpinned" }),
-        ty.regular(ty.caption),
-        theme.colors.text_tertiary(),
-    );
-    y += 16.0;
-    for line in wrap(&why, 62).iter().take(2) {
-        painter.text(Pos2::new(deploy.left() + 16.0, y), Align2::LEFT_TOP, line, ty.regular(ty.caption), theme.colors.text_secondary());
-        y += 15.0;
-    }
-    for issue in server_issues(&state.server).iter().take(2) {
+    let connection_note = "This build has no management transport. Enrollment, remote device actions, policy sync and app deployment are not sent to a server.";
+    let mut y = deploy.top() + 70.0;
+    for line in wrap(connection_note, 56).iter().take(4) {
         painter.text(
             Pos2::new(deploy.left() + 16.0, y),
             Align2::LEFT_TOP,
-            widgets::ellipsis(&painter, &format!("· {issue}"), ty.regular(ty.caption), deploy.width() - 32.0),
+            line,
             ty.regular(ty.caption),
-            theme.colors.warning(),
+            theme.colors.text_secondary(),
         );
         y += 15.0;
     }
+    let _ = server_issues(&state.server);
 
     // Offline cache.
     let cache = Rect::from_min_size(Pos2::new(left, body_top + half * 0.52 + 12.0), Vec2::new(column, half * 0.48 - 12.0));
     panel(&painter, theme, cache);
-    card_title(&painter, theme, ty, cache, "Offline policy cache");
+    card_title(&painter, theme, ty, cache, "Saved policy data · not synced");
     let health = cache_health(&state.offline, now());
     let decision = crate::organization::offline_decision(&state.offline, now());
     let (health_color, decision_text) = match decision {
@@ -317,7 +312,7 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     // Transparency: what the organization can and cannot see.
     let bounds = Rect::from_min_size(Pos2::new(left + column + 12.0, body_top), Vec2::new(column, half * 0.52));
     panel(&painter, theme, bounds);
-    card_title(&painter, theme, ty, bounds, "What this organization can see");
+    card_title(&painter, theme, ty, bounds, "Intended privacy boundaries");
     let mut y = bounds.top() + 42.0;
     for (line, allowed) in [
         ("Device compliance, policies and installed catalog apps", true),
@@ -339,7 +334,7 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     painter.text(
         Pos2::new(bounds.right() - 16.0, bounds.bottom() - 20.0),
         Align2::RIGHT_TOP,
-        if state.can(Permission::ManageOrganization) { "You are an owner or administrator" } else { "Restricted view" },
+        "Design target only · not enforced by a server",
         ty.regular(ty.caption),
         theme.colors.text_tertiary(),
     );
@@ -347,7 +342,7 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     // Branding, with validation that keeps Aether Flow readable.
     let brand = Rect::from_min_size(Pos2::new(left + column + 12.0, body_top + half * 0.52 + 12.0), Vec2::new(column, half * 0.48 - 12.0));
     panel(&painter, theme, brand);
-    card_title(&painter, theme, ty, brand, "Organization identity");
+    card_title(&painter, theme, ty, brand, "Local identity preview");
     let swatch = Rect::from_min_size(Pos2::new(brand.left() + 16.0, brand.top() + 42.0), Vec2::new(30.0, 30.0));
     let accent = crate::tokens::parse_hex(&state.branding.accent).unwrap_or_else(|| theme.colors.accent());
     painter.rect_filled(swatch, theme.radii().xs, accent);
@@ -361,7 +356,7 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
     painter.text(
         Pos2::new(swatch.right() + 10.0, brand.top() + 62.0),
         Align2::LEFT_TOP,
-        format!("{} · wallpaper {}", state.branding.accent, if state.branding.wallpaper.is_empty() { "default" } else { "custom" }),
+        format!("{} · saved on this computer only", state.branding.accent),
         ty.regular(ty.caption),
         theme.colors.text_tertiary(),
     );
