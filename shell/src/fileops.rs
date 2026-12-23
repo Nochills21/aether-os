@@ -114,6 +114,7 @@ pub enum UndoOp {
     Copy { created: PathBuf, from: PathBuf },
     Delete { name: String, trash: PathBuf, original: PathBuf },
     Rename { from: PathBuf, to: PathBuf },
+    Create { path: PathBuf },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -483,37 +484,47 @@ impl Files2 {
     pub fn undo(&mut self) -> Option<String> {
         let op = self.undo.pop()?;
         let result = match &op {
-            UndoOp::Move { from, to } => std::fs::rename(from, to),
+            UndoOp::Move { from, to } => rename_no_replace(from, to),
             UndoOp::Copy { created, .. } => remove_tree(created),
             UndoOp::Delete { trash, .. } => {
                 let name = trash.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 crate::trash::Trash::new(self.trash_dir.clone()).restore(&name).map(|_| ()).map_err(std::io::Error::other)
             }
-            UndoOp::Rename { from, to } => std::fs::rename(to, from),
+            UndoOp::Rename { from, to } => rename_no_replace(to, from),
+            UndoOp::Create { path } => std::fs::remove_dir(path),
         };
         match result {
             Ok(()) => {
                 self.redo.push(op);
                 Some("Undone.".into())
             }
-            Err(why) => Some(format!("Undo failed: {why}")),
+            Err(why) => {
+                // A failed undo remains available. Never discard history because
+                // a user recreated the original path or a copied item changed.
+                self.undo.push(op);
+                Some(format!("Undo failed: {why}"))
+            }
         }
     }
 
     pub fn redo(&mut self) -> Option<String> {
         let mut op = self.redo.pop()?;
         let result = match &mut op {
-            UndoOp::Move { from, to } => std::fs::rename(to, from),
-            UndoOp::Copy { created, from } => copy_item(from, created).map_err(|error| std::io::Error::other(error)),
+            UndoOp::Move { from, to } => rename_no_replace(to, from),
+            UndoOp::Copy { created, from } => copy_item(from, created).map_err(std::io::Error::other),
             UndoOp::Delete { trash, original, .. } => crate::trash::Trash::new(self.trash_dir.clone()).trash(original).map(|moved| *trash = moved).map_err(std::io::Error::other),
-            UndoOp::Rename { from, to } => std::fs::rename(from, to),
+            UndoOp::Rename { from, to } => rename_no_replace(from, to),
+            UndoOp::Create { path } => std::fs::create_dir(path),
         };
         match result {
             Ok(()) => {
                 self.undo.push(op);
                 Some("Redone.".into())
             }
-            Err(why) => Some(format!("Redo failed: {why}")),
+            Err(why) => {
+                self.redo.push(op);
+                Some(format!("Redo failed: {why}"))
+            }
         }
     }
 
@@ -523,10 +534,10 @@ impl Files2 {
             return Err("A name cannot be empty or contain a slash.".into());
         }
         let target = path.parent().ok_or_else(|| "That item has no parent folder.".to_string())?.join(name);
-        if target.exists() {
+        if std::fs::symlink_metadata(&target).is_ok() {
             return Err(format!("\"{name}\" already exists here."));
         }
-        std::fs::rename(path, &target).map_err(|error| format!("Could not rename: {error}"))?;
+        rename_no_replace(path, &target).map_err(|error| format!("Could not rename: {error}"))?;
         self.undo.push(UndoOp::Rename { from: path.to_path_buf(), to: target.clone() });
         self.redo.clear();
         Ok(target)
@@ -539,6 +550,8 @@ impl Files2 {
         }
         let target = self.tab().path.join(name);
         std::fs::create_dir(&target).map_err(|error| format!("Could not create the folder: {error}"))?;
+        self.undo.push(UndoOp::Create { path: target.clone() });
+        self.redo.clear();
         Ok(target)
     }
 
@@ -580,22 +593,46 @@ impl Files2 {
     }
 }
 
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+    }
+    std::fs::rename(from, to)
+}
+
 fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
-    if from.is_dir() {
-        std::fs::create_dir_all(to).map_err(|error| error.to_string())?;
-        for item in std::fs::read_dir(from).map_err(|error| error.to_string())?.flatten() {
+    let metadata = std::fs::symlink_metadata(from).map_err(|error| error.to_string())?;
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    if metadata.is_dir() {
+        std::fs::create_dir(to).map_err(|error| error.to_string())?;
+        for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
+            let item = item.map_err(|error| error.to_string())?;
             copy_item(&item.path(), &to.join(item.file_name()))?;
         }
         Ok(())
     } else {
-        std::fs::copy(from, to).map(|_| ()).map_err(|error| error.to_string())
+        let mut source = std::fs::File::open(from).map_err(|error| error.to_string())?;
+        let mut destination = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(to)
+            .map_err(|error| error.to_string())?;
+        std::io::copy(&mut source, &mut destination).map_err(|error| error.to_string())?;
+        Ok(())
     }
 }
 
 fn move_item(from: &Path, to: &Path) -> Result<(), String> {
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
     if std::fs::rename(from, to).is_ok() {
         return Ok(());
     }
+    // Cross-filesystem moves fall back to copy + remove, but the copy path
+    // uses create_new so it cannot overwrite a destination that appeared.
     copy_item(from, to)?;
     remove_tree(from).map_err(|error| error.to_string())
 }
@@ -719,6 +756,39 @@ mod tests {
         assert!(home.join("alpha.txt").exists());
         assert!(files.create_folder("notes").is_ok());
         assert!(files.create_folder("notes").is_err());
+    }
+
+    #[test]
+    fn failed_undo_keeps_the_record_and_never_overwrites_a_recreated_path() {
+        let (home, trash) = sandbox("undo-collision");
+        let mut files = Files2::new(home.clone(), trash);
+        let original = home.join("alpha.txt");
+        let renamed = files.rename(&original, "gamma.txt").unwrap();
+        std::fs::write(&original, "new file").unwrap();
+
+        let result = files.undo().unwrap();
+        assert!(result.contains("Undo failed"), "{result}");
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "new file");
+        assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "alpha");
+        assert_eq!(files.undo.len(), 1, "failed undo must remain available");
+
+        std::fs::remove_file(&original).unwrap();
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "alpha");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn created_folders_participate_in_undo_and_redo() {
+        let (home, trash) = sandbox("create-undo");
+        let mut files = Files2::new(home.clone(), trash);
+        let folder = files.create_folder("notes").unwrap();
+        assert!(folder.is_dir());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!folder.exists());
+        assert!(files.redo().unwrap().contains("Redone"));
+        assert!(folder.is_dir());
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[test]
