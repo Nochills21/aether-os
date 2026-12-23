@@ -167,7 +167,7 @@ const PS: &str = " 1234 firefox 31.5 4.2\n 4321 tracker-miner-fs 12.0 1.1\n  555
 fn add_laptop(runner: &ScriptRunner, percent: &str, status: &str, ac: &str) {
     runner.add("powerprofilesctl --version", 0, "1.5\n");
     runner.add("powerprofilesctl get", 0, "balanced\n");
-    runner.add("brightnessctl --version", 0, "brightnessctl 0.5.1\n");
+    runner.add("brightnessctl -m", 0, "intel_backlight,backlight,4800,40%,12000\n");
     runner.add("systemctl --version", 0, "systemd 255\n");
     runner.add("cat /sys/class/power_supply/AC/online", 0, ac);
     runner.add("cat /sys/class/power_supply/BAT0/capacity", 0, percent);
@@ -640,7 +640,7 @@ pub fn self_test() -> i32 {
                     || call.starts_with("sensors")
                     || call.starts_with("powerprofilesctl get")
                     || call.starts_with("powerprofilesctl --version")
-                    || call.starts_with("brightnessctl --version")
+                    || call.starts_with("brightnessctl -m")
                     || call.starts_with("systemctl --version")
                     || call.starts_with("powerprofilesctl set balanced")
             }),
@@ -668,7 +668,7 @@ pub fn demo_power() -> Power {
     power.source = Source::Battery;
     power.profile = Profile::Balanced;
     power.applied = Some(Profile::Balanced);
-    power.support = Support { power_profiles_daemon: true, brightnessctl: true, systemd: true };
+    power.support = Support { power_profiles_daemon: true, brightnessctl: true, sysfs_backlight: false, systemd: true };
     power.battery = Battery {
         present: true,
         percent: Some(68.0),
