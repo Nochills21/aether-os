@@ -12,7 +12,7 @@
 
 use crate::fonts::Type;
 use crate::organization::{
-    branding_issues, cache_health, effective_policy, idp_issues, now, server_issues,     AppState, Compliance, Mode, OfflineDecision, Organization, PendingAction, Permission, RemoteAction,
+    branding_issues, cache_health, effective_policy, idp_issues, now,     AppState, Compliance, Mode, OfflineDecision, Organization, PendingAction, Permission, RemoteAction,
     Section, Trust,
 };
 use crate::tokens::Theme;
@@ -280,8 +280,6 @@ fn overview(state: &mut Organization, theme: &Theme, ty: &Type, ui: &mut Ui, are
         );
         y += 15.0;
     }
-    let _ = server_issues(&state.server);
-
     // Offline cache.
     let cache = Rect::from_min_size(Pos2::new(left, body_top + half * 0.52 + 12.0), Vec2::new(column, half * 0.48 - 12.0));
     panel(&painter, theme, cache);
