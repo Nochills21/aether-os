@@ -2519,7 +2519,12 @@ fn execute(runner: &dyn Runner, change: &Change) -> Result<String, String> {
             let percent = (*percent).clamp(1, 100);
             match run_checked(runner, "brightnessctl", &["set", &format!("{percent}%")]) {
                 Ok(()) => Ok(format!("Brightness set to {percent}%")),
-                Err(command_error) => match crate::backlight::set_percent(percent) {
+                Err(command_error) => match crate::backlight::set_percent_with(
+                    std::path::Path::new("/sys/class/backlight"),
+                    percent,
+                    |path| runner.can_write_file(path),
+                    |path, value| runner.write_file(path, value),
+                ) {
                     Ok(device) => Ok(format!("Brightness set to {percent}% using the {} kernel backlight", device.name)),
                     Err(sysfs_error) => Err(format!("{command_error}; sysfs fallback: {sysfs_error}")),
                 },
@@ -2722,7 +2727,10 @@ fn collect(runner: &dyn Runner) -> Snapshot {
     // brightnessctl does not enumerate them. Fall back to the writable sysfs
     // class, and expose the slider only when that path can actually be opened.
     if !snapshot.support.brightness {
-        if let Some(device) = crate::backlight::discover() {
+        if let Some(device) = crate::backlight::discover_with(
+            std::path::Path::new("/sys/class/backlight"),
+            |path| runner.can_write_file(path),
+        ) {
             snapshot.brightness = Some(device.percent());
             snapshot.support.brightness = device.writable;
         }
