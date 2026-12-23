@@ -240,6 +240,8 @@ pub enum Cmd {
     AccountAvatar,
     AccountPref(String, String),
     Undo,
+    Redo,
+    FilesTrash(PathBuf),
     OpenPath(PathBuf),
     CopyPath(PathBuf),
     AskReset,
@@ -4927,9 +4929,18 @@ impl ShellCore {
             }
         } else if let Some(chord) = pressed_chord(ctx) {
             let text_focus = ctx.memory(|memory| memory.focused().is_some());
-            let terminal_focused = self.active == Some(WindowId::Terminal);
-            let app = if terminal_focused { Some(crate::shortcuts::App::Terminal) } else { None };
-            if let Some(action) = self.shortcuts.dispatch(&chord, app, text_focus) {
+            let app = match self.active {
+                Some(WindowId::Terminal) => Some(crate::shortcuts::App::Terminal),
+                Some(WindowId::Files | WindowId::FilesTab) => Some(crate::shortcuts::App::Files),
+                Some(WindowId::Browser) => Some(crate::shortcuts::App::Browser),
+                Some(WindowId::Assistant) => Some(crate::shortcuts::App::Assistant),
+                _ => None,
+            };
+            // Let text inputs keep their native editing shortcuts. Files
+            // history chords are active only when no text field owns focus.
+            let file_text_editing = text_focus && app == Some(crate::shortcuts::App::Files);
+            let action = if file_text_editing { None } else { self.shortcuts.dispatch(&chord, app, text_focus) };
+            if let Some(action) = action {
                 match action {
                     "palette" | "search" => cmds.push(Cmd::Palette(true)),
                     "launcher" => cmds.push(Cmd::OpenLauncher(!self.launcher_open)),
