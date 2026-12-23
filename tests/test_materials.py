@@ -1,10 +1,11 @@
-"""Aether Flow materials must stay a real, resolvable token system.
+"""AetherOS surfaces must stay a real, resolvable token system.
 
 Checks the spec file against itself and against design/theme.toml:
 1. the five documented materials and four rendering modes exist
 2. every material names theme colour tokens that exist, never hex
-3. opacity rises from clear to thick, and solid content stays opaque
-4. every material documents a fallback, border, blur and contrast floor
+3. application surfaces remain opaque and blur/reflection-free
+4. only small floating controls may use a near-opaque treatment
+5. every material documents a fallback, border, blur and contrast floor
 """
 
 import os
