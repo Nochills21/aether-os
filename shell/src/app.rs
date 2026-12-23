@@ -5078,25 +5078,7 @@ impl ShellCore {
                         let cx = screen.center().x;
                         let cy = screen.center().y;
                         let mark = Rect::from_center_size(Pos2::new(cx, cy - 58.0), Vec2::new(44.0, 40.0));
-                        painter.add(egui::Shape::convex_polygon(
-                            vec![
-                                Pos2::new(mark.left(), mark.bottom()),
-                                Pos2::new(mark.left() + mark.width() * 0.42, mark.top()),
-                                Pos2::new(mark.left() + mark.width() * 0.58, mark.top() + mark.height() * 0.24),
-                                Pos2::new(mark.left() + mark.width() * 0.40, mark.bottom()),
-                            ],
-                            self.theme.colors.accent(),
-                            Stroke::NONE,
-                        ));
-                        painter.add(egui::Shape::convex_polygon(
-                            vec![
-                                Pos2::new(mark.left() + mark.width() * 0.60, mark.bottom()),
-                                Pos2::new(mark.left() + mark.width() * 0.70, mark.top() + mark.height() * 0.42),
-                                Pos2::new(mark.right(), mark.bottom()),
-                            ],
-                            self.theme.colors.text_primary().gamma_multiply(0.9),
-                            Stroke::NONE,
-                        ));
+                        crate::icons::brand_mark(&painter, mark, &self.theme);
                         painter.text(Pos2::new(cx, cy + 2.0), Align2::CENTER_BOTTOM, "Setting up your desktop", ty.semibold(ty.heading), self.theme.colors.text_primary());
                         let bar = Rect::from_center_size(Pos2::new(cx, cy + 24.0), Vec2::new((screen.width() * 0.28).clamp(200.0, 360.0), 4.0));
                         painter.rect_filled(bar, 2.0, self.theme.colors.surface(3));
@@ -5474,11 +5456,6 @@ impl ShellCore {
         );
         let mark_w = crate::redesign::brand_size(screen);
         let mark = Rect::from_center_size(brand_center, Vec2::new(mark_w, mark_w * 0.92));
-        for (grow, alpha) in [(24.0, 0.06), (13.0, 0.09), (5.0, 0.12)] {
-            let mut glow_painter = painter.clone();
-            glow_painter.multiply_opacity(alpha);
-            widgets::brand_mark_mono(&glow_painter, mark.expand(grow), self.theme.colors.accent());
-        }
         let mut mark_painter = painter.clone();
         mark_painter.multiply_opacity(0.90);
         widgets::brand_mark(&mark_painter, mark, &self.theme);
@@ -6182,9 +6159,6 @@ impl ShellCore {
             painter.rect_filled(layout.brand, self.theme.radii().component("control"), self.theme.colors.surface(3).gamma_multiply(0.50));
         }
         let mark = Rect::from_center_size(Pos2::new(layout.brand.left() + 16.0, layout.brand.center().y), Vec2::new(20.0, 18.0));
-        let mut glow_painter = painter.clone();
-        glow_painter.multiply_opacity(0.20);
-        widgets::brand_mark(&glow_painter, mark.expand(3.0), &self.theme);
         widgets::brand_mark(&painter, mark, &self.theme);
         painter.text(
             Pos2::new(mark.right() + 9.0, layout.brand.center().y),
