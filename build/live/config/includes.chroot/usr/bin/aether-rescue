@@ -182,17 +182,31 @@ collect_logs() {
         /*) ;;
         *) say "Log target must be an absolute path: $target"; return 1 ;;
     esac
-    case "$target" in
-        /|/home|/home/) say "Refusing to write logs into $target"; return 1 ;;
+    # Resolve existing symlink components before validating the destination.
+    # The final directory must be new: creating it atomically with mode 0700
+    # prevents pre-planted filenames/symlinks from redirecting root log writes.
+    resolved_target="$(readlink -m -- "$target" 2>/dev/null || true)"
+    if [ -z "$resolved_target" ]; then
+        say "Cannot resolve log directory: $target"
+        return 1
+    fi
+    case "$resolved_target" in
+        /|/home|/home/*|/etc|/etc/*|/usr|/usr/*|/boot|/boot/*)
+            say "Refusing to write logs into $resolved_target"
+            return 1
+            ;;
     esac
-    if ! mkdir -p "$target" 2>/dev/null; then
-        say "Cannot create log directory: $target"
+    target_parent="${resolved_target%/*}"
+    case "$target_parent" in
+        /run|/run/*|/tmp|/tmp/*|/media|/media/*|/mnt|/mnt/*|/run/media|/run/media/*) ;;
+        *) say "Choose a new folder under /run, /tmp, /media, /mnt or /run/media."; return 1 ;;
+    esac
+    umask 077
+    if ! mkdir -m 0700 -- "$resolved_target" 2>/dev/null; then
+        say "Cannot create a new private log directory at $resolved_target. Choose a path that does not already exist."
         return 1
     fi
-    if [ ! -w "$target" ]; then
-        say "Log directory is not writable: $target"
-        return 1
-    fi
+    target="$resolved_target"
     say "Collecting logs into $target (read-only on this system)"
     summary >"$target/summary.txt" 2>&1 || true
     printf 'collected_at=%s\nkernel=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$(uname -srm)" >"$target/manifest.txt"
@@ -512,24 +526,40 @@ backup_user_data() {
         /*) ;;
         *) say "Target must be an absolute path: $target"; return 1 ;;
     esac
-    case "$target" in
-        /|/home|/home/) say "Refusing to use $target as a backup target"; return 1 ;;
-        /home/*) say "Target must be outside /home: $target"; return 1 ;;
+    resolved_target="$(readlink -m -- "$target" 2>/dev/null || true)"
+    if [ -z "$resolved_target" ]; then
+        say "Cannot resolve backup target: $target"
+        return 1
+    fi
+    case "$resolved_target" in
+        /|/home|/home/*) say "Target must be outside /home: $resolved_target"; return 1 ;;
+    esac
+    target_parent="${resolved_target%/*}"
+    mount_target="$(findmnt -T "$target_parent" -n -o TARGET 2>/dev/null | head -n 1 || true)"
+    case "$mount_target" in
+        /media|/media/*|/mnt|/mnt/*|/run/media|/run/media/*) ;;
+        *)
+            say "Backup target must be on a mounted external volume under /media, /mnt or /run/media."
+            return 1
+            ;;
     esac
     if ! command -v rsync >/dev/null 2>&1; then
         say "rsync is not available on this system."
         return 1
     fi
     say "Source:      $source_dir/"
-    say "Target:      $target/"
+    say "Target:      $resolved_target/"
+    say "The target folder must be new; existing files will not be overwritten."
     if ! confirm_yes "Copy user data to the target above?"; then
         say "Nothing was copied."
         return 1
     fi
-    if ! mkdir -p "$target" 2>/dev/null; then
-        say "Cannot create target directory: $target"
+    umask 077
+    if ! mkdir -m 0700 -- "$resolved_target" 2>/dev/null; then
+        say "Cannot create a new private target directory at $resolved_target. Choose a path that does not already exist."
         return 1
     fi
+    target="$resolved_target"
     log "rsync /home/ to $target/"
     if rsync -a --info=progress2 "$source_dir/" "$target/"; then
         say "User data copied to $target"
