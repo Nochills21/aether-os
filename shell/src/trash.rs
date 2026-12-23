@@ -54,17 +54,32 @@ fn encode_path(path: &Path) -> String {
 
 fn ensure_private_dir(path: &Path) -> std::io::Result<()> {
     fs::create_dir_all(path)?;
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.file_type().is_dir() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!("{} must be a real directory, not a symlink or special file", path.display()),
-        ));
-    }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // chmod the opened directory inode so a path swap cannot redirect it
+        // to a symlink target between a metadata check and set_permissions.
+        let directory = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0o200000 | 0o400000) // O_DIRECTORY | O_NOFOLLOW
+            .open(path)?;
+        if !directory.metadata()?.is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} must be a real directory", path.display()),
+            ));
+        }
+        directory.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.file_type().is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} must be a real directory, not a symlink or special file", path.display()),
+            ));
+        }
     }
     Ok(())
 }
