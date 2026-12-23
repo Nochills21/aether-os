@@ -373,15 +373,19 @@ impl Files2 {
 
     fn destination(&self, dest: &Path, name: &std::ffi::OsStr) -> Result<PathBuf, String> {
         let target = dest.join(name);
-        if !target.exists() {
-            return Ok(target);
+        match std::fs::symlink_metadata(&target) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(target),
+            Ok(_) => {}
+            Err(error) => return Err(format!("Could not inspect {}: {error}", target.display())),
         }
         let stem = Path::new(name).file_stem().and_then(|value| value.to_str()).unwrap_or("item");
         let extension = Path::new(name).extension().and_then(|value| value.to_str()).map(|value| format!(".{value}")).unwrap_or_default();
         for number in 2..9999 {
             let candidate = dest.join(format!("{stem} ({number}){extension}"));
-            if !candidate.exists() {
-                return Ok(candidate);
+            match std::fs::symlink_metadata(&candidate) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(candidate),
+                Ok(_) => continue,
+                Err(error) => return Err(format!("Could not inspect {}: {error}", candidate.display())),
             }
         }
         Err(format!("Could not find a free name in {}.", dest.display()))
@@ -829,9 +833,14 @@ mod tests {
         let mut files = Files2::new(home.clone(), trash);
         let target = home.parent().unwrap().join("target");
         std::fs::write(target.join("alpha.txt"), "old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target.join("missing-target"), target.join("alpha (2).txt")).unwrap();
         files.select_only(&home.join("alpha.txt"));
         files.copy_selected(&target).unwrap();
         assert_eq!(std::fs::read_to_string(target.join("alpha.txt")).unwrap(), "old");
+        #[cfg(unix)]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (3).txt")).unwrap(), "alpha");
+        #[cfg(not(unix))]
         assert_eq!(std::fs::read_to_string(target.join("alpha (2).txt")).unwrap(), "alpha");
     }
 
