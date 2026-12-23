@@ -106,6 +106,11 @@ audit baseline:
   now allocates a random sibling name with exclusive creation, no-follow on
   Unix and mode 0600. A regression verifies that a pre-planted symlink target
   is unchanged.
+- **Connect discovery identity:** UDP and mDNS advertisements previously
+  accepted a supplied fingerprint without checking it against the public key.
+  Both parsers now derive the fingerprint from the public key and refuse a
+  mismatch, preventing a forged fingerprint label from being shown for a
+  different key.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
