@@ -697,11 +697,11 @@ mod tests {
         ));
         let counter = root.join("card0/device/gpu_busy_percent");
         std::fs::create_dir_all(counter.parent().unwrap()).unwrap();
-        std::fs::write(&counter, "47\\n").unwrap();
+        std::fs::write(&counter, "47\n").unwrap();
         assert_eq!(gpu_sample_from(&root), Some(47.0));
-        std::fs::write(&counter, "101\\n").unwrap();
+        std::fs::write(&counter, "101\n").unwrap();
         assert_eq!(gpu_sample_from(&root), None);
-        std::fs::write(&counter, "busy\\n").unwrap();
+        std::fs::write(&counter, "busy\n").unwrap();
         assert_eq!(gpu_sample_from(&root), None);
         let _ = std::fs::remove_dir_all(root);
     }
