@@ -38,7 +38,7 @@ services behind the controls.
 | Device profiles and channels | `pactl list cards` | `pactl set-card-profile` |
 | Graph sample rate | `pw-metadata -n settings 0 clock.rate` | `pw-metadata -n settings 0 clock.rate <rate>` |
 | Bluetooth devices | `bluetoothctl devices Paired` | `bluetoothctl connect <mac>` |
-| Night light | wlroots `wlr-gamma-control-unstable-v1` via `gammastep` | `gammastep -m wayland -P -O 4000`; `gammastep -m wayland -x` restores the output |
+| Night light | wlroots `wlr-gamma-control-unstable-v1` via a session-owned `gammastep` process | `gammastep -m wayland -l 0:0 -t 4000:4000 -r`; stopping the process releases gamma control and restores the original output ramp |
 
 The interface is `pactl` because PipeWire ships the PulseAudio-compatible
 interface as its stable, scriptable surface; the window reports the server line
@@ -93,14 +93,14 @@ identifier.
 - **Brightness** is the panel backlight, read back from `brightnessctl -m` and
   written with `brightnessctl set`. It is explicitly separated from colour
   temperature.
-- **Night light** changes the output gamma through `gammastep` and the
-  wlroots `wlr-gamma-control-unstable-v1` protocol. It affects the whole output,
-  including other application windows, rather than painting an overlay over the
-  Aether shell. The setting is persisted and reapplied at session start. If
-  `gammastep` is missing or the compositor does not expose gamma control, the
-  switch remains off and Aether reports the failure instead of faking success.
-  Gamma adjustments can be reset by the compositor or display stack; disabling
-  Night light explicitly restores the original output ramp.
+- **Night light** runs a session-owned `gammastep` process over the
+  wlroots `wlr-gamma-control-unstable-v1` protocol. It holds gamma control for
+  the whole session, affecting the entire output and every application window.
+  When disabled, the process is stopped; the protocol restores the original
+  ramp when its gamma-control client disconnects. The setting is persisted and
+  reapplied at session start. If `gammastep` is missing or no output accepts
+  gamma control, the process is stopped and Aether reports the failure instead
+  of claiming the tint was applied.
 - **Adaptive brightness** appears only when both an ambient light sensor is
   present under `/sys/bus/iio/devices` and the desktop exposes
   `ambient-enabled`; the toggle writes that key. Aether does not poll the sensor
