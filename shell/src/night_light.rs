@@ -19,9 +19,9 @@ pub struct Controller {
 impl Default for Controller {
     fn default() -> Self {
         let pid_file = pid_file_path();
-        // shell-loop can relaunch the shell after a panic/kill. Recover the
-        // previous session's helper before requesting gamma control again.
-        cleanup_orphan(&pid_file);
+        // shell-loop owns orphan cleanup after this process exits. Do not
+        // clean an old PID from Default: tests or a second shell process must
+        // never terminate the user's active Night Light session.
         Self { child: None, stderr_rx: None, pid_file }
     }
 }
@@ -176,52 +176,13 @@ impl Drop for Controller {
 }
 
 fn pid_file_path() -> std::path::PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir())
-        .join("aether-night-light.pid")
-}
-
-/// Clean only the process recorded by this Aether session. Never kill by name:
-/// another application may legitimately be using gammastep on the same user.
-fn cleanup_orphan(pid_file: &std::path::Path) {
-    #[cfg(target_os = "linux")]
-    {
-        let Ok(text) = std::fs::read_to_string(pid_file) else {
-            return;
-        };
-        let Ok(pid) = text.trim().parse::<u32>() else {
-            let _ = std::fs::remove_file(pid_file);
-            return;
-        };
-        if pid <= 1 {
-            let _ = std::fs::remove_file(pid_file);
-            return;
-        }
-        let process_exe = || std::fs::read_link(format!("/proc/{pid}/exe")).ok();
-        if process_exe().as_deref().and_then(std::path::Path::file_name) != Some(std::ffi::OsStr::new("gammastep")) {
-            let _ = std::fs::remove_file(pid_file);
-            return;
-        }
-        let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status();
-        for _ in 0..30 {
-            std::thread::sleep(Duration::from_millis(50));
-            if process_exe().is_none() {
-                let _ = std::fs::remove_file(pid_file);
-                return;
-            }
-        }
-        // A stale helper must not hold the compositor's exclusive gamma
-        // control forever. Recheck the executable before sending SIGKILL in
-        // case the PID was recycled while we waited.
-        if process_exe().as_deref().and_then(std::path::Path::file_name) == Some(std::ffi::OsStr::new("gammastep")) {
-            let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
-        }
-        let _ = std::fs::remove_file(pid_file);
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = std::fs::remove_file(pid_file);
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").filter(|value| !value.is_empty()) {
+        std::path::PathBuf::from(runtime).join("aether-night-light.pid")
+    } else {
+        std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(".cache/aether/aether-night-light.pid")
     }
 }
 
