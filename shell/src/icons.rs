@@ -166,6 +166,13 @@ pub fn app_color(theme: &Theme, key: &str) -> Color32 {
     }
 }
 
+/// Foreground ink for a legacy app-tile caller. The new glyph-only
+/// renderer uses the per-app accent directly; this keeps older controls
+/// source-compatible without reintroducing a tile or gradient background.
+pub fn app_ink(theme: &Theme, _key: &str) -> Color32 {
+    theme.colors.text_primary()
+}
+
 /// Retained as the shared app-icon entry point so launcher, dock, desktop
 /// shortcuts and window titles all draw the same distinctive glyph.
 pub fn app_tile(p: &Painter, theme: &Theme, rect: Rect, glyph: Icon, key: &str, _radius: f32, glyph_size: f32) {
