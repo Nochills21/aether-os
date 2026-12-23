@@ -447,7 +447,8 @@ pub fn self_test() -> i32 {
         runner.set("cat /sys/class/power_supply/BAT0/status", 0, "Charging\n");
         scan(&mut power);
         checks.check("the charger is noticed", power.source == Source::Ac, power.source.short());
-        let restore_calls = runner.calls().iter().filter(|call| call.as_str() == "brightnessctl set 40%").count();\n        checks.check("brightness is restored on AC in percentage units", restore_calls >= 2, format!("{restore_calls} matching calls"));
+        let restore_calls = runner.calls().iter().filter(|call| call.as_str() == "brightnessctl set 40%").count();
+        checks.check("brightness is restored on AC in percentage units", restore_calls >= 2, format!("{restore_calls} matching calls"));
         checks.check("dimming is forgotten on AC", !power.dimmed, "still dimmed");
         checks.check(
             "charging is noticed",
