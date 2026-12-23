@@ -8,8 +8,9 @@ engine, embed Gecko, or synchronize its Aether tab model with the engine's real
 tabs, navigation, downloads or lifecycle. Aether's bookmarks, history and
 downloads are separate local records, not Gecko's live browser stores.
 
-The native window is available as `--screen browser`, or **Zen-Lite** in the
-launcher. `--test-browser` tests the Aether-side state and policy logic; it does
+The native window is available as `--screen browser`, or **Aether Browser** in the
+launcher. Zen-Lite remains the planned name for the future lightweight engine
+build. `--test-browser` tests the Aether-side state and policy logic; it does
 not prove that a real website loads or that Gecko's engine state is integrated.
 The sections below describe the intended Zen-derived product and its design
 constraints, not a claim that the complete product ships today.
