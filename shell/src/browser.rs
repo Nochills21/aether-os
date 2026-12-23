@@ -1,4 +1,4 @@
-//! Zen-Lite: AetherOS's optional external-browser and profile manager.
+//! Aether Browser: AetherOS's optional external-browser and profile manager.
 //!
 //! This module owns Aether's local link list, bookmarks, history, downloads,
 //! preferences and local-only AI grants. It detects and launches a separate
