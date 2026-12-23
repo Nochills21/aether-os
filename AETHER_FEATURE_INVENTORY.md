@@ -15,7 +15,7 @@ ISO's end-to-end test covers those.
 | App | What it does on a real machine | Status |
 | --- | --- | --- |
 | Zen-Lite | Aether browser management UI that currently launches the external Firefox ESR process; its tab/session model is not synchronized with the engine and it is not yet a custom Zen fork. | In launcher and dock; real integration is open |
-| Files | Browse, open, rename, move and trash files. | In launcher and dock |
+| Files | Browse and preview files; the context menu can open items, copy paths, open containing folders and move selected items to Trash. Undo/Redo is available with Ctrl+Z / Ctrl+Shift+Z while Files is focused. Rename and copy/move between folders remain unavailable in the visible interface. | In launcher and dock |
 | Tasky | Native task app: lists, Today, Upcoming, Starred, due dates, priority, steps, repeating tasks, notes. Saved on this computer. | New. In launcher and dock |
 | Settings | 12 pages: appearance, display, sound, network, power, pointer, keyboard, accounts and others. | In launcher and dock |
 | Aether Terminal | Built-in terminal. | In launcher and dock |
@@ -35,8 +35,7 @@ ISO's end-to-end test covers those.
 | Aether Dev | Finds Git projects and installed toolchains, and runs build and test commands. | Brought back today |
 | Trash | Restore or permanently delete trashed files. | In launcher |
 
-Planned image package outside the shell: **Neritium** (music player). The recovery build now stages pinned v1.2.29 with SHA-256 verification; clean ISO install and launch verification are pending. The graphical installer is
-the **AetherOS installer** (Calamares, graphical).
+Planned image package outside the shell: **Neritium** (music player). The recovery build now stages pinned v1.2.29 with SHA-256 verification; clean ISO installation and launch verification are pending. The **AetherOS graphical installer** uses Calamares.
 
 ## Built but kept out of the launcher
 
