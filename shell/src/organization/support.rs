@@ -356,6 +356,23 @@ pub fn self_test() -> i32 {
     check!("the revoked fixture policy is refused", org.policies.iter().find(|policy| policy.id == "old-allowlist").unwrap().usable(now()).is_err());
     check!("policy trust reports verified", baseline.trust() == Trust::Verified);
     check!("an unsigned policy reports unverified", unsigned.trust() == Trust::Unverified);
+    let serialized_policy = serde_json::to_value(baseline).unwrap_or(serde_json::Value::Null);
+    check!(
+        "verification attestation is not persisted in the user-editable console file",
+        serialized_policy.get("signature_verified_by").is_none()
+    );
+    let mut forged_policy = serialized_policy;
+    if let Some(fields) = forged_policy.as_object_mut() {
+        fields.insert(
+            "signature_verified_by".into(),
+            serde_json::Value::String("aether-org-server".into()),
+        );
+    }
+    let reloaded_policy = serde_json::from_value::<Policy>(forged_policy).ok();
+    check!(
+        "a forged local verification marker is ignored on reload",
+        reloaded_policy.is_some_and(|policy| policy.trust() == Trust::Unverified)
+    );
 
     let lab = org.devices.iter().find(|device| device.id == 1).unwrap();
     let effective = effective_policy(&org.policies, lab, now());
