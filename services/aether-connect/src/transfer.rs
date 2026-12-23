@@ -68,7 +68,11 @@ fn open_receive_file(path: &Path) -> io::Result<File> {
 /// AlreadyExists if another file (including a symlink) appeared meanwhile.
 fn finalize_received_file(part: &Path, destination: &Path) -> io::Result<()> {
     fs::hard_link(part, destination)?;
-    fs::remove_file(part)
+    // The destination is already atomically published. A cleanup failure may
+    // leave a harmless duplicate .part file, but must not report the transfer
+    // as failed after the verified destination is available.
+    let _ = fs::remove_file(part);
+    Ok(())
 }
 
 fn destination_exists(path: &Path) -> io::Result<bool> {
