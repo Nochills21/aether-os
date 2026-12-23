@@ -681,10 +681,27 @@ fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+fn is_cross_device_error(error: &std::io::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        error.raw_os_error() == Some(libc::EXDEV)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // ERROR_NOT_SAME_DEVICE from the Windows API.
+        error.raw_os_error() == Some(17)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = error;
+        false
+    }
+}
+
 fn move_item(from: &Path, to: &Path) -> Result<(), String> {
     match rename_no_replace(from, to) {
         Ok(()) => return Ok(()),
-        Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {}
+        Err(error) if is_cross_device_error(&error) => {}
         Err(error) => return Err(error.to_string()),
     }
     // Cross-filesystem moves fall back to copy + remove. The destination copy
