@@ -150,16 +150,33 @@ pub struct Identity {
 
 impl Identity {
     pub fn load_or_create(paths: &Paths) -> io::Result<Self> {
+        // Re-assert private directory permissions on every invocation, not
+        // only when generating a new identity.
+        paths.ensure_config()?;
         let file = paths.identity_file();
-        if file.exists() {
-            let bytes = fs::read(&file)?;
+        match fs::symlink_metadata(&file) {
+            Ok(metadata) => {
+                if !metadata.file_type().is_file() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "identity.key must be a regular file, not a symlink or special file",
+                    ));
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::set_permissions(&file, fs::Permissions::from_mode(0o600))?;
+                }
+                let bytes = fs::read(&file)?;
             let identity: Identity = serde_json::from_slice(&bytes)
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("identity.key: {error}")))?;
             identity.private_bytes()?;
-            identity.public_bytes()?;
-            return Ok(identity);
+                identity.public_bytes()?;
+                return Ok(identity);
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
-        paths.ensure_config()?;
         let keypair = Builder::new(noise_params())
             .generate_keypair()
             .map_err(|error| io::Error::new(io::ErrorKind::Other, format!("key generation failed: {error}")))?;
@@ -464,6 +481,38 @@ mod tests {
         assert!(fs::symlink_metadata(&predictable_temp).unwrap().file_type().is_symlink());
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn loading_an_existing_identity_repairs_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = TempHome::new("identity-permissions");
+        let paths = Paths::from_home(&home.0);
+        let identity = Identity::load_or_create(&paths).unwrap();
+        fs::set_permissions(paths.identity_file(), fs::Permissions::from_mode(0o644)).unwrap();
+
+        let loaded = Identity::load_or_create(&paths).unwrap();
+        assert_eq!(loaded.public_key, identity.public_key);
+        assert_eq!(fs::metadata(paths.identity_file()).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::metadata(&paths.config).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn loading_an_identity_rejects_a_symlink_without_reading_its_target() {
+        use std::os::unix::fs::symlink;
+        let home = TempHome::new("identity-symlink");
+        let paths = Paths::from_home(&home.0);
+        paths.ensure_config().unwrap();
+        let outside = home.0.join("outside.key");
+        fs::write(&outside, b"not an identity").unwrap();
+        symlink(&outside, paths.identity_file()).unwrap();
+
+        let error = Identity::load_or_create(&paths).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&outside).unwrap(), b"not an identity");
+        assert!(fs::symlink_metadata(paths.identity_file()).unwrap().file_type().is_symlink());
     }
 
     #[test]
