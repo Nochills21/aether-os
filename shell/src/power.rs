@@ -1289,10 +1289,10 @@ fn collect(runner: &dyn Runner) -> Snapshot {
     snapshot.support.brightnessctl = out(runner, "brightnessctl", &["-m"])
         .and_then(|output| crate::backlight::parse_brightnessctl_percent(&output.stdout))
         .is_some();
-    snapshot.support.sysfs_backlight = crate::backlight::discover_with(
+    snapshot.support.sysfs_backlight = crate::backlight::discover_writable_with(
         std::path::Path::new("/sys/class/backlight"),
         |path| runner.can_write_file(path),
-    ).is_some_and(|device| device.writable);
+    ).is_some();
     snapshot.support.systemd = out(runner, "systemctl", &["--version"]).is_some();
 
     let source = read_source(runner);
@@ -1429,14 +1429,26 @@ fn split_list(raw: &str) -> Vec<String> {
 
 fn read_display(runner: &dyn Runner) -> DisplayPower {
     let mut display = DisplayPower::default();
-    // The backlight class is the stable interface; the device name is the only
-    // variable part, and listing it is read-only.
-    let listing = text(runner, "ls", &["/sys/class/backlight"]);
-    if let Some(name) = listing.lines().next().map(|line| line.trim()).filter(|line| !line.is_empty()) {
-        let base = format!("/sys/class/backlight/{name}");
-        display.backlight = Some(name.to_string());
-        display.brightness = read_number::<u32>(runner, &format!("{base}/brightness"));
-        display.max_brightness = read_number::<u32>(runner, &format!("{base}/max_brightness"));
+    // Prefer the same writable panel device used by the slider. Scripted
+    // runners cannot inspect the host's /sys tree, so keep the deterministic
+    // command-runner path as the fallback for the test backend.
+    if let Some(device) = crate::backlight::discover_writable_with(
+        std::path::Path::new("/sys/class/backlight"),
+        |path| runner.can_write_file(path),
+    ) {
+        display.backlight = Some(device.name);
+        display.brightness = Some(device.current);
+        display.max_brightness = Some(device.maximum);
+    } else {
+        // Read-only diagnostic fallback: it can show a value, but the UI must
+        // not expose a slider unless a writable backend was separately found.
+        let listing = text(runner, "ls", &["/sys/class/backlight"]);
+        if let Some(name) = listing.lines().next().map(|line| line.trim()).filter(|line| !line.is_empty()) {
+            let base = format!("/sys/class/backlight/{name}");
+            display.backlight = Some(name.to_string());
+            display.brightness = read_number::<u32>(runner, &format!("{base}/brightness"));
+            display.max_brightness = read_number::<u32>(runner, &format!("{base}/max_brightness"));
+        }
     }
     let modes = text(runner, "cat", &["/sys/class/drm/card0-eDP-1/modes"]);
     let mut choices: Vec<u32> = Vec::new();
