@@ -18,6 +18,7 @@ pub mod a11y_tree;
 pub mod activity;
 pub mod audio_center;
 pub mod backlight;
+pub mod night_light;
 pub mod automations;
 pub mod branding;
 pub mod capture_studio;
