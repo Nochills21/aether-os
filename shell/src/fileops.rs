@@ -606,10 +606,26 @@ fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
         return Err(format!("{} already exists", to.display()));
     }
     if metadata.is_dir() {
+        // Create the destination exclusively, then treat the entire directory
+        // tree as one transaction. A failed child or read must not leave a
+        // partial folder behind with no Undo record.
         std::fs::create_dir(to).map_err(|error| error.to_string())?;
-        for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
-            let item = item.map_err(|error| error.to_string())?;
-            copy_item(&item.path(), &to.join(item.file_name()))?;
+        let result = (|| {
+            for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
+                let item = item.map_err(|error| error.to_string())?;
+                copy_item(&item.path(), &to.join(item.file_name()))?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let cleanup = remove_tree(to);
+            return match cleanup {
+                Ok(()) => Err(error),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete destination {} could not be fully removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
         }
         Ok(())
     } else {
@@ -619,7 +635,17 @@ fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
             .create_new(true)
             .open(to)
             .map_err(|error| error.to_string())?;
-        std::io::copy(&mut source, &mut destination).map_err(|error| error.to_string())?;
+        if let Err(error) = std::io::copy(&mut source, &mut destination) {
+            drop(destination);
+            let cleanup = std::fs::remove_file(to);
+            return match cleanup {
+                Ok(()) => Err(error.to_string()),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete file {} could not be removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
         Ok(())
     }
 }
@@ -728,6 +754,25 @@ mod tests {
         assert!(trash.join("info").join("beta.txt.trashinfo").exists(), "the deletion records where the file came from");
         files.undo().unwrap();
         assert!(home.join("beta.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_directory_copy_removes_the_partial_destination() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("partial-copy");
+        let source = home.join("broken-folder");
+        std::fs::create_dir(&source).unwrap();
+        symlink(source.join("missing-target"), source.join("broken-link")).unwrap();
+        let target = home.parent().unwrap().join("target");
+        let destination = target.join("broken-folder");
+
+        let error = copy_item(&source, &destination).unwrap_err();
+        assert!(error.contains("No such file") || error.contains("not found"), "{error}");
+        assert!(!destination.exists(), "failed copy must not leave a partial folder");
+        assert!(source.is_dir(), "the original folder must remain untouched");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+        let _ = trash;
     }
 
     #[test]
