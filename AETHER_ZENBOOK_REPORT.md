@@ -35,7 +35,7 @@ Super opens the launcher. The earlier black screen was my VMware test VM, not th
 | Z11 | Top-bar Wi-Fi, volume and battery icons all open Control Center. Each should open its own popover (networks, volume and output, battery) | OPEN |
 | Z12 | Control Center holds things that belong in Settings (appearance, Aether Flow, motion, transparency, contrast, theme file). It should hold only quick essentials: Wi-Fi picker, Bluetooth, volume and output, brightness, night light, battery | OPEN |
 | Z13 | The calendar does not respond to clicks, in the widget or in the top bar date | OPEN (may be Z1) |
-| Z14 | Brightness says "No backlight exposed" on the Zenbook (amdgpu backlight) | OPEN, UNVERIFIED cause |
+| Z14 | Brightness says "No backlight exposed" on the Zenbook (amdgpu backlight) | Source fix committed: strict brightnessctl device detection plus writable kernel sysfs fallback in both Display & Audio and Power; still OPEN pending a fresh ISO and physical ASUS test |
 | Z15 | Network says "No interface" while the phone confirms the Wi-Fi works. Suspect the Wi-Fi driver or firmware is missing in the image. His Wi-Fi chip must be identified on Windows first | OPEN, UNVERIFIED |
 | Z16 | No first-run experience like Windows or macOS (account, sign-in, connected accounts, Wi-Fi). What exists is a five-step wizard that does not ask him to sign in or connect accounts | OPEN. Needs a design decision: what accounts mean on AetherOS |
 
