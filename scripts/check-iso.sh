@@ -341,23 +341,13 @@ if [ -r "$NERITIUM_INFO" ]; then
     NERITIUM_VERSION="$(sed -n 's/^Version=//p' "$NERITIUM_INFO")"
     NERITIUM_ARCH="$(sed -n 's/^Architecture=//p' "$NERITIUM_INFO")"
     NERITIUM_DESKTOP="$(sed -n 's/^Desktop=//p' "$NERITIUM_INFO")"
-    NERITIUM_SHA="$(sed -n 's/^SHA256=//p' "$NERITIUM_INFO")"
-    if [ -z "$NERITIUM_PACKAGE" ] || [ -z "$NERITIUM_VERSION" ] ||
-        ! grep -Eq '^SHA256=[0-9a-f]{64}
-    exit 0
-else
-    echo 'check-iso: some checks failed'
-    exit 1
-fi
- "$NERITIUM_INFO"; then
+    if [ -z "$NERITIUM_PACKAGE" ] || [ -z "$NERITIUM_VERSION" ] || ! grep -Eq '^SHA256=[0-9a-f]{64}$' "$NERITIUM_INFO"; then
         bad 'Neritium: package manifest is incomplete or has an invalid SHA-256'
     else
         NERITIUM_STATUS="$(dpkg-query --admindir="$SQ/var/lib/dpkg" -W -f='${Status}' "$NERITIUM_PACKAGE" 2>/dev/null || true)"
         NERITIUM_INSTALLED_VERSION="$(dpkg-query --admindir="$SQ/var/lib/dpkg" -W -f='${Version}' "$NERITIUM_PACKAGE" 2>/dev/null || true)"
         NERITIUM_INSTALLED_ARCH="$(dpkg-query --admindir="$SQ/var/lib/dpkg" -W -f='${Architecture}' "$NERITIUM_PACKAGE" 2>/dev/null || true)"
-        if [ "$NERITIUM_STATUS" = 'install ok installed' ] &&
-            [ "$NERITIUM_INSTALLED_VERSION" = "$NERITIUM_VERSION" ] &&
-            [ "$NERITIUM_INSTALLED_ARCH" = "$NERITIUM_ARCH" ]; then
+        if [ "$NERITIUM_STATUS" = 'install ok installed' ] && [ "$NERITIUM_INSTALLED_VERSION" = "$NERITIUM_VERSION" ] && [ "$NERITIUM_INSTALLED_ARCH" = "$NERITIUM_ARCH" ]; then
             ok "Neritium: $NERITIUM_PACKAGE $NERITIUM_VERSION is installed in the live filesystem"
         else
             bad "Neritium: expected $NERITIUM_PACKAGE $NERITIUM_VERSION ($NERITIUM_ARCH), got $NERITIUM_STATUS / $NERITIUM_INSTALLED_VERSION / $NERITIUM_INSTALLED_ARCH"
@@ -378,7 +368,6 @@ fi
 else
     bad 'Neritium: verified package manifest is missing from the live filesystem'
 fi
-
 if [ "$fail" -eq 0 ]; then
     echo 'check-iso: all checks passed'
     exit 0
