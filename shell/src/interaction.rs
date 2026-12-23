@@ -1775,12 +1775,19 @@ fn missions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     h.settle(2);
     c.truth("the palette opens window groups", h.core.groups_open, "group surface did not open");
 
-    let name_field = h.rect_of(egui::Id::new("groups-name")).expect("group name field");
-    h.click(name_field.center());
+    // The groups view paints these controls in a deterministic layout. Use
+    // their actual layout coordinates: TextEdit's internal response ID is not
+    // exposed through Context::read_response on every egui version.
+    let panel_width = 720.0_f32.min(h.screen.width() - 40.0);
+    let panel_height = 604.0_f32.min(h.screen.height() - 60.0);
+    let panel_left = h.screen.center().x - panel_width / 2.0;
+    let field_top = h.screen.center().y - panel_height / 2.0 + 68.0;
+    let field_center = Pos2::new(panel_left + 20.0 + 120.0, field_top + 15.0);
+    let create_center = Pos2::new(panel_left + 20.0 + 240.0 + 8.0 + 37.0, field_top + 15.0);
+    h.click(field_center);
     h.settle(1);
     h.typed("Trip");
-    let create = h.rect_of(egui::Id::new("groups-create")).expect("create button");
-    h.click(create.center());
+    h.click(create_center);
     h.settle(2);
     c.eq("typing a name and clicking Create makes a collection", h.core.groups.collections.len(), 1);
     c.eq("the collection keeps the typed name", h.core.groups.collections[0].name.clone(), "Trip".to_string());
