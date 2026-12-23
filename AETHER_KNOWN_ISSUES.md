@@ -30,7 +30,7 @@ works.
 | V5 | Image Builder layout draws badly | Discovered | Kept out of the launcher until reworked |
 | V6 | Night Light only tinted the Aether shell; other windows and outputs were unaffected | Output-wide gammastep controller and persistent session process committed; labwc runtime verification pending | `shell/src/night_light.rs`, `shell/src/app.rs`, `build/live/config/package-lists/aether-desktop.list.chroot` |
 | V7 | Clicking the desktop clock/calendar opened both the calendar panel and the Calendar app window | Source dispatch fixed on recovery branch; automated and runtime verification pending | `shell/src/screens/desktop_widgets.rs` |
-| V8 | App icons and shared surfaces were over-treated with jewel gradients, bloom and glass | Solid-first surfaces, flat app tiles, globe browser icon and restored Aether mark committed; screenshot review pending | `shell/src/icons.rs`, `shell/src/materials.rs`, `design/materials.toml`, `shell/src/app.rs` |
+| V8 | App icons and shared surfaces were over-treated with jewel gradients, bloom and glass | Solid-first surfaces, glyph-only app icons with app-specific colours, globe browser icon, two-piece setup/boot branding and restored Aether mark committed; screenshot review pending | `shell/src/icons.rs`, `shell/src/materials.rs`, `design/materials.toml`, `shell/src/app.rs`, `build/live/config/bootloaders/splash.svg` |
 | V9 | Zen-Lite's own tab model is not synchronized with the external Gecko browser; the image installs Firefox ESR, not a built Zen fork | Discovered; real engine integration remains open | `docs/ZEN_LITE.md`, `shell/src/browser.rs`, image package list |
 
 
