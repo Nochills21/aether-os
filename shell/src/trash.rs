@@ -239,14 +239,20 @@ impl Trash {
             return Err("That is not a trash item name.".into());
         }
         let target = self.files_dir().join(name);
-        let result = match target.symlink_metadata() {
+        match target.symlink_metadata() {
             Ok(meta) if meta.is_dir() => fs::remove_dir_all(&target),
             Ok(_) => fs::remove_file(&target),
-            Err(_) => Ok(()),
-        };
-        result.map_err(|e| e.to_string())?;
-        let _ = fs::remove_file(self.info_dir().join(format!("{name}.trashinfo")));
-        Ok(())
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+        .map_err(|error| format!("Could not permanently remove {}: {error}", target.display()))?;
+
+        let info = self.info_dir().join(format!("{name}.trashinfo"));
+        match fs::remove_file(&info) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("The item is gone but its trash record could not be removed: {error}")),
+        }
     }
 
     /// Permanently remove everything. Returns how many items went.
@@ -399,6 +405,20 @@ mod tests {
         assert!(blocked.contains("already in"), "{blocked}");
         assert_eq!(fs::read_to_string(&file).unwrap(), "one", "the restored file was not overwritten");
         assert_eq!(trash.list().len(), 1, "the blocked item is still in the trash");
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn permanent_delete_removes_only_the_record_when_item_is_already_missing() {
+        let (home, trash) = sandbox("delete-missing");
+        let file = home.join("missing.txt");
+        fs::write(&file, "data").unwrap();
+        trash.trash(&file).unwrap();
+        let stored = trash.files_dir().join("missing.txt");
+        fs::remove_file(&stored).unwrap();
+
+        assert!(trash.delete_forever("missing.txt").is_ok());
+        assert!(trash.info_dir().join("missing.txt.trashinfo").symlink_metadata().is_err());
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
