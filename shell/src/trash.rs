@@ -11,7 +11,7 @@
 //! than copying and deleting behind the person's back.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,6 +50,48 @@ fn encode_path(path: &Path) -> String {
         }
     }
     out
+}
+
+const MAX_TRASHINFO_BYTES: u64 = 16 * 1024;
+
+fn read_trash_info(path: &Path) -> std::io::Result<String> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    #[cfg(not(unix))]
+    if fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "trash metadata symlinks are not followed",
+        ));
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "trash metadata is not a regular file",
+        ));
+    }
+    if metadata.len() > MAX_TRASHINFO_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "trash metadata exceeds 16 KB",
+        ));
+    }
+    let mut text = String::new();
+    file.take(MAX_TRASHINFO_BYTES + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_TRASHINFO_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "trash metadata exceeds 16 KB",
+        ));
+    }
+    Ok(text)
 }
 
 fn decode_path(text: &str) -> Option<PathBuf> {
@@ -159,7 +201,7 @@ impl Trash {
         for item in read.flatten() {
             let file_name = item.file_name().to_string_lossy().to_string();
             let Some(name) = file_name.strip_suffix(".trashinfo") else { continue };
-            let Ok(text) = fs::read_to_string(item.path()) else { continue };
+            let Ok(text) = read_trash_info(&item.path()) else { continue };
             let (mut path, mut date) = (None, String::new());
             for line in text.lines() {
                 if let Some(value) = line.strip_prefix("Path=") {
@@ -304,6 +346,39 @@ mod tests {
         assert_eq!(trash.restore("notes.txt").unwrap(), file);
         assert_eq!(fs::read_to_string(&file).unwrap(), "keep me");
         assert!(trash.list().is_empty());
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trash_listing_does_not_follow_metadata_symlinks() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("info-symlink");
+        let source = home.join("visible.txt");
+        fs::write(&source, "visible").unwrap();
+        let moved = trash.trash(&source).unwrap();
+        let info = trash.info_dir().join("visible.txt.trashinfo");
+        fs::remove_file(&info).unwrap();
+        let external = home.parent().unwrap().join("external.txt");
+        fs::write(&external, "[Trash Info]\\nPath=/etc/shadow\\nDeletionDate=2026-12-23T00:00:00\\n").unwrap();
+        symlink(&external, &info).unwrap();
+
+        assert!(trash.list().is_empty(), "a metadata symlink is not a trash record");
+        assert!(moved.exists(), "the item remains safely in the trash");
+        assert!(fs::read_to_string(&external).unwrap().contains("Path=/etc/shadow"));
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn trash_listing_ignores_oversized_metadata() {
+        let (home, trash) = sandbox("info-oversized");
+        let source = home.join("visible.txt");
+        fs::write(&source, "visible").unwrap();
+        trash.trash(&source).unwrap();
+        let info = trash.info_dir().join("visible.txt.trashinfo");
+        fs::write(&info, "x".repeat(MAX_TRASHINFO_BYTES as usize + 1)).unwrap();
+
+        assert!(trash.list().is_empty(), "oversized metadata is ignored");
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
