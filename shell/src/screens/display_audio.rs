@@ -187,9 +187,9 @@ pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, bod
 
     let area = Rect::from_min_max(Pos2::new(content.left(), top), content.max);
     match active {
-        Section::Overview => overview(state, theme, ty, ui, area, focus),
+        Section::Overview => overview(state, theme, ty, ui, area, focus, cmds),
         Section::Displays => displays(state, theme, ty, ui, area, focus),
-        Section::Color => color(state, theme, ty, ui, area, focus),
+        Section::Color => color(state, theme, ty, ui, area, focus, cmds),
         Section::Audio => audio(state, theme, ty, ui, area, focus),
         Section::Mixing => mixing(state, theme, ty, ui, area, focus),
         Section::Diagnostics => diagnostics(state, theme, ty, ui, area, focus),
@@ -261,7 +261,7 @@ fn confirm_card(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui,
 // Overview
 // ---------------------------------------------------------------------------
 
-fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus) {
+fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     scrolled(ui, area, 700.0, "display-audio-overview", |ui, area| {
         let p = ui.painter().clone();
         let mut y = area.top();
@@ -391,7 +391,7 @@ fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, are
             cmds.push(Cmd::ToggleNightLight);
         }
         p.text(Pos2::new(quick.right() - 58.0, line + 3.0), Align2::RIGHT_TOP, "Night light", ty.medium(ty.meta), theme.colors.text_primary());
-        p.text(Pos2::new(quick.right() - 14.0, line + 28.0), Align2::RIGHT_TOP, "Aether compositor tint", ty.regular(ty.caption), theme.colors.text_tertiary());
+        p.text(Pos2::new(quick.right() - 14.0, line + 28.0), Align2::RIGHT_TOP, "Display-wide colour temperature", ty.regular(ty.caption), theme.colors.text_tertiary());
         y += 208.0;
 
         // Audio devices at a glance.
@@ -690,7 +690,7 @@ fn displays(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, are
 // Color & power
 // ---------------------------------------------------------------------------
 
-fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus) {
+fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     scrolled(ui, area, 720.0, "display-color", |ui, area| {
         let p = ui.painter().clone();
         let mut y = area.top();
@@ -726,7 +726,7 @@ fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: 
         let sw_rect = Rect::from_min_size(Pos2::new(night.right() - 50.0, night.top() + 10.0), Vec2::new(36.0, 20.0));
         let sw = widgets::put(ui, sw_rect, |ui| widgets::switch(ui, theme, focus, state.night_light, "color-night"));
         if widgets::activated(ui.ctx(), &sw, focus.visible && focus.ring == Some(sw_rect)) {
-            state.toggle_night_light();
+            cmds.push(Cmd::ToggleNightLight);
         }
         y += 78.0;
 
