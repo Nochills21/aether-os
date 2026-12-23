@@ -207,6 +207,8 @@ class CleanCloneBootAssets(unittest.TestCase):
             build_text = handle.read()
         with open(check, encoding="utf-8") as handle:
             check_text = handle.read()
+        self.assertIn("packages.chroot", build_text)
+        self.assertIn("filesystem.packages packages.chroot includes.chroot build", build_text)
         for required in (
             'NERITIUM_VERSION="1.2.29"',
             "Neritium-1.2.29.deb",
