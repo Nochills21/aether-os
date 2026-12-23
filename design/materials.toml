@@ -4,7 +4,7 @@
 # near-opaque floating surface. Read by shell/src/materials.rs at startup.
 
 schema = 1
-name = "Aether Flow"
+name = "AetherOS"
 version = "1.0.0"
 
 # Profiles affect transition timing and optional treatment. The supported
