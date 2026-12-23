@@ -437,18 +437,20 @@ pub fn self_test() -> i32 {
     // 5. Automatic dimming on battery and restoring on AC.
     {
         let runner = laptop_runner("15", "Discharging", "0");
+        // Start above the dim target so this verifies a real reduction and
+        // restoration, not a no-op at the target itself.
+        runner.set("brightnessctl -m", 0, "intel_backlight,backlight,9600,80%,12000\\n");
         let mut power = Power::new(runner.clone());
         settle(&mut power);
         checks.check("a low battery warns", power.hints.iter().any(|hint| hint.id == "battery-low"), "no warning");
         checks.check("the display dims below the threshold", runner.ran("brightnessctl set 40%"), "not dimmed");
         checks.check("dimming is remembered", power.dimmed, "not dimmed");
-        checks.check("the previous brightness percentage is kept", power.saved_brightness == Some(40), format!("{:?}", power.saved_brightness));
+        checks.check("the previous brightness percentage is kept", power.saved_brightness == Some(80), format!("{:?}", power.saved_brightness));
         runner.set("cat /sys/class/power_supply/AC/online", 0, "1\n");
         runner.set("cat /sys/class/power_supply/BAT0/status", 0, "Charging\n");
         scan(&mut power);
         checks.check("the charger is noticed", power.source == Source::Ac, power.source.short());
-        let restore_calls = runner.calls().iter().filter(|call| call.as_str() == "brightnessctl set 40%").count();
-        checks.check("brightness is restored on AC in percentage units", restore_calls >= 2, format!("{restore_calls} matching calls"));
+        checks.check("brightness is restored on AC in percentage units", runner.ran("brightnessctl set 80%"), format!("{:?}", runner.calls()));
         checks.check("dimming is forgotten on AC", !power.dimmed, "still dimmed");
         checks.check(
             "charging is noticed",
