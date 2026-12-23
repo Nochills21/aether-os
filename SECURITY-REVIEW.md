@@ -32,7 +32,7 @@ This review records the 21 December 2026 audit: static scans, dependency review,
 | MR-06 | Low | Local update store paths | `shell/src/updates.rs`: `parse_packages` did not validate `version`; `pending()` trusted `version`, `file` and `sha256` from `pending.txt` before joining paths and removing directories | A local write to the user update store could make `apply`/`promote` write outside the ready directory or remove an unintended directory; same-user only today | **Fixed.** Added `safe_component` (non-empty, <=128 bytes, ASCII alphanumeric plus `. - _ +`, no `..`) and `safe_sha256` (64 hex); `parse_packages` validates version, file and sha256; `pending()` validates all three. Existing update tests extended with traversal, bad-digest and pending-manifest cases. **Verified:** shell tests pass. |
 | MR-07 | Low | Greeter wrapper marker | `build/live/config/includes.chroot/usr/lib/aether/greeter` fell back to `/tmp/aether-greeter-ok` when `XDG_RUNTIME_DIR` was unset | A local user could pre-create the marker in sticky `/tmp`, making a crashed greeter look successful and skipping renderer/agetty fallbacks (graphical sign-in DoS) | **Fixed.** The fallback now creates a private `mktemp -d "${TMPDIR:-/tmp}/aether-greeter.XXXXXX"` directory (mode 0700), removes stale markers, traps EXIT/HUP/INT/TERM and cleans the directory before `exec agreety`. **Verified:** `sh -n` and ShellCheck at warning severity report 0 findings. **NOT TESTED:** greeter runtime in a guest. |
 | MR-08 | Low | Rescue backup and log targets | Rescue export previously reused arbitrary existing directories and accepted backup targets on the root filesystem | A mistyped path or pre-planted symlink could redirect root-owned backup or log writes | **Fixed.** Log exports now resolve path components, accept only dedicated export roots under `/run`, `/tmp`, `/media`, `/mnt` or `/run/media`, and atomically create a new private mode-0700 directory. User-data backups must be placed on an actual mounted volume under `/media`, `/mnt` or `/run/media`; their destination must also be a new private directory. Regression checks assert the guardrails. Runtime testing on removable media remains NOT TESTED. |
-| MR-09 | Info | Aether Connect listener limits | `server.rs` handles one session synchronously; `serve_send` can replace a same-named received file after digest verification | A stalled on-link handshake can delay other peers until the 10 s handshake timeout; a file-enabled paired peer can replace a same-named received file | **Open design residual.** Mitigated by off-link rejection, opt-in `files`, short timeouts and digest checks. |
+| MR-09 | Info | Aether Connect listener limits | `server.rs` handles one session synchronously | A stalled on-link handshake can delay other peers until the 10 s handshake timeout | **Partly fixed.** Same-name replacement is closed by an atomic no-clobber publish in both receive paths, with unit and loopback regression coverage. The single-session listener/availability limit remains open. |
 | MR-10 | Info | AI client reply buffering | `shell/src/ai_client.rs::request` reads the loopback HTTP reply to EOF with no byte cap | A local process on the loopback AI port can return a large reply and consume shell memory | **Open residual, protected file, not edited.** Recorded for the AI owners. |
 | MR-11 | Info | AppArmor and firewall management | No custom Aether AppArmor profile; default-deny nftables exists but the shell has no rule editor; AI AppArmor path mismatch | Confinement and user-facing port control remain thin; no bypass of the default-deny policy found | **Open product gap, unchanged.** |
 
@@ -84,6 +84,11 @@ audit baseline:
   It labels records and policy state as local, removes fixed 1,400-seat sample
   data from the normal overview, and explicitly says enrollment, remote
   actions and policy synchronization are unavailable in this build.
+- **Aether Connect file integrity:** both incoming-send and fetch-receive paths
+  now publish verified partial files with an atomic no-clobber hard link.
+  Existing destination files and symlinks are refused; a paired peer can no
+  longer silently replace a same-named received file. Unit and loopback
+  regressions cover collisions in both transfer directions.
 
 These are source-level corrections. The latest Linux CI run must pass before
 they are considered gate-verified; the new session and removable-media paths
@@ -94,7 +99,7 @@ not edited.
 
 - **Toolchain:** `aether-connect` now needs rustc **>= 1.87** (`snow 0.10.2`). The earlier WSL build host used rustc 1.85.1; it must be upgraded before the next Linux/ISO build. No Linux-target build was run in this pass.
 - **NOT TESTED:** fresh ISO, guest boot, installed PAM flow, live `chpasswd`, greeter marker fallback in a running guest, real oversized curl response, Aether Connect two-device/phone/Bluetooth/mDNS/firewall tests, Secure Boot/MOK, real hardware, AppArmor/firewall enforcement, hosted backend (none exists).
-- **Accepted/open residuals:** MR-05 weak KDF for the local profile UI, MR-09 single-session listener/same-name replacement, MR-10 protected AI read loop, MR-11 AppArmor/firewall gap, shell `curve25519-dalek 4.1.3` low advisory and unmaintained-crate notices, developer rustup bootstrap checksum.
+- **Accepted/open residuals:** MR-05 weak KDF for the local profile UI, MR-09 single-session listener availability, MR-10 protected AI read loop, MR-11 AppArmor/firewall gap, shell `curve25519-dalek 4.1.3` low advisory and unmaintained-crate notices, developer rustup bootstrap checksum.
 - No absolute security guarantee is claimed. All findings above are source- and test-evidence based.
 
 ---
