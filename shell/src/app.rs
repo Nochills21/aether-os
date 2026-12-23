@@ -912,12 +912,7 @@ impl ShellCore {
         // output level from PipeWire/PulseAudio on Linux so the first frame
         // reflects the hardware instead of the 62% placeholder.
         #[cfg(target_os = "linux")]
-        {
-            core.audio.scan();
-            if core.audio.error.is_none() {
-                core.volume = core.audio.master;
-            }
-        }
+        core.read_system_volume();
         // Reapply the saved output-level temperature after the Wayland session
         // exists. If the compositor/backend cannot do it, clear the saved
         // switch rather than showing a state that was never applied.
@@ -2132,31 +2127,6 @@ impl ShellCore {
         self.automation_busy = false;
     }
 
-    /// Change the real default output, read it back, and keep the shell
-    /// slider in sync. A failed backend operation never updates the UI with
-    /// the requested value as though the hardware accepted it.
-    fn set_system_volume(&mut self, level: f32, muted: bool) -> bool {
-        match crate::audio_center::apply(level, muted) {
-            Ok(system) => {
-                self.volume = system.level;
-                self.audio.master = system.level;
-                self.audio.muted = system.muted;
-                self.audio.error = None;
-                self.audio.notice = Some(format!(
-                    "System output set to {}%{}",
-                    (system.level * 100.0).round() as u32,
-                    if system.muted { ", muted" } else { "" }
-                ));
-                true
-            }
-            Err(why) => {
-                self.audio.error = Some(why.clone());
-                self.toast = Some((format!("Volume unavailable: {why}"), Instant::now()));
-                false
-            }
-        }
-    }
-
     fn apply_focus(&mut self, effects: &crate::focus::Effects) {
         self.notices.dnd = effects.notifications == Some(crate::focus::Notifications::None);
         self.notices.important_only = effects.notifications == Some(crate::focus::Notifications::Important);
@@ -2981,7 +2951,8 @@ impl ShellCore {
             Cmd::NudgeVolume(delta) => {
                 let level = (self.volume + delta).clamp(0.0, 1.0);
                 // Changing the level unmutes, as on other desktops.
-                if self.set_system_volume(level, false) {
+                self.set_system_volume(level, false);
+                if self.audio.error.is_none() {
                     self.osd = Some((OsdKind::Volume, Instant::now()));
                 }
             }
