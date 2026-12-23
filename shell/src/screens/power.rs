@@ -633,18 +633,28 @@ fn performance(
             ty.regular(ty.caption),
             theme.colors.text_tertiary(),
         );
-        for (index, step) in [20u8, 40, 60, 80, 100].iter().enumerate() {
-            let chip = Rect::from_min_size(Pos2::new(display.right() - 250.0 + index as f32 * 46.0, display.top() + 26.0), Vec2::new(40.0, 24.0));
-            p.rect_filled(chip, theme.radii().component("control"), theme.colors.surface(2));
-            p.text(chip.center(), Align2::CENTER_CENTER, format!("{step}%"), ty.regular(ty.caption), theme.colors.text_secondary());
-            let response = ui.interact(chip, egui::Id::new(("power-brightness", step)), Sense::click());
-            let focused = focus.register(response.id, chip);
-            if focused {
-                widgets::focus_ring(&p, theme, chip);
+        if power.support.brightnessctl || power.support.sysfs_backlight {
+            for (index, step) in [20u8, 40, 60, 80, 100].iter().enumerate() {
+                let chip = Rect::from_min_size(Pos2::new(display.right() - 250.0 + index as f32 * 46.0, display.top() + 26.0), Vec2::new(40.0, 24.0));
+                p.rect_filled(chip, theme.radii().component("control"), theme.colors.surface(2));
+                p.text(chip.center(), Align2::CENTER_CENTER, format!("{step}%"), ty.regular(ty.caption), theme.colors.text_secondary());
+                let response = ui.interact(chip, egui::Id::new(("power-brightness", step)), Sense::click());
+                let focused = focus.register(response.id, chip);
+                if focused {
+                    widgets::focus_ring(&p, theme, chip);
+                }
+                if widgets::activated(ui.ctx(), &response, focused) {
+                    cmds.push(Cmd::PowerBrightness(*step));
+                }
             }
-            if widgets::activated(ui.ctx(), &response, focused) {
-                cmds.push(Cmd::PowerBrightness(*step));
-            }
+        } else {
+            p.text(
+                Pos2::new(display.right() - 240.0, display.top() + 38.0),
+                Align2::LEFT_CENTER,
+                "No writable backlight device",
+                ty.regular(ty.caption),
+                theme.colors.text_tertiary(),
+            );
         }
         y += 104.0;
 
