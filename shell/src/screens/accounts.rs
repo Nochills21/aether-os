@@ -149,15 +149,7 @@ pub fn draw_signin(state: &mut SignInState, accounts: &mut Accounts, theme: &The
     let left = card.left() + 28.0;
     let right = card.right() - 28.0;
     let width = right - left;
-    let now = chrono::Local::now();
     painter.text(Pos2::new(left, card.top() + 22.0), Align2::LEFT_TOP, "AetherOS", ty.semibold(ty.heading), theme.colors.text_primary());
-    painter.text(
-        Pos2::new(right, card.top() + 26.0),
-        Align2::RIGHT_TOP,
-        now.format("%a %-d %b  %H:%M").to_string(),
-        ty.regular(ty.meta),
-        theme.colors.text_tertiary(),
-    );
 
     if state.create {
         draw_create(state, accounts, theme, ty, ui, card, &painter, focus, cmds);
@@ -485,7 +477,9 @@ pub fn draw_user_menu(state: &mut UserMenuState, accounts: &mut Accounts, theme:
         return;
     };
     let width = 296.0_f32.min(screen.width() - 24.0);
-    let height = if state.change.is_some() { 428.0 } else { 300.0 };
+    // Every action, the sign-out button and a possible error line must fit.
+    let height = (if state.change.is_some() { 462.0 } else { 348.0 })
+        + if state.error.is_some() { 16.0 } else { 0.0 };
     // The brand at the top left opens this menu now, so anchor it there.
     let x = (screen.left() + 14.0).clamp(12.0, screen.right() - width - 12.0);
     let y = (crate::redesign::PANEL_HEIGHT + 8.0).min(screen.bottom() - height - 12.0).max(8.0);
