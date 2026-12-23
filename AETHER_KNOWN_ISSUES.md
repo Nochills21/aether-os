@@ -20,7 +20,7 @@ works.
 | H5 | Audio probe used an unsupported flag | Automated test passed | integration self-test 21/21 |
 | H6 | Health widget never sampled | Fixed | |
 | H7 | Shortcuts to repository folders | Fixed | |
-| H8 | Fake brightness control | Automated test passed | interaction test with a scripted backlight |
+| H8 | Brightness detection treated an installed brightnessctl binary as a usable device; Display & Audio had no direct kernel backlight fallback | Strict machine-readable device detection and shared writable sysfs fallback now implemented in Display & Audio and Power; automated and hardware verification pending | `shell/src/backlight.rs`, `shell/src/display_audio.rs`, `shell/src/power.rs` |
 | H9 | Volume not the system level | Fixed | |
 | M1–M7 | See `AETHER_MASTER_AUDIT.md` | Fixed | |
 | V1 | Installer stops: Calamares cannot load `bootloader-config` | Fixed, needs the next ISO | VMware run of ISO 63a2511, `AETHER_VM_VALIDATION.md` |
@@ -32,6 +32,7 @@ works.
 | V7 | Clicking the desktop clock/calendar opened both the calendar panel and the Calendar app window | Source dispatch fixed on recovery branch; automated and runtime verification pending | `shell/src/screens/desktop_widgets.rs` |
 | V8 | App icons and shared surfaces were over-treated with jewel gradients, bloom and glass | Solid-first surfaces, glyph-only app icons with app-specific colours, globe browser icon, two-piece setup/boot branding and restored Aether mark committed; screenshot review pending | `shell/src/icons.rs`, `shell/src/materials.rs`, `design/materials.toml`, `shell/src/app.rs`, `build/live/config/bootloaders/splash.svg` |
 | V9 | Zen-Lite's own tab model is not synchronized with the external Gecko browser; the image installs Firefox ESR, not a built Zen fork | Discovered; real engine integration remains open | `docs/ZEN_LITE.md`, `shell/src/browser.rs`, image package list |
+| V10 | Brightness controls did not expose the Zenbook's AMD backlight through brightnessctl | Source-level sysfs fallback and runner-safe write path implemented; clean ISO and physical ASUS validation pending | `shell/src/backlight.rs`, `shell/src/display_audio.rs`, `shell/src/power.rs` |
 
 
 ## Known limitations (Deferred)
