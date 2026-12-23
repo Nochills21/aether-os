@@ -52,6 +52,34 @@ All commands ran on the Windows host unless marked otherwise.
 | Secrets after fixes | Gitleaks 8.30.1 `dir --redact --config .gitleaks.toml` on `shell/src`, `services/aether-connect`, the live script directory, `docs`, `README.md` and this report | **No leaks found** in every path; Stage 3 full history scan was also clean |
 | Protected AI diff | `git diff --stat -- ai shell/src/ai_client.rs shell/src/screens/assistant.rs` | **empty** |
 
+## Recovery-branch follow-up — 23 December 2026
+
+The recovery branch includes additional source corrections after the 21 December
+audit baseline:
+
+- **Session failure visibility:** the installed-system failure path previously
+  relied on `sudo -n tee` and `sudo -n chvt`, although installed users
+  intentionally do not have passwordless sudo. It now writes diagnostics to
+  the session's controlling terminal and keeps the failed session visible.
+  The boot-asset gate rejects a return to passwordless-sudo-dependent output.
+- **Power behaviour:** brightnessctl values are percentages, so automatic
+  restoration now uses the same percentage unit. Auto-dim only lowers a screen
+  that is currently above its target; a manual brightness adjustment cancels
+  the pending automatic restore. The self-test now starts at 80%, dims to 40%,
+  and checks the 80% restore rather than exercising a no-op.
+- **Rescue exports:** logs are written only into a newly created private
+  directory under approved export roots. User-data backups require a mounted
+  external volume and a new private destination, preventing writes into
+  arbitrary existing system directories.
+- **Browser test accuracy:** the launch-plan test asserts the executable
+  returned by browser discovery; it no longer hard-codes the unshipped
+  `zen-lite` executable.
+
+These are source-level corrections. The latest Linux CI run must pass before
+they are considered gate-verified; the new session and removable-media paths
+also still need guest/hardware runtime checks. The protected AI/Kiln files were
+not edited.
+
 ## Remaining risk and NOT TESTED
 
 - **Toolchain:** `aether-connect` now needs rustc **>= 1.87** (`snow 0.10.2`). The earlier WSL build host used rustc 1.85.1; it must be upgraded before the next Linux/ISO build. No Linux-target build was run in this pass.
