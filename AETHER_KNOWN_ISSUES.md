@@ -38,6 +38,7 @@ works.
 | V13 | Aether Connect removed an existing file in received/ when an incoming transfer used the same filename | Both receive paths now refuse existing destinations and atomically publish verified partial files without clobbering. Unit and two-direction loopback regression tests added; CI/runtime verification pending | services/aether-connect/src/transfer.rs, services/aether-connect/tests/loopback.rs |
 | V14 | Extension installs could overwrite an existing manifest path before the registry had scanned the folder, and repository redirects did not explicitly restrict the redirect protocol | Manifest creation is now exclusive/private and refuses existing files/symlinks; curl redirects are limited to HTTP/HTTPS and five hops. Regression tests cover manifest collisions; CI verification pending | `shell/src/extensions.rs`, `shell/src/extrepo.rs` |
 | V15 | Extension discovery read arbitrary-size `.aether` files and followed symlink targets | Scanner now rejects symlinks/non-regular files and enforces the SDK's 256 KB limit with a bounded read. Oversized and symlink regression tests added; CI verification pending | `shell/src/extensions.rs` |
+| V16 | Aether Connect's private-state writer used a predictable truncating temp path that could follow a pre-created symlink | Writer now uses a random sibling temp name, exclusive creation, no-follow on Unix and mode 0600. Regression test verifies the symlink target is unchanged; CI verification pending | `services/aether-connect/src/state.rs` |
 
 
 ## Known limitations (Deferred)
