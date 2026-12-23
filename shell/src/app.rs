@@ -2133,7 +2133,7 @@ impl ShellCore {
         if let Some(volume) = effects.volume {
             let level = volume.clamp(0.0, 1.0);
             let muted = self.audio.muted && level <= 0.0;
-            let _ = self.set_system_volume(level, muted);
+            let _ = self.set_desktop_volume(level, muted);
         }
         if let Some(mode) = &effects.mode {
             self.theme = self.theme.with_mode(if mode == "light" { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark });
@@ -2951,7 +2951,7 @@ impl ShellCore {
             Cmd::NudgeVolume(delta) => {
                 let level = (self.volume + delta).clamp(0.0, 1.0);
                 // Changing the level unmutes, as on other desktops.
-                self.set_system_volume(level, false);
+                self.set_desktop_volume(level, false);
                 if self.audio.error.is_none() {
                     self.osd = Some((OsdKind::Volume, Instant::now()));
                 }
@@ -6655,7 +6655,12 @@ impl ShellCore {
                     WindowId::Tasky => crate::screens::tasky::draw(&mut self.tasky, &mut self.tasky_ai, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Calendar => crate::screens::calendar::draw(&mut self.calendar, &mut self.calendar_view, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Trash => crate::screens::trash::draw(&mut self.trash_view, &self.files2.trash_dir, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
-                    WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
+                    WindowId::DisplayAudio => {
+                        // Both Display & Audio and Control Center operate the
+                        // same output-wide Night Light setting.
+                        self.display_audio.night_light = self.night_light;
+                        crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus, cmds)
+                    },
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Browser => {
