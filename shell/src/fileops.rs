@@ -595,7 +595,9 @@ impl Files2 {
                 }
                 // The link itself may appear in results, but don't follow it
                 // into a different tree or repeatedly walk a self-link.
-                if is_dir && !is_symlink && !name.starts_with('.') && !name.starts_with('
+                if is_dir && !is_symlink {
+                    stack.push((path, depth + 1));
+                }
             }
         }
         found.truncate(limit);
