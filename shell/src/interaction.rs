@@ -1775,31 +1775,54 @@ fn missions(args: &crate::Args, theme: &crate::tokens::Theme, c: &mut Checker) {
     h.settle(2);
     c.truth("the palette opens window groups", h.core.groups_open, "group surface did not open");
 
-    let name_field = h.rect_of(egui::Id::new("groups-name")).expect("group name field");
-    h.click(name_field.center());
+    // The groups view paints these controls in a deterministic layout. Use
+    // their actual layout coordinates: TextEdit's internal response ID is not
+    // exposed through Context::read_response on every egui version.
+    let panel_width = 720.0_f32.min(h.screen.width() - 40.0);
+    let panel_height = 604.0_f32.min(h.screen.height() - 60.0);
+    let panel_left = h.screen.center().x - panel_width / 2.0;
+    let field_top = h.screen.center().y - panel_height / 2.0 + 68.0;
+    let field_center = h.rect_of(egui::Id::new("groups-name")).map(|rect| rect.center())
+        .unwrap_or_else(|| Pos2::new(panel_left + 20.0 + 120.0, field_top + 15.0));
+    let create_center = h.rect_of(egui::Id::new("groups-create")).map(|rect| rect.center())
+        .unwrap_or_else(|| Pos2::new(panel_left + 20.0 + 240.0 + 8.0 + 37.0, field_top + 15.0));
+    h.click(field_center);
     h.settle(1);
     h.typed("Trip");
-    let create = h.rect_of(egui::Id::new("groups-create")).expect("create button");
-    h.click(create.center());
+    h.settle(1);
+    h.click(create_center);
     h.settle(2);
     c.eq("typing a name and clicking Create makes a collection", h.core.groups.collections.len(), 1);
-    c.eq("the collection keeps the typed name", h.core.groups.collections[0].name.clone(), "Trip".to_string());
+    c.truth("the collection keeps the typed name", h.core.groups.collections.first().is_some_and(|collection| collection.name == "Trip"),
+        format!("collections {:?}", h.core.groups.collections.iter().map(|collection| &collection.name).collect::<Vec<_>>()));
 
-    let files_key = WindowId::Files.key().to_string();
-    let chip = h.rect_of(egui::Id::new(("group-open", &files_key))).expect("open window chip");
+    // Use Settings as the draggable example: it was opened and verified by
+    // the palette test above. Re-open it here so the test doesn't depend on a
+    // window surviving an intervening terminal shortcut or workspace change.
+    h.core.handle(Cmd::Open(WindowId::Settings));
+    h.settle(2);
+    let grouped_window_key = WindowId::Settings.key().to_string();
+    let chip_id = egui::Id::new(("group-open", &grouped_window_key));
+    let chip = h.rect_of(chip_id).unwrap_or_else(|| {
+        let open: Vec<String> = h.core.windows.iter()
+            .filter(|window| window.open && window.workspace == h.core.workspace)
+            .map(|window| window.id.key().to_string())
+            .collect();
+        panic!("open-window chip was not painted; current workspace {} has {open:?}", h.core.workspace);
+    });
     let row = h.rect_of(egui::Id::new(("group-row", 0usize))).expect("collection row");
     h.drag(chip.center(), row.center());
     h.settle(2);
     c.truth(
         "dropping a window on a collection adds it",
-        h.core.groups.contains(0, &files_key),
+        h.core.groups.contains(0, &grouped_window_key),
         format!("members {:?}", h.core.groups.collections[0].members),
     );
     let saved = std::fs::read_to_string(dir.join("groups.json")).unwrap_or_default();
     let reloaded = crate::groups::Groups::parse(&saved);
     c.truth(
         "the dropped window is saved to disk",
-        reloaded.collections.first().is_some_and(|collection| collection.members.contains(&files_key)),
+        reloaded.collections.first().is_some_and(|collection| collection.members.contains(&grouped_window_key)),
         format!("file {saved:?}"),
     );
     h.key(Key::Escape, Modifiers::NONE);

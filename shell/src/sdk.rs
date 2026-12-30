@@ -10,6 +10,8 @@
 //! so the docs cannot drift away from what the build really offers.
 
 use std::collections::BTreeSet;
+use std::fs::OpenOptions;
+use std::io::Read;
 use std::path::Path;
 
 use crate::intel::{ArgKind, ArgSpec, ActionSpec, Intel, Permission};
@@ -390,7 +392,26 @@ pub mod tool {
 
     /// Read one manifest within the size limit, and report what it will do.
     pub fn check(path: &Path, intel: &Intel) -> Result<Report, String> {
-        let meta = std::fs::metadata(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(0o400000); // O_NOFOLLOW
+        }
+        #[cfg(not(unix))]
+        if std::fs::symlink_metadata(path)
+            .map_err(|error| format!("{} could not be inspected: {error}", path.display()))?
+            .file_type()
+            .is_symlink()
+        {
+            return Err("A manifest symlink is not followed.".into());
+        }
+        let mut file = options.open(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        let meta = file.metadata().map_err(|error| format!("{} could not be inspected: {error}", path.display()))?;
+        if !meta.is_file() {
+            return Err("A manifest must be a regular file.".into());
+        }
         if meta.len() > MAX_MANIFEST {
             return Err(format!(
                 "{} is {} byte(s); a manifest is limited to {} byte(s).",
@@ -399,7 +420,13 @@ pub mod tool {
                 MAX_MANIFEST
             ));
         }
-        let bytes = std::fs::read(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        let mut bytes = Vec::new();
+        file.take(MAX_MANIFEST + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        if bytes.len() as u64 > MAX_MANIFEST {
+            return Err(format!("{} exceeds the {} byte manifest limit.", path.display(), MAX_MANIFEST));
+        }
         let text = String::from_utf8(bytes.clone()).map_err(|_| "A manifest is text, not binary.".to_string())?;
         let manifest = Manifest::parse(&text)?;
         let missing = manifest
@@ -535,6 +562,22 @@ mod tests {
         std::fs::write(&path, vec![b'#'; tool::MAX_MANIFEST as usize + 1]).unwrap();
         let why = tool::check(&path, &Intel::new()).unwrap_err();
         assert!(why.contains("limited to"), "{why}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn manifest_check_refuses_symlinks() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("aether-sdk-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let external = dir.join("external.aether");
+        let linked = dir.join("linked.aether");
+        std::fs::write(&external, example_manifest().render()).unwrap();
+        symlink(&external, &linked).unwrap();
+        let error = tool::check(&linked, &Intel::new()).unwrap_err();
+        assert!(error.contains("could not be read"), "{error}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

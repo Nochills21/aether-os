@@ -114,6 +114,7 @@ pub enum UndoOp {
     Copy { created: PathBuf, from: PathBuf },
     Delete { name: String, trash: PathBuf, original: PathBuf },
     Rename { from: PathBuf, to: PathBuf },
+    Create { path: PathBuf },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -372,15 +373,19 @@ impl Files2 {
 
     fn destination(&self, dest: &Path, name: &std::ffi::OsStr) -> Result<PathBuf, String> {
         let target = dest.join(name);
-        if !target.exists() {
-            return Ok(target);
+        match std::fs::symlink_metadata(&target) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(target),
+            Ok(_) => {}
+            Err(error) => return Err(format!("Could not inspect {}: {error}", target.display())),
         }
         let stem = Path::new(name).file_stem().and_then(|value| value.to_str()).unwrap_or("item");
         let extension = Path::new(name).extension().and_then(|value| value.to_str()).map(|value| format!(".{value}")).unwrap_or_default();
         for number in 2..9999 {
             let candidate = dest.join(format!("{stem} ({number}){extension}"));
-            if !candidate.exists() {
-                return Ok(candidate);
+            match std::fs::symlink_metadata(&candidate) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(candidate),
+                Ok(_) => continue,
+                Err(error) => return Err(format!("Could not inspect {}: {error}", candidate.display())),
             }
         }
         Err(format!("Could not find a free name in {}.", dest.display()))
@@ -483,37 +488,47 @@ impl Files2 {
     pub fn undo(&mut self) -> Option<String> {
         let op = self.undo.pop()?;
         let result = match &op {
-            UndoOp::Move { from, to } => std::fs::rename(from, to),
+            UndoOp::Move { from, to } => rename_no_replace(from, to),
             UndoOp::Copy { created, .. } => remove_tree(created),
             UndoOp::Delete { trash, .. } => {
                 let name = trash.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 crate::trash::Trash::new(self.trash_dir.clone()).restore(&name).map(|_| ()).map_err(std::io::Error::other)
             }
-            UndoOp::Rename { from, to } => std::fs::rename(to, from),
+            UndoOp::Rename { from, to } => rename_no_replace(to, from),
+            UndoOp::Create { path } => std::fs::remove_dir(path),
         };
         match result {
             Ok(()) => {
                 self.redo.push(op);
                 Some("Undone.".into())
             }
-            Err(why) => Some(format!("Undo failed: {why}")),
+            Err(why) => {
+                // A failed undo remains available. Never discard history because
+                // a user recreated the original path or a copied item changed.
+                self.undo.push(op);
+                Some(format!("Undo failed: {why}"))
+            }
         }
     }
 
     pub fn redo(&mut self) -> Option<String> {
         let mut op = self.redo.pop()?;
         let result = match &mut op {
-            UndoOp::Move { from, to } => std::fs::rename(to, from),
-            UndoOp::Copy { created, from } => copy_item(from, created).map_err(|error| std::io::Error::other(error)),
+            UndoOp::Move { from, to } => rename_no_replace(to, from),
+            UndoOp::Copy { created, from } => copy_item(from, created).map_err(std::io::Error::other),
             UndoOp::Delete { trash, original, .. } => crate::trash::Trash::new(self.trash_dir.clone()).trash(original).map(|moved| *trash = moved).map_err(std::io::Error::other),
-            UndoOp::Rename { from, to } => std::fs::rename(from, to),
+            UndoOp::Rename { from, to } => rename_no_replace(from, to),
+            UndoOp::Create { path } => std::fs::create_dir(path),
         };
         match result {
             Ok(()) => {
                 self.undo.push(op);
                 Some("Redone.".into())
             }
-            Err(why) => Some(format!("Redo failed: {why}")),
+            Err(why) => {
+                self.redo.push(op);
+                Some(format!("Redo failed: {why}"))
+            }
         }
     }
 
@@ -523,10 +538,10 @@ impl Files2 {
             return Err("A name cannot be empty or contain a slash.".into());
         }
         let target = path.parent().ok_or_else(|| "That item has no parent folder.".to_string())?.join(name);
-        if target.exists() {
+        if std::fs::symlink_metadata(&target).is_ok() {
             return Err(format!("\"{name}\" already exists here."));
         }
-        std::fs::rename(path, &target).map_err(|error| format!("Could not rename: {error}"))?;
+        rename_no_replace(path, &target).map_err(|error| format!("Could not rename: {error}"))?;
         self.undo.push(UndoOp::Rename { from: path.to_path_buf(), to: target.clone() });
         self.redo.clear();
         Ok(target)
@@ -539,6 +554,8 @@ impl Files2 {
         }
         let target = self.tab().path.join(name);
         std::fs::create_dir(&target).map_err(|error| format!("Could not create the folder: {error}"))?;
+        self.undo.push(UndoOp::Create { path: target.clone() });
+        self.redo.clear();
         Ok(target)
     }
 
@@ -549,6 +566,7 @@ impl Files2 {
         if needle.is_empty() {
             return found;
         }
+        let show_hidden = self.tab().show_hidden;
         let mut stack = vec![(self.tab().path.clone(), 0usize)];
         while let Some((dir, depth)) = stack.pop() {
             if depth > 6 || found.len() >= limit {
@@ -558,6 +576,11 @@ impl Files2 {
             for item in read.flatten() {
                 let path = item.path();
                 let name = item.file_name().to_string_lossy().to_string();
+                let hidden = name.starts_with('.');
+                if hidden && !show_hidden {
+                    continue;
+                }
+                let is_symlink = item.file_type().map(|kind| kind.is_symlink()).unwrap_or(false);
                 let meta = item.metadata().ok();
                 let is_dir = meta.as_ref().map(|value| value.is_dir()).unwrap_or(false);
                 if name.to_ascii_lowercase().contains(&needle) {
@@ -567,10 +590,12 @@ impl Files2 {
                         dir: is_dir,
                         size: meta.as_ref().map(|value| value.len()).unwrap_or(0),
                         modified_ms: 0,
-                        hidden: false,
+                        hidden,
                     });
                 }
-                if is_dir && !name.starts_with('.') && !name.starts_with('$') {
+                // The link itself may appear in results, but don't follow it
+                // into a different tree or repeatedly walk a self-link.
+                if is_dir && !is_symlink {
                     stack.push((path, depth + 1));
                 }
             }
@@ -580,22 +605,120 @@ impl Files2 {
     }
 }
 
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        // RENAME_NOREPLACE makes the existence check and rename one kernel
+        // operation: another process cannot win the gap and have its file
+        // silently replaced.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
 fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
-    if from.is_dir() {
-        std::fs::create_dir_all(to).map_err(|error| error.to_string())?;
-        for item in std::fs::read_dir(from).map_err(|error| error.to_string())?.flatten() {
-            copy_item(&item.path(), &to.join(item.file_name()))?;
+    let metadata = std::fs::symlink_metadata(from).map_err(|error| error.to_string())?;
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    if metadata.is_dir() {
+        // Create the destination exclusively, then treat the entire directory
+        // tree as one transaction. A failed child or read must not leave a
+        // partial folder behind with no Undo record.
+        std::fs::create_dir(to).map_err(|error| error.to_string())?;
+        let result = (|| {
+            for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
+                let item = item.map_err(|error| error.to_string())?;
+                copy_item(&item.path(), &to.join(item.file_name()))?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let cleanup = remove_tree(to);
+            return match cleanup {
+                Ok(()) => Err(error),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete destination {} could not be fully removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
         }
         Ok(())
     } else {
-        std::fs::copy(from, to).map(|_| ()).map_err(|error| error.to_string())
+        let mut source = std::fs::File::open(from).map_err(|error| error.to_string())?;
+        let mut destination = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(to)
+            .map_err(|error| error.to_string())?;
+        if let Err(error) = std::io::copy(&mut source, &mut destination) {
+            drop(destination);
+            let cleanup = std::fs::remove_file(to);
+            return match cleanup {
+                Ok(()) => Err(error.to_string()),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete file {} could not be removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    }
+}
+
+fn is_cross_device_error(error: &std::io::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        error.raw_os_error() == Some(libc::EXDEV)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // ERROR_NOT_SAME_DEVICE from the Windows API.
+        error.raw_os_error() == Some(17)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = error;
+        false
     }
 }
 
 fn move_item(from: &Path, to: &Path) -> Result<(), String> {
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
+    match rename_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        Err(error) if is_cross_device_error(&error) => {}
+        Err(error) => return Err(error.to_string()),
     }
+    // Cross-filesystem moves fall back to copy + remove. The destination copy
+    // is exclusive and transactional; other rename failures are not disguised
+    // as permission errors followed by an unsafe copy.
     copy_item(from, to)?;
     remove_tree(from).map_err(|error| error.to_string())
 }
@@ -693,15 +816,39 @@ mod tests {
         assert!(home.join("beta.txt").exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn failed_directory_copy_removes_the_partial_destination() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("partial-copy");
+        let source = home.join("broken-folder");
+        std::fs::create_dir(&source).unwrap();
+        symlink(source.join("missing-target"), source.join("broken-link")).unwrap();
+        let target = home.parent().unwrap().join("target");
+        let destination = target.join("broken-folder");
+
+        let error = copy_item(&source, &destination).unwrap_err();
+        assert!(error.contains("No such file") || error.contains("not found"), "{error}");
+        assert!(!destination.exists(), "failed copy must not leave a partial folder");
+        assert!(source.is_dir(), "the original folder must remain untouched");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+        let _ = trash;
+    }
+
     #[test]
     fn copy_never_overwrites_an_existing_name() {
         let (home, trash) = sandbox("collide");
         let mut files = Files2::new(home.clone(), trash);
         let target = home.parent().unwrap().join("target");
         std::fs::write(target.join("alpha.txt"), "old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target.join("missing-target"), target.join("alpha (2).txt")).unwrap();
         files.select_only(&home.join("alpha.txt"));
         files.copy_selected(&target).unwrap();
         assert_eq!(std::fs::read_to_string(target.join("alpha.txt")).unwrap(), "old");
+        #[cfg(unix)]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (3).txt")).unwrap(), "alpha");
+        #[cfg(not(unix))]
         assert_eq!(std::fs::read_to_string(target.join("alpha (2).txt")).unwrap(), "alpha");
     }
 
@@ -719,6 +866,1195 @@ mod tests {
         assert!(home.join("alpha.txt").exists());
         assert!(files.create_folder("notes").is_ok());
         assert!(files.create_folder("notes").is_err());
+    }
+
+    #[test]
+    fn rename_no_replace_refuses_existing_files_and_symlinks() {
+        let (home, _) = sandbox("rename-no-replace");
+        let source = home.join("alpha.txt");
+        let destination = home.join("beta.txt");
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "alpha");
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "beta beta");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn failed_undo_keeps_the_record_and_never_overwrites_a_recreated_path() {
+        let (home, trash) = sandbox("undo-collision");
+        let mut files = Files2::new(home.clone(), trash);
+        let original = home.join("alpha.txt");
+        let renamed = files.rename(&original, "gamma.txt").unwrap();
+        std::fs::write(&original, "new file").unwrap();
+
+        let result = files.undo().unwrap();
+        assert!(result.contains("Undo failed"), "{result}");
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "new file");
+        assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "alpha");
+        assert_eq!(files.undo.len(), 1, "failed undo must remain available");
+
+        std::fs::remove_file(&original).unwrap();
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "alpha");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn created_folders_participate_in_undo_and_redo() {
+        let (home, trash) = sandbox("create-undo");
+        let mut files = Files2::new(home.clone(), trash);
+        let folder = files.create_folder("notes").unwrap();
+        assert!(folder.is_dir());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!folder.exists());
+        assert!(files.redo().unwrap().contains("Redone"));
+        assert!(folder.is_dir());
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn tabs_and_the_second_pane_are_independent() {
+        let (home, trash) = sandbox("tabs");
+        let mut files = Files2::new(home.clone(), trash);
+        files.open_tab(home.join("sub"));
+        assert_eq!(files.tabs.len(), 2);
+        assert_eq!(files.active, 1);
+        files.toggle_dual(Some(home.clone()));
+        assert!(files.dual);
+        assert_eq!(files.pane().path, home);
+        let listed = files.list_pane();
+        assert!(!listed.is_empty());
+        assert!(files.close_tab(1));
+        assert_eq!(files.tabs.len(), 1);
+        assert!(!files.close_tab(0));
+    }
+
+    #[test]
+    fn selection_bulk_and_search() {
+        let (home, trash) = sandbox("search");
+        let mut files = Files2::new(home.clone(), trash);
+        assert_eq!(files.select_all(), 3);
+        assert_eq!(files.selection_names().len(), 3);
+        files.clear_selection();
+        assert!(files.selection_names().is_empty());
+        files.toggle_select(&home.join("alpha.txt"));
+        assert_eq!(files.selection_names(), vec!["alpha.txt".to_string()]);
+        let found = files.search("alpha", 20);
+        assert_eq!(found.len(), 1);
+        assert!(files.search(" ", 20).is_empty());
+    }
+
+    #[test]
+    fn recursive_search_respects_the_show_hidden_setting() {
+        let (home, trash) = sandbox("search-hidden");
+        std::fs::write(home.join(".private-marker"), "hidden").unwrap();
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.search("private-marker", 100).is_empty());
+        files.tab_mut().show_hidden = true;
+        let matches = files.search("private-marker", 100);
+        assert_eq!(matches.len(), 1);
+        assert!(matches[0].hidden);
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recursive_search_does_not_follow_directory_symlinks_outside_the_tree() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("search-symlink");
+        let outside = home.parent().unwrap().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("private-marker.txt"), "outside").unwrap();
+        symlink(&outside, home.join("linked-folder")).unwrap();
+        symlink(&home, home.join("self-link")).unwrap();
+
+        let files = Files2::new(home.clone(), trash);
+        assert!(files.search("private-marker", 100).is_empty());
+        assert!(files.search("linked-folder", 100).iter().any(|entry| entry.name == "linked-folder"));
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn memory_and_favourites_are_remembered() {
+        let (home, trash) = sandbox("memory");
+        let mut files = Files2::new(home.clone(), trash);
+        files.navigate(home.join("sub")).unwrap();
+        assert_eq!(files.recents.first().map(|path| path.clone()), Some(home.join("sub")));
+        files.toggle_favorite(&home);
+        assert_eq!(files.favorites.len(), 1);
+        files.toggle_favorite(&home);
+        assert!(files.favorites.is_empty());
+    }
+}
+) {
+                    stack.push((path, depth + 1));
+                }
+            }
+        }
+        found.truncate(limit);
+        found
+    }
+}
+
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        // RENAME_NOREPLACE makes the existence check and rename one kernel
+        // operation: another process cannot win the gap and have its file
+        // silently replaced.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
+fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
+    let metadata = std::fs::symlink_metadata(from).map_err(|error| error.to_string())?;
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    if metadata.is_dir() {
+        // Create the destination exclusively, then treat the entire directory
+        // tree as one transaction. A failed child or read must not leave a
+        // partial folder behind with no Undo record.
+        std::fs::create_dir(to).map_err(|error| error.to_string())?;
+        let result = (|| {
+            for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
+                let item = item.map_err(|error| error.to_string())?;
+                copy_item(&item.path(), &to.join(item.file_name()))?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let cleanup = remove_tree(to);
+            return match cleanup {
+                Ok(()) => Err(error),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete destination {} could not be fully removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    } else {
+        let mut source = std::fs::File::open(from).map_err(|error| error.to_string())?;
+        let mut destination = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(to)
+            .map_err(|error| error.to_string())?;
+        if let Err(error) = std::io::copy(&mut source, &mut destination) {
+            drop(destination);
+            let cleanup = std::fs::remove_file(to);
+            return match cleanup {
+                Ok(()) => Err(error.to_string()),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete file {} could not be removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    }
+}
+
+fn is_cross_device_error(error: &std::io::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        error.raw_os_error() == Some(libc::EXDEV)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // ERROR_NOT_SAME_DEVICE from the Windows API.
+        error.raw_os_error() == Some(17)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = error;
+        false
+    }
+}
+
+fn move_item(from: &Path, to: &Path) -> Result<(), String> {
+    match rename_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        Err(error) if is_cross_device_error(&error) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    // Cross-filesystem moves fall back to copy + remove. The destination copy
+    // is exclusive and transactional; other rename failures are not disguised
+    // as permission errors followed by an unsafe copy.
+    copy_item(from, to)?;
+    remove_tree(from).map_err(|error| error.to_string())
+}
+
+fn remove_tree(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sandbox(tag: &str) -> (PathBuf, PathBuf) {
+        let base = std::env::temp_dir().join(format!("aether-fileops-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join("sub")).unwrap();
+        std::fs::write(home.join("alpha.txt"), "alpha").unwrap();
+        std::fs::write(home.join("beta.txt"), "beta beta").unwrap();
+        std::fs::create_dir_all(base.join("target")).unwrap();
+        (home, base.join("trash"))
+    }
+
+    #[test]
+    fn navigation_tracks_history_and_breadcrumbs() {
+        let (home, trash) = sandbox("nav");
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.navigate(home.join("sub")).is_ok());
+        assert!(files.back());
+        assert_eq!(files.tab().path, home);
+        assert!(files.forward());
+        assert_eq!(files.tab().path, home.join("sub"));
+        assert!(files.up());
+        assert_eq!(files.tab().path, home);
+        assert!(files.navigate(home.join("missing")).is_err());
+        assert!(files.tab().error.is_some());
+        let crumbs = files.breadcrumb();
+        assert!(crumbs.len() >= 2);
+        assert_eq!(crumbs.last().unwrap().1, home);
+    }
+
+    #[test]
+    fn list_sorts_filters_and_hides() {
+        let (home, trash) = sandbox("list");
+        std::fs::write(home.join(".hidden"), "x").unwrap();
+        let mut files = Files2::new(home, trash);
+        let names: Vec<String> = files.list().iter().map(|entry| entry.name.clone()).collect();
+        assert!(names.contains(&"alpha.txt".to_string()));
+        assert!(!names.contains(&".hidden".to_string()));
+        assert!(files.list()[0].dir, "folders come first");
+        files.tab_mut().show_hidden = true;
+        assert!(files.list().iter().any(|entry| entry.name == ".hidden"));
+        files.tab_mut().filter = "beta".into();
+        assert_eq!(files.list().len(), 1);
+        files.tab_mut().filter.clear();
+        files.set_sort(SortKey::Size);
+        assert_eq!(files.list().iter().find(|entry| !entry.dir).map(|entry| entry.name.clone()), Some(".hidden".to_string()));
+        files.set_sort(SortKey::Size);
+        assert!(!files.tab().sort.ascending);
+        assert_eq!(files.list().iter().find(|entry| !entry.dir).map(|entry| entry.name.clone()), Some("beta.txt".to_string()));
+    }
+
+    #[test]
+    fn copy_move_delete_and_undo_are_real() {
+        let (home, trash) = sandbox("ops");
+        let mut files = Files2::new(home.clone(), trash.clone());
+        let target = home.parent().unwrap().join("target");
+        files.select_only(&home.join("alpha.txt"));
+        assert_eq!(files.copy_selected(&target).unwrap(), 1);
+        assert!(target.join("alpha.txt").exists());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!target.join("alpha.txt").exists());
+
+        files.select_only(&home.join("beta.txt"));
+        files.move_selected(&target).unwrap();
+        assert!(!home.join("beta.txt").exists());
+        assert!(target.join("beta.txt").exists());
+        files.undo().unwrap();
+        assert!(home.join("beta.txt").exists());
+
+        files.select_only(&home.join("beta.txt"));
+        files.delete_selected().unwrap();
+        assert!(!home.join("beta.txt").exists());
+        assert!(std::fs::read_dir(trash.join("files")).unwrap().count() == 1);
+        assert!(trash.join("info").join("beta.txt.trashinfo").exists(), "the deletion records where the file came from");
+        files.undo().unwrap();
+        assert!(home.join("beta.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_directory_copy_removes_the_partial_destination() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("partial-copy");
+        let source = home.join("broken-folder");
+        std::fs::create_dir(&source).unwrap();
+        symlink(source.join("missing-target"), source.join("broken-link")).unwrap();
+        let target = home.parent().unwrap().join("target");
+        let destination = target.join("broken-folder");
+
+        let error = copy_item(&source, &destination).unwrap_err();
+        assert!(error.contains("No such file") || error.contains("not found"), "{error}");
+        assert!(!destination.exists(), "failed copy must not leave a partial folder");
+        assert!(source.is_dir(), "the original folder must remain untouched");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+        let _ = trash;
+    }
+
+    #[test]
+    fn copy_never_overwrites_an_existing_name() {
+        let (home, trash) = sandbox("collide");
+        let mut files = Files2::new(home.clone(), trash);
+        let target = home.parent().unwrap().join("target");
+        std::fs::write(target.join("alpha.txt"), "old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target.join("missing-target"), target.join("alpha (2).txt")).unwrap();
+        files.select_only(&home.join("alpha.txt"));
+        files.copy_selected(&target).unwrap();
+        assert_eq!(std::fs::read_to_string(target.join("alpha.txt")).unwrap(), "old");
+        #[cfg(unix)]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (3).txt")).unwrap(), "alpha");
+        #[cfg(not(unix))]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (2).txt")).unwrap(), "alpha");
+    }
+
+    #[test]
+    fn invalid_selection_and_names_report_errors() {
+        let (home, trash) = sandbox("errors");
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.copy_selected(&home).is_err());
+        assert!(files.delete_selected().is_err());
+        assert!(files.rename(&home.join("alpha.txt"), "").is_err());
+        assert!(files.rename(&home.join("alpha.txt"), "bad/name").is_err());
+        let renamed = files.rename(&home.join("alpha.txt"), "gamma.txt").unwrap();
+        assert!(renamed.exists());
+        files.undo().unwrap();
+        assert!(home.join("alpha.txt").exists());
+        assert!(files.create_folder("notes").is_ok());
+        assert!(files.create_folder("notes").is_err());
+    }
+
+    #[test]
+    fn rename_no_replace_refuses_existing_files_and_symlinks() {
+        let (home, _) = sandbox("rename-no-replace");
+        let source = home.join("alpha.txt");
+        let destination = home.join("beta.txt");
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "alpha");
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "beta beta");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn failed_undo_keeps_the_record_and_never_overwrites_a_recreated_path() {
+        let (home, trash) = sandbox("undo-collision");
+        let mut files = Files2::new(home.clone(), trash);
+        let original = home.join("alpha.txt");
+        let renamed = files.rename(&original, "gamma.txt").unwrap();
+        std::fs::write(&original, "new file").unwrap();
+
+        let result = files.undo().unwrap();
+        assert!(result.contains("Undo failed"), "{result}");
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "new file");
+        assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "alpha");
+        assert_eq!(files.undo.len(), 1, "failed undo must remain available");
+
+        std::fs::remove_file(&original).unwrap();
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "alpha");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn created_folders_participate_in_undo_and_redo() {
+        let (home, trash) = sandbox("create-undo");
+        let mut files = Files2::new(home.clone(), trash);
+        let folder = files.create_folder("notes").unwrap();
+        assert!(folder.is_dir());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!folder.exists());
+        assert!(files.redo().unwrap().contains("Redone"));
+        assert!(folder.is_dir());
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn tabs_and_the_second_pane_are_independent() {
+        let (home, trash) = sandbox("tabs");
+        let mut files = Files2::new(home.clone(), trash);
+        files.open_tab(home.join("sub"));
+        assert_eq!(files.tabs.len(), 2);
+        assert_eq!(files.active, 1);
+        files.toggle_dual(Some(home.clone()));
+        assert!(files.dual);
+        assert_eq!(files.pane().path, home);
+        let listed = files.list_pane();
+        assert!(!listed.is_empty());
+        assert!(files.close_tab(1));
+        assert_eq!(files.tabs.len(), 1);
+        assert!(!files.close_tab(0));
+    }
+
+    #[test]
+    fn selection_bulk_and_search() {
+        let (home, trash) = sandbox("search");
+        let mut files = Files2::new(home.clone(), trash);
+        assert_eq!(files.select_all(), 3);
+        assert_eq!(files.selection_names().len(), 3);
+        files.clear_selection();
+        assert!(files.selection_names().is_empty());
+        files.toggle_select(&home.join("alpha.txt"));
+        assert_eq!(files.selection_names(), vec!["alpha.txt".to_string()]);
+        let found = files.search("alpha", 20);
+        assert_eq!(found.len(), 1);
+        assert!(files.search(" ", 20).is_empty());
+    }
+
+    #[test]
+    fn memory_and_favourites_are_remembered() {
+        let (home, trash) = sandbox("memory");
+        let mut files = Files2::new(home.clone(), trash);
+        files.navigate(home.join("sub")).unwrap();
+        assert_eq!(files.recents.first().map(|path| path.clone()), Some(home.join("sub")));
+        files.toggle_favorite(&home);
+        assert_eq!(files.favorites.len(), 1);
+        files.toggle_favorite(&home);
+        assert!(files.favorites.is_empty());
+    }
+}
+) {
+            }
+        }
+        found.truncate(limit);
+        found
+    }
+}
+
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        // RENAME_NOREPLACE makes the existence check and rename one kernel
+        // operation: another process cannot win the gap and have its file
+        // silently replaced.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
+fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
+    let metadata = std::fs::symlink_metadata(from).map_err(|error| error.to_string())?;
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    if metadata.is_dir() {
+        // Create the destination exclusively, then treat the entire directory
+        // tree as one transaction. A failed child or read must not leave a
+        // partial folder behind with no Undo record.
+        std::fs::create_dir(to).map_err(|error| error.to_string())?;
+        let result = (|| {
+            for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
+                let item = item.map_err(|error| error.to_string())?;
+                copy_item(&item.path(), &to.join(item.file_name()))?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let cleanup = remove_tree(to);
+            return match cleanup {
+                Ok(()) => Err(error),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete destination {} could not be fully removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    } else {
+        let mut source = std::fs::File::open(from).map_err(|error| error.to_string())?;
+        let mut destination = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(to)
+            .map_err(|error| error.to_string())?;
+        if let Err(error) = std::io::copy(&mut source, &mut destination) {
+            drop(destination);
+            let cleanup = std::fs::remove_file(to);
+            return match cleanup {
+                Ok(()) => Err(error.to_string()),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete file {} could not be removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    }
+}
+
+fn is_cross_device_error(error: &std::io::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        error.raw_os_error() == Some(libc::EXDEV)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // ERROR_NOT_SAME_DEVICE from the Windows API.
+        error.raw_os_error() == Some(17)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = error;
+        false
+    }
+}
+
+fn move_item(from: &Path, to: &Path) -> Result<(), String> {
+    match rename_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        Err(error) if is_cross_device_error(&error) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    // Cross-filesystem moves fall back to copy + remove. The destination copy
+    // is exclusive and transactional; other rename failures are not disguised
+    // as permission errors followed by an unsafe copy.
+    copy_item(from, to)?;
+    remove_tree(from).map_err(|error| error.to_string())
+}
+
+fn remove_tree(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sandbox(tag: &str) -> (PathBuf, PathBuf) {
+        let base = std::env::temp_dir().join(format!("aether-fileops-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join("sub")).unwrap();
+        std::fs::write(home.join("alpha.txt"), "alpha").unwrap();
+        std::fs::write(home.join("beta.txt"), "beta beta").unwrap();
+        std::fs::create_dir_all(base.join("target")).unwrap();
+        (home, base.join("trash"))
+    }
+
+    #[test]
+    fn navigation_tracks_history_and_breadcrumbs() {
+        let (home, trash) = sandbox("nav");
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.navigate(home.join("sub")).is_ok());
+        assert!(files.back());
+        assert_eq!(files.tab().path, home);
+        assert!(files.forward());
+        assert_eq!(files.tab().path, home.join("sub"));
+        assert!(files.up());
+        assert_eq!(files.tab().path, home);
+        assert!(files.navigate(home.join("missing")).is_err());
+        assert!(files.tab().error.is_some());
+        let crumbs = files.breadcrumb();
+        assert!(crumbs.len() >= 2);
+        assert_eq!(crumbs.last().unwrap().1, home);
+    }
+
+    #[test]
+    fn list_sorts_filters_and_hides() {
+        let (home, trash) = sandbox("list");
+        std::fs::write(home.join(".hidden"), "x").unwrap();
+        let mut files = Files2::new(home, trash);
+        let names: Vec<String> = files.list().iter().map(|entry| entry.name.clone()).collect();
+        assert!(names.contains(&"alpha.txt".to_string()));
+        assert!(!names.contains(&".hidden".to_string()));
+        assert!(files.list()[0].dir, "folders come first");
+        files.tab_mut().show_hidden = true;
+        assert!(files.list().iter().any(|entry| entry.name == ".hidden"));
+        files.tab_mut().filter = "beta".into();
+        assert_eq!(files.list().len(), 1);
+        files.tab_mut().filter.clear();
+        files.set_sort(SortKey::Size);
+        assert_eq!(files.list().iter().find(|entry| !entry.dir).map(|entry| entry.name.clone()), Some(".hidden".to_string()));
+        files.set_sort(SortKey::Size);
+        assert!(!files.tab().sort.ascending);
+        assert_eq!(files.list().iter().find(|entry| !entry.dir).map(|entry| entry.name.clone()), Some("beta.txt".to_string()));
+    }
+
+    #[test]
+    fn copy_move_delete_and_undo_are_real() {
+        let (home, trash) = sandbox("ops");
+        let mut files = Files2::new(home.clone(), trash.clone());
+        let target = home.parent().unwrap().join("target");
+        files.select_only(&home.join("alpha.txt"));
+        assert_eq!(files.copy_selected(&target).unwrap(), 1);
+        assert!(target.join("alpha.txt").exists());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!target.join("alpha.txt").exists());
+
+        files.select_only(&home.join("beta.txt"));
+        files.move_selected(&target).unwrap();
+        assert!(!home.join("beta.txt").exists());
+        assert!(target.join("beta.txt").exists());
+        files.undo().unwrap();
+        assert!(home.join("beta.txt").exists());
+
+        files.select_only(&home.join("beta.txt"));
+        files.delete_selected().unwrap();
+        assert!(!home.join("beta.txt").exists());
+        assert!(std::fs::read_dir(trash.join("files")).unwrap().count() == 1);
+        assert!(trash.join("info").join("beta.txt.trashinfo").exists(), "the deletion records where the file came from");
+        files.undo().unwrap();
+        assert!(home.join("beta.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_directory_copy_removes_the_partial_destination() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("partial-copy");
+        let source = home.join("broken-folder");
+        std::fs::create_dir(&source).unwrap();
+        symlink(source.join("missing-target"), source.join("broken-link")).unwrap();
+        let target = home.parent().unwrap().join("target");
+        let destination = target.join("broken-folder");
+
+        let error = copy_item(&source, &destination).unwrap_err();
+        assert!(error.contains("No such file") || error.contains("not found"), "{error}");
+        assert!(!destination.exists(), "failed copy must not leave a partial folder");
+        assert!(source.is_dir(), "the original folder must remain untouched");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+        let _ = trash;
+    }
+
+    #[test]
+    fn copy_never_overwrites_an_existing_name() {
+        let (home, trash) = sandbox("collide");
+        let mut files = Files2::new(home.clone(), trash);
+        let target = home.parent().unwrap().join("target");
+        std::fs::write(target.join("alpha.txt"), "old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target.join("missing-target"), target.join("alpha (2).txt")).unwrap();
+        files.select_only(&home.join("alpha.txt"));
+        files.copy_selected(&target).unwrap();
+        assert_eq!(std::fs::read_to_string(target.join("alpha.txt")).unwrap(), "old");
+        #[cfg(unix)]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (3).txt")).unwrap(), "alpha");
+        #[cfg(not(unix))]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (2).txt")).unwrap(), "alpha");
+    }
+
+    #[test]
+    fn invalid_selection_and_names_report_errors() {
+        let (home, trash) = sandbox("errors");
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.copy_selected(&home).is_err());
+        assert!(files.delete_selected().is_err());
+        assert!(files.rename(&home.join("alpha.txt"), "").is_err());
+        assert!(files.rename(&home.join("alpha.txt"), "bad/name").is_err());
+        let renamed = files.rename(&home.join("alpha.txt"), "gamma.txt").unwrap();
+        assert!(renamed.exists());
+        files.undo().unwrap();
+        assert!(home.join("alpha.txt").exists());
+        assert!(files.create_folder("notes").is_ok());
+        assert!(files.create_folder("notes").is_err());
+    }
+
+    #[test]
+    fn rename_no_replace_refuses_existing_files_and_symlinks() {
+        let (home, _) = sandbox("rename-no-replace");
+        let source = home.join("alpha.txt");
+        let destination = home.join("beta.txt");
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "alpha");
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "beta beta");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn failed_undo_keeps_the_record_and_never_overwrites_a_recreated_path() {
+        let (home, trash) = sandbox("undo-collision");
+        let mut files = Files2::new(home.clone(), trash);
+        let original = home.join("alpha.txt");
+        let renamed = files.rename(&original, "gamma.txt").unwrap();
+        std::fs::write(&original, "new file").unwrap();
+
+        let result = files.undo().unwrap();
+        assert!(result.contains("Undo failed"), "{result}");
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "new file");
+        assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "alpha");
+        assert_eq!(files.undo.len(), 1, "failed undo must remain available");
+
+        std::fs::remove_file(&original).unwrap();
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "alpha");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn created_folders_participate_in_undo_and_redo() {
+        let (home, trash) = sandbox("create-undo");
+        let mut files = Files2::new(home.clone(), trash);
+        let folder = files.create_folder("notes").unwrap();
+        assert!(folder.is_dir());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!folder.exists());
+        assert!(files.redo().unwrap().contains("Redone"));
+        assert!(folder.is_dir());
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn tabs_and_the_second_pane_are_independent() {
+        let (home, trash) = sandbox("tabs");
+        let mut files = Files2::new(home.clone(), trash);
+        files.open_tab(home.join("sub"));
+        assert_eq!(files.tabs.len(), 2);
+        assert_eq!(files.active, 1);
+        files.toggle_dual(Some(home.clone()));
+        assert!(files.dual);
+        assert_eq!(files.pane().path, home);
+        let listed = files.list_pane();
+        assert!(!listed.is_empty());
+        assert!(files.close_tab(1));
+        assert_eq!(files.tabs.len(), 1);
+        assert!(!files.close_tab(0));
+    }
+
+    #[test]
+    fn selection_bulk_and_search() {
+        let (home, trash) = sandbox("search");
+        let mut files = Files2::new(home.clone(), trash);
+        assert_eq!(files.select_all(), 3);
+        assert_eq!(files.selection_names().len(), 3);
+        files.clear_selection();
+        assert!(files.selection_names().is_empty());
+        files.toggle_select(&home.join("alpha.txt"));
+        assert_eq!(files.selection_names(), vec!["alpha.txt".to_string()]);
+        let found = files.search("alpha", 20);
+        assert_eq!(found.len(), 1);
+        assert!(files.search(" ", 20).is_empty());
+    }
+
+    #[test]
+    fn recursive_search_respects_the_show_hidden_setting() {
+        let (home, trash) = sandbox("search-hidden");
+        std::fs::write(home.join(".private-marker"), "hidden").unwrap();
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.search("private-marker", 100).is_empty());
+        files.tab_mut().show_hidden = true;
+        let matches = files.search("private-marker", 100);
+        assert_eq!(matches.len(), 1);
+        assert!(matches[0].hidden);
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recursive_search_does_not_follow_directory_symlinks_outside_the_tree() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("search-symlink");
+        let outside = home.parent().unwrap().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("private-marker.txt"), "outside").unwrap();
+        symlink(&outside, home.join("linked-folder")).unwrap();
+        symlink(&home, home.join("self-link")).unwrap();
+
+        let files = Files2::new(home.clone(), trash);
+        assert!(files.search("private-marker", 100).is_empty());
+        assert!(files.search("linked-folder", 100).iter().any(|entry| entry.name == "linked-folder"));
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn memory_and_favourites_are_remembered() {
+        let (home, trash) = sandbox("memory");
+        let mut files = Files2::new(home.clone(), trash);
+        files.navigate(home.join("sub")).unwrap();
+        assert_eq!(files.recents.first().map(|path| path.clone()), Some(home.join("sub")));
+        files.toggle_favorite(&home);
+        assert_eq!(files.favorites.len(), 1);
+        files.toggle_favorite(&home);
+        assert!(files.favorites.is_empty());
+    }
+}
+) {
+                    stack.push((path, depth + 1));
+                }
+            }
+        }
+        found.truncate(limit);
+        found
+    }
+}
+
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        // RENAME_NOREPLACE makes the existence check and rename one kernel
+        // operation: another process cannot win the gap and have its file
+        // silently replaced.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
+fn copy_item(from: &Path, to: &Path) -> Result<(), String> {
+    let metadata = std::fs::symlink_metadata(from).map_err(|error| error.to_string())?;
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    if metadata.is_dir() {
+        // Create the destination exclusively, then treat the entire directory
+        // tree as one transaction. A failed child or read must not leave a
+        // partial folder behind with no Undo record.
+        std::fs::create_dir(to).map_err(|error| error.to_string())?;
+        let result = (|| {
+            for item in std::fs::read_dir(from).map_err(|error| error.to_string())? {
+                let item = item.map_err(|error| error.to_string())?;
+                copy_item(&item.path(), &to.join(item.file_name()))?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let cleanup = remove_tree(to);
+            return match cleanup {
+                Ok(()) => Err(error),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete destination {} could not be fully removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    } else {
+        let mut source = std::fs::File::open(from).map_err(|error| error.to_string())?;
+        let mut destination = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(to)
+            .map_err(|error| error.to_string())?;
+        if let Err(error) = std::io::copy(&mut source, &mut destination) {
+            drop(destination);
+            let cleanup = std::fs::remove_file(to);
+            return match cleanup {
+                Ok(()) => Err(error.to_string()),
+                Err(cleanup_error) => Err(format!(
+                    "{error}; incomplete file {} could not be removed: {cleanup_error}",
+                    to.display()
+                )),
+            };
+        }
+        Ok(())
+    }
+}
+
+fn is_cross_device_error(error: &std::io::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        error.raw_os_error() == Some(libc::EXDEV)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // ERROR_NOT_SAME_DEVICE from the Windows API.
+        error.raw_os_error() == Some(17)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = error;
+        false
+    }
+}
+
+fn move_item(from: &Path, to: &Path) -> Result<(), String> {
+    match rename_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        Err(error) if is_cross_device_error(&error) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    // Cross-filesystem moves fall back to copy + remove. The destination copy
+    // is exclusive and transactional; other rename failures are not disguised
+    // as permission errors followed by an unsafe copy.
+    copy_item(from, to)?;
+    remove_tree(from).map_err(|error| error.to_string())
+}
+
+fn remove_tree(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sandbox(tag: &str) -> (PathBuf, PathBuf) {
+        let base = std::env::temp_dir().join(format!("aether-fileops-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join("sub")).unwrap();
+        std::fs::write(home.join("alpha.txt"), "alpha").unwrap();
+        std::fs::write(home.join("beta.txt"), "beta beta").unwrap();
+        std::fs::create_dir_all(base.join("target")).unwrap();
+        (home, base.join("trash"))
+    }
+
+    #[test]
+    fn navigation_tracks_history_and_breadcrumbs() {
+        let (home, trash) = sandbox("nav");
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.navigate(home.join("sub")).is_ok());
+        assert!(files.back());
+        assert_eq!(files.tab().path, home);
+        assert!(files.forward());
+        assert_eq!(files.tab().path, home.join("sub"));
+        assert!(files.up());
+        assert_eq!(files.tab().path, home);
+        assert!(files.navigate(home.join("missing")).is_err());
+        assert!(files.tab().error.is_some());
+        let crumbs = files.breadcrumb();
+        assert!(crumbs.len() >= 2);
+        assert_eq!(crumbs.last().unwrap().1, home);
+    }
+
+    #[test]
+    fn list_sorts_filters_and_hides() {
+        let (home, trash) = sandbox("list");
+        std::fs::write(home.join(".hidden"), "x").unwrap();
+        let mut files = Files2::new(home, trash);
+        let names: Vec<String> = files.list().iter().map(|entry| entry.name.clone()).collect();
+        assert!(names.contains(&"alpha.txt".to_string()));
+        assert!(!names.contains(&".hidden".to_string()));
+        assert!(files.list()[0].dir, "folders come first");
+        files.tab_mut().show_hidden = true;
+        assert!(files.list().iter().any(|entry| entry.name == ".hidden"));
+        files.tab_mut().filter = "beta".into();
+        assert_eq!(files.list().len(), 1);
+        files.tab_mut().filter.clear();
+        files.set_sort(SortKey::Size);
+        assert_eq!(files.list().iter().find(|entry| !entry.dir).map(|entry| entry.name.clone()), Some(".hidden".to_string()));
+        files.set_sort(SortKey::Size);
+        assert!(!files.tab().sort.ascending);
+        assert_eq!(files.list().iter().find(|entry| !entry.dir).map(|entry| entry.name.clone()), Some("beta.txt".to_string()));
+    }
+
+    #[test]
+    fn copy_move_delete_and_undo_are_real() {
+        let (home, trash) = sandbox("ops");
+        let mut files = Files2::new(home.clone(), trash.clone());
+        let target = home.parent().unwrap().join("target");
+        files.select_only(&home.join("alpha.txt"));
+        assert_eq!(files.copy_selected(&target).unwrap(), 1);
+        assert!(target.join("alpha.txt").exists());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!target.join("alpha.txt").exists());
+
+        files.select_only(&home.join("beta.txt"));
+        files.move_selected(&target).unwrap();
+        assert!(!home.join("beta.txt").exists());
+        assert!(target.join("beta.txt").exists());
+        files.undo().unwrap();
+        assert!(home.join("beta.txt").exists());
+
+        files.select_only(&home.join("beta.txt"));
+        files.delete_selected().unwrap();
+        assert!(!home.join("beta.txt").exists());
+        assert!(std::fs::read_dir(trash.join("files")).unwrap().count() == 1);
+        assert!(trash.join("info").join("beta.txt.trashinfo").exists(), "the deletion records where the file came from");
+        files.undo().unwrap();
+        assert!(home.join("beta.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_directory_copy_removes_the_partial_destination() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("partial-copy");
+        let source = home.join("broken-folder");
+        std::fs::create_dir(&source).unwrap();
+        symlink(source.join("missing-target"), source.join("broken-link")).unwrap();
+        let target = home.parent().unwrap().join("target");
+        let destination = target.join("broken-folder");
+
+        let error = copy_item(&source, &destination).unwrap_err();
+        assert!(error.contains("No such file") || error.contains("not found"), "{error}");
+        assert!(!destination.exists(), "failed copy must not leave a partial folder");
+        assert!(source.is_dir(), "the original folder must remain untouched");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+        let _ = trash;
+    }
+
+    #[test]
+    fn copy_never_overwrites_an_existing_name() {
+        let (home, trash) = sandbox("collide");
+        let mut files = Files2::new(home.clone(), trash);
+        let target = home.parent().unwrap().join("target");
+        std::fs::write(target.join("alpha.txt"), "old").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target.join("missing-target"), target.join("alpha (2).txt")).unwrap();
+        files.select_only(&home.join("alpha.txt"));
+        files.copy_selected(&target).unwrap();
+        assert_eq!(std::fs::read_to_string(target.join("alpha.txt")).unwrap(), "old");
+        #[cfg(unix)]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (3).txt")).unwrap(), "alpha");
+        #[cfg(not(unix))]
+        assert_eq!(std::fs::read_to_string(target.join("alpha (2).txt")).unwrap(), "alpha");
+    }
+
+    #[test]
+    fn invalid_selection_and_names_report_errors() {
+        let (home, trash) = sandbox("errors");
+        let mut files = Files2::new(home.clone(), trash);
+        assert!(files.copy_selected(&home).is_err());
+        assert!(files.delete_selected().is_err());
+        assert!(files.rename(&home.join("alpha.txt"), "").is_err());
+        assert!(files.rename(&home.join("alpha.txt"), "bad/name").is_err());
+        let renamed = files.rename(&home.join("alpha.txt"), "gamma.txt").unwrap();
+        assert!(renamed.exists());
+        files.undo().unwrap();
+        assert!(home.join("alpha.txt").exists());
+        assert!(files.create_folder("notes").is_ok());
+        assert!(files.create_folder("notes").is_err());
+    }
+
+    #[test]
+    fn rename_no_replace_refuses_existing_files_and_symlinks() {
+        let (home, _) = sandbox("rename-no-replace");
+        let source = home.join("alpha.txt");
+        let destination = home.join("beta.txt");
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "alpha");
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "beta beta");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn failed_undo_keeps_the_record_and_never_overwrites_a_recreated_path() {
+        let (home, trash) = sandbox("undo-collision");
+        let mut files = Files2::new(home.clone(), trash);
+        let original = home.join("alpha.txt");
+        let renamed = files.rename(&original, "gamma.txt").unwrap();
+        std::fs::write(&original, "new file").unwrap();
+
+        let result = files.undo().unwrap();
+        assert!(result.contains("Undo failed"), "{result}");
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "new file");
+        assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "alpha");
+        assert_eq!(files.undo.len(), 1, "failed undo must remain available");
+
+        std::fs::remove_file(&original).unwrap();
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "alpha");
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn created_folders_participate_in_undo_and_redo() {
+        let (home, trash) = sandbox("create-undo");
+        let mut files = Files2::new(home.clone(), trash);
+        let folder = files.create_folder("notes").unwrap();
+        assert!(folder.is_dir());
+        assert!(files.undo().unwrap().contains("Undone"));
+        assert!(!folder.exists());
+        assert!(files.redo().unwrap().contains("Redone"));
+        assert!(folder.is_dir());
+        let _ = std::fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[test]

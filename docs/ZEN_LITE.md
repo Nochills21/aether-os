@@ -1,13 +1,19 @@
 # Zen-Lite
 
-Zen-Lite is AetherOS's optional browser surface: a thin Aether Flow chrome and
-profile layer over a Gecko engine. The engine renders pages, enforces the
-sandbox and runs extensions. Aether owns the tabs, the session, bookmarks,
-history, downloads, permissions, the preference policy and the local-only AI
-grants.
+**Current shipping status (23 December 2026): Zen-Lite is not yet a complete
+browser.** It is an Aether-owned browser-management UI and profile/policy
+prototype. The current ISO package list installs Firefox ESR; the shell detects
+and launches an external Gecko browser process. It does not bundle a Zen-derived
+engine, embed Gecko, or synchronize its Aether tab model with the engine's real
+tabs, navigation, downloads or lifecycle. Aether's bookmarks, history and
+downloads are separate local records, not Gecko's live browser stores.
 
-It is one native window: `--screen browser`, or **Zen-Lite** in the launcher.
-`--test-browser` runs its 112-check self-test.
+The native window is available as `--screen browser`, or **Aether Browser** in the
+launcher. Zen-Lite remains the planned name for the future lightweight engine
+build. `--test-browser` tests the Aether-side state and policy logic; it does
+not prove that a real website loads or that Gecko's engine state is integrated.
+The sections below describe the intended Zen-derived product and its design
+constraints, not a claim that the complete product ships today.
 
 ---
 
@@ -26,10 +32,15 @@ Inspected 2026-12-08 from the upstream source, documentation and packaging.
 | Branding | Logo and icon set are CC BY-NC-SA 4.0, separate from the MPL-2.0 code |
 | Packaging | AUR `zen-browser` builds from the upstream release snapshot; Flathub `app.zen_browser.zen` |
 
-**Decision: suitable, and used as the engine base.** Zen is a maintained,
-MPL-2.0 Gecko fork with vertical tabs and compact mode already solved, and
+**Upstream decision: Zen is the intended engine base, but it is not yet
+built or bundled in the current AetherOS image.** Zen is a maintained, MPL-2.0
+Gecko fork with vertical tabs and compact mode already solved, and
 `surfer.json` has a first-class `brands` and `generateBranding` path for a
-downstream build. Three limits shape how AetherOS uses it:
+downstream build. The current package list instead installs Firefox ESR as an
+external fallback. A real Zen-Lite release still requires a pinned Zen source
+revision, a reproducible engine build, a packaged runtime, and integration
+between Aether's UI/session model and the engine's actual browser state.
+Three limits shape the intended downstream build:
 
 1. **The name and icons are not ours.** The code is MPL-2.0 and may be modified
    and redistributed, but Zen's marks and CC BY-NC-SA artwork are not shipped.

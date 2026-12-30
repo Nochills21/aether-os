@@ -68,6 +68,8 @@ upower
 power-profiles-daemon
 # Screen brightness: the Settings, Control Center and Power sliders use it
 brightnessctl
+# Display-wide night light over the wlroots gamma-control protocol.
+gammastep
 accountsservice
 gnome-keyring
 libsecret-1-0

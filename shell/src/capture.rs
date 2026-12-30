@@ -1833,7 +1833,7 @@ impl eframe::App for CaptureApp {
 
             Ok(()) => println!(
 
-                "capture: {} ({}x{} at {:.2}x, motion={}, night_light_fade={:.2})",
+                "capture: {} ({}x{} at {:.2}x, motion={})",
 
                 path.display(),
 
@@ -1845,7 +1845,6 @@ impl eframe::App for CaptureApp {
 
                 if core.reduced_motion { "reduced" } else { "normal" },
 
-                core.night_light_fade
 
             ),
 

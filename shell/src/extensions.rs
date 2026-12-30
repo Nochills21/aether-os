@@ -10,10 +10,50 @@
 //! shell keeps working.
 
 use std::collections::BTreeMap;
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::intel::{Grants, Intel, Subscription};
 use crate::sdk::{extension_file, Manifest};
+
+/// Read a manifest without following symlinks and enforce the SDK size limit
+/// before it can consume unbounded memory during extension discovery.
+fn read_manifest(path: &Path) -> std::io::Result<String> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    #[cfg(not(unix))]
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "manifest symlinks are not followed"));
+    }
+
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "manifest is not a regular file"));
+    }
+    let limit = crate::sdk::tool::MAX_MANIFEST;
+    if metadata.len() > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("manifest exceeds the {} KB limit", limit / 1024),
+        ));
+    }
+    let mut text = String::new();
+    file.take(limit + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("manifest exceeds the {} KB limit", limit / 1024),
+        ));
+    }
+    Ok(text)
+}
 
 #[derive(Clone, Debug)]
 pub struct Extension {
@@ -109,7 +149,7 @@ impl Extensions {
             if path.extension().and_then(|value| value.to_str()) != Some("aether") {
                 continue;
             }
-            match std::fs::read_to_string(&path) {
+            match read_manifest(&path) {
                 Ok(text) => {
                     self.read_bytes += text.len() as u64;
                     let bytes = text.len() as u64;
@@ -148,7 +188,29 @@ impl Extensions {
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
         let path = extension_file(&self.dir, &manifest.id);
         let text = manifest.render();
-        std::fs::write(&path, &text).map_err(|error| format!("Could not write the manifest: {error}"))?;
+        // Do not follow a pre-existing symlink or replace a file when the
+        // extension list has not yet been scanned. create_new is an atomic
+        // no-clobber operation; the manifest is private user state.
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                format!("An extension file already exists for {}. Scan or remove the existing file before installing.", manifest.id)
+            } else {
+                format!("Could not create the extension manifest: {error}")
+            }
+        })?;
+        if let Err(error) = file.write_all(text.as_bytes()) {
+            drop(file);
+            let _ = std::fs::remove_file(&path);
+            return Err(format!("Could not write the extension manifest: {error}"));
+        }
+        drop(file);
         let mut extension = Extension::new(manifest, path);
         extension.bytes = text.len() as u64;
         self.items.push(extension);
@@ -408,6 +470,40 @@ mod tests {
     }
 
     #[test]
+    fn discovery_refuses_oversized_manifests_before_reading_them() {
+        let dir = sandbox("oversized");
+        std::fs::create_dir_all(&dir).unwrap();
+        let oversized = "x".repeat(crate::sdk::tool::MAX_MANIFEST as usize + 1);
+        std::fs::write(dir.join("large.aether"), oversized).unwrap();
+
+        let mut extensions = Extensions::new(dir.clone());
+        assert_eq!(extensions.discover(), 1);
+        let item = &extensions.items()[0];
+        assert!(item.error.as_deref().is_some_and(|error| error.contains("limit")));
+        assert_eq!(extensions.read_bytes, 0, "oversized content must not be read into memory");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discovery_does_not_follow_manifest_symlinks() {
+        use std::os::unix::fs::symlink;
+        let dir = sandbox("symlink");
+        std::fs::create_dir_all(&dir).unwrap();
+        let outside = dir.with_extension("external.aether");
+        std::fs::write(&outside, manifest().render()).unwrap();
+        symlink(&outside, dir.join("linked.aether")).unwrap();
+
+        let mut extensions = Extensions::new(dir.clone());
+        assert_eq!(extensions.discover(), 1);
+        let item = &extensions.items()[0];
+        assert!(item.error.is_some(), "symlink must be isolated as a broken entry");
+        assert_eq!(extensions.read_bytes, 0, "symlink target content must not be read");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(outside);
+    }
+
+    #[test]
     fn discovery_isolates_broken_files() {
         let dir = sandbox("discover");
         std::fs::create_dir_all(&dir).unwrap();
@@ -419,6 +515,43 @@ mod tests {
         assert!(extensions.items().iter().any(|extension| extension.error.is_some()));
         assert!(extensions.get("test.notes").is_some());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn install_does_not_overwrite_an_existing_manifest_before_discovery() {
+        let dir = sandbox("install-collision");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::sdk::extension_file(&dir, "test.notes");
+        std::fs::write(&path, "keep the existing extension").unwrap();
+
+        // The in-memory registry has not scanned the folder, so get() cannot
+        // protect this path by itself. The filesystem create_new must.
+        let mut extensions = Extensions::new(dir.clone());
+        let error = extensions.install(manifest()).unwrap_err();
+        assert!(error.contains("already exists"), "{error}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep the existing extension");
+        assert!(extensions.items().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_does_not_follow_a_preexisting_manifest_symlink() {
+        use std::os::unix::fs::symlink;
+        let dir = sandbox("install-symlink");
+        std::fs::create_dir_all(&dir).unwrap();
+        let outside = dir.with_extension("outside");
+        std::fs::write(&outside, "keep external content").unwrap();
+        let path = crate::sdk::extension_file(&dir, "test.notes");
+        symlink(&outside, &path).unwrap();
+
+        let mut extensions = Extensions::new(dir.clone());
+        let error = extensions.install(manifest()).unwrap_err();
+        assert!(error.contains("already exists"), "{error}");
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep external content");
+        assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(outside);
     }
 
     #[test]

@@ -77,10 +77,14 @@ pub fn parse_beacon(line: &str) -> Option<Advert> {
     if key_bytes.len() != 32 {
         return None;
     }
-    let fingerprint = fields
+    let expected_fingerprint = fingerprint(&key_bytes);
+    if fields
         .get("fp")
-        .cloned()
-        .unwrap_or_else(|| fingerprint(&key_bytes));
+        .is_some_and(|advertised| !advertised.eq_ignore_ascii_case(&expected_fingerprint))
+    {
+        return None;
+    }
+    let fingerprint = expected_fingerprint;
     let transports: Vec<String> = fields
         .get("trans")
         .map(|value| {
@@ -283,10 +287,14 @@ pub fn parse_avahi(text: &str) -> Vec<Advert> {
             .map(|value| value.split(',').filter(|v| !v.is_empty()).map(|v| v.to_string()).collect())
             .filter(|items: &Vec<String>| !items.is_empty())
             .unwrap_or_else(|| vec!["wifi".into()]);
-        let fingerprint = txt_fields
+        let expected_fingerprint = fingerprint(&key_bytes);
+        if txt_fields
             .get("fp")
-            .cloned()
-            .unwrap_or_else(|| fingerprint(&key_bytes));
+            .is_some_and(|advertised| !advertised.eq_ignore_ascii_case(&expected_fingerprint))
+        {
+            continue;
+        }
+        let fingerprint = expected_fingerprint;
         adverts.push(Advert {
             id,
             name,
@@ -441,7 +449,7 @@ mod tests {
             addr: "192.168.1.50".into(),
             port: 41338,
             public_key: "ab".repeat(32),
-            fingerprint: "AA:BB:CC".into(),
+            fingerprint: fingerprint(&hex::decode("ab".repeat(32)).unwrap()),
             transports: vec!["lan".into()],
             battery: Some(80),
             quality: 80,
@@ -461,13 +469,19 @@ mod tests {
         assert!(parse_beacon("AETHER-CONNECT-BEACON 1 id=peer addr=192.168.1.2 port=1 pk=short").is_none());
         assert!(parse_beacon("something else").is_none());
         assert!(parse_beacon(&format_beacon(&advert)).is_some());
+        let mut forged = advert.clone();
+        forged.fingerprint = "AA:BB:CC:DD".into();
+        assert!(parse_beacon(&format_beacon(&forged)).is_none(), "a fingerprint that does not match the advertised key must be refused");
     }
 
     #[test]
     fn device_line_matches_the_shell_protocol() {
         let advert = sample_advert();
         let line = advert_line(&advert).unwrap();
-        assert!(line.starts_with("device id=peer name=Test%20Peer%202 kind=laptop os=linux addr=192.168.1.50 quality=80 trans=lan key=AA:BB:CC paired=0 connected=0"));
+        assert!(line.starts_with(&format!(
+            "device id=peer name=Test%20Peer%202 kind=laptop os=linux addr=192.168.1.50 quality=80 trans=lan key={} paired=0 connected=0",
+            advert.fingerprint
+        )));
         assert!(line.contains("battery=80"));
         assert!(line.contains("caps=clipboard,notifications,battery,files,links,media,controls,messages"));
         assert!(line.contains("enabled= "));
@@ -492,7 +506,9 @@ mod tests {
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             " trans=wifi\"\n",
             "=;eth0;IPv4;Outside;_aether-connect._tcp;local;outside.local;203.0.113.9;41339;\"id=outside name=Outside pk=",
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n"
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n",
+            "=;eth0;IPv4;Impostor;_aether-connect._tcp;local;impostor.local;192.168.1.99;41340;\"id=impostor name=Impostor pk=",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc fp=00:00:00\"\n"
         );
         let adverts = parse_avahi(text);
         assert_eq!(adverts.len(), 2);

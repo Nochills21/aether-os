@@ -295,7 +295,7 @@ impl ShellCore {
                 self.handle(crate::app::Cmd::Open(id));
             }
             DesktopCmd::RescanApps => self.apps = crate::apps::scan(),
-            DesktopCmd::Volume(level) => self.set_system_volume(level, false),
+            DesktopCmd::Volume(level) => self.set_desktop_volume(level, false),
             DesktopCmd::CalendarWidget(on) => self.set_widget(crate::widgets_system::WidgetKind::Calendar, on),
             DesktopCmd::ArrangeWidgets => {
                 self.widgets.editing = !self.widgets.editing;
@@ -312,7 +312,7 @@ impl ShellCore {
             }
             DesktopCmd::Mute(muted) => {
                 let level = self.volume;
-                self.set_system_volume(level, muted);
+                self.set_desktop_volume(level, muted);
             }
         }
     }
@@ -348,7 +348,7 @@ impl ShellCore {
 
     /// Write the output level and mute state, then show what the system
     /// reports back.
-    pub fn set_system_volume(&mut self, level: f32, muted: bool) {
+    pub fn set_desktop_volume(&mut self, level: f32, muted: bool) {
         match crate::audio_center::apply(level.clamp(0.0, 1.0), muted) {
             Ok(read) => {
                 self.volume = read.level;

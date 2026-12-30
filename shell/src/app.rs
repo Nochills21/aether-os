@@ -60,7 +60,7 @@ impl WindowId {
             WindowId::DisplayAudio => "Aether Display & Audio",
             WindowId::Dev => "Aether Dev",
             WindowId::Gaming => "Aether Gaming",
-            WindowId::Browser => "Zen-Lite",
+            WindowId::Browser => "Aether Browser",
             WindowId::Spaces => "Aether Spaces",
             WindowId::Skills => "Aether Flow - Skills",
             WindowId::Organization => "Aether Organization",
@@ -90,7 +90,7 @@ impl WindowId {
             WindowId::DisplayAudio => "Displays & Audio",
             WindowId::Dev => "Aether Dev",
             WindowId::Gaming => "Aether Gaming",
-            WindowId::Browser => "Zen-Lite",
+            WindowId::Browser => "Aether Browser",
             WindowId::Spaces => "Aether Spaces",
             WindowId::Skills => "Aether Flow",
             WindowId::Organization => "Aether Organization",
@@ -240,6 +240,8 @@ pub enum Cmd {
     AccountAvatar,
     AccountPref(String, String),
     Undo,
+    Redo,
+    FilesTrash(PathBuf),
     OpenPath(PathBuf),
     CopyPath(PathBuf),
     AskReset,
@@ -437,6 +439,7 @@ pub struct ShellCore {
     pub focus: Focus,
     pub reduced_motion: bool,
     pub night_light: bool,
+    pub night_light_controller: crate::night_light::Controller,
     pub text_scale: f32,
     pub pixels_per_point: f32,
     pub workspace: usize,
@@ -552,7 +555,6 @@ pub struct ShellCore {
     pub accounts: crate::accounts::Accounts,
     pub signin: crate::screens::accounts::SignInState,
     pub user_menu: crate::screens::accounts::UserMenuState,
-    pub night_light_fade: f32,
     pub frames: u64,
     pub last_theme_error: Option<String>,
     pub pointer: Pos2,
@@ -687,7 +689,8 @@ impl ShellCore {
             toast: None,
             focus: Focus::default(),
             reduced_motion: reduced,
-            night_light: false,
+            night_light: saved.night_light,
+            night_light_controller: crate::night_light::Controller::default(),
             text_scale: 1.0,
             pixels_per_point: 1.0,
             workspace: 0,
@@ -799,7 +802,6 @@ impl ShellCore {
             ),
             signin: crate::screens::accounts::SignInState::default(),
             user_menu: crate::screens::accounts::UserMenuState::default(),
-            night_light_fade: 0.0,
             frames: 0,
             last_theme_error: None,
             pointer: egui::Pos2::new(args.size.0 / 2.0, args.size.1 / 2.0),
@@ -906,6 +908,22 @@ impl ShellCore {
         core.files2 = crate::fileops::Files2::new(core.files.dir.clone(), if core.args.state_path.as_deref() == Some(crate::prefs::default_path().as_path()) { crate::trash::default_root() } else { core.config_dir.join("Trash") });
         core.init_intel();
         core.load_extras();
+        // The global shell slider is not a saved preference: read the real
+        // output level from PipeWire/PulseAudio on Linux so the first frame
+        // reflects the hardware instead of the 62% placeholder.
+        #[cfg(target_os = "linux")]
+        core.read_system_volume();
+        // Reapply the saved output-level temperature after the Wayland session
+        // exists. If the compositor/backend cannot do it, clear the saved
+        // switch rather than showing a state that was never applied.
+        if core.night_light {
+            if let Err(why) = core.night_light_controller.set(true) {
+                eprintln!("night light: could not restore saved setting: {why}");
+                core.night_light = false;
+                core.prefs.night_light = false;
+                core.save_state();
+            }
+        }
         // Staging and the trust record live beside the channel, not in it.
         core.updates.set_store(core.config_dir.join("updates-store"));
         // One real scan at boot: it names the home display before the first frame.
@@ -2113,14 +2131,9 @@ impl ShellCore {
         self.notices.dnd = effects.notifications == Some(crate::focus::Notifications::None);
         self.notices.important_only = effects.notifications == Some(crate::focus::Notifications::Important);
         if let Some(volume) = effects.volume {
-            self.volume = volume.clamp(0.0, 1.0);
-            self.audio.set_master(self.volume);
-            // The shell volume is the real volume on Windows; on Linux the
-            // profile also writes the system output through pactl.
-            #[cfg(not(windows))]
-            {
-                let _ = self.audio.apply();
-            }
+            let level = volume.clamp(0.0, 1.0);
+            let muted = self.audio.muted && level <= 0.0;
+            let _ = self.set_desktop_volume(level, muted);
         }
         if let Some(mode) = &effects.mode {
             self.theme = self.theme.with_mode(if mode == "light" { crate::tokens::Mode::Light } else { crate::tokens::Mode::Dark });
@@ -2938,8 +2951,10 @@ impl ShellCore {
             Cmd::NudgeVolume(delta) => {
                 let level = (self.volume + delta).clamp(0.0, 1.0);
                 // Changing the level unmutes, as on other desktops.
-                self.set_system_volume(level, false);
-                self.osd = Some((OsdKind::Volume, Instant::now()));
+                self.set_desktop_volume(level, false);
+                if self.audio.error.is_none() {
+                    self.osd = Some((OsdKind::Volume, Instant::now()));
+                }
             }
             Cmd::NudgeBrightness(delta) => {
                 // Only a real backlight is changed. Without one (a desktop
@@ -2988,9 +3003,23 @@ impl ShellCore {
                 self.save_extras();
             }
             Cmd::ToggleNightLight => {
-                self.night_light = !self.night_light;
-                let msg = if self.night_light {"Night light enabled"} else {"Night light disabled"};
-                self.toast = Some((msg.into(), Instant::now()));
+                let enabled = !self.night_light;
+                match self.night_light_controller.set(enabled) {
+                    Ok(()) => {
+                        self.night_light = enabled;
+                        self.prefs.night_light = enabled;
+                        self.save_state();
+                        let msg = if enabled {
+                            "Night light enabled for the display"
+                        } else {
+                            "Night light disabled; display colours restored"
+                        };
+                        self.toast = Some((msg.into(), Instant::now()));
+                    }
+                    Err(why) => {
+                        self.toast = Some((format!("Night light unavailable: {why}"), Instant::now()));
+                    }
+                }
             },
             Cmd::ReloadTokens => match self.theme.reload() {
                 Ok(fresh) => {
@@ -3092,12 +3121,27 @@ impl ShellCore {
                 self.apply_scale();
                 self.text_scale = 1.0;
                 self.reduced_motion = false;
-                self.night_light = false;
+                let night_light_error = if self.night_light {
+                    match self.night_light_controller.set(false) {
+                        Ok(()) => {
+                            self.night_light = false;
+                            self.prefs.night_light = false;
+                            None
+                        }
+                        Err(why) => Some(why),
+                    }
+                } else {
+                    None
+                };
                 if let Ok(fresh) = self.theme.reload() {
                     self.theme = fresh.with_mode(mode);
                 }
                 self.dialog = None;
-                self.toast = Some(("Appearance reset to the defaults".into(), Instant::now()));
+                self.save_state();
+                let message = night_light_error
+                    .map(|why| format!("Appearance reset, but night light could not be disabled: {why}"))
+                    .unwrap_or_else(|| "Appearance reset to the defaults".into());
+                self.toast = Some((message, Instant::now()));
             }
             Cmd::ShowMenu(pos, kind) => {
                 let target = if kind == MenuKind::File { self.files.selected_path() } else { None };
@@ -3252,17 +3296,50 @@ impl ShellCore {
                     Err(why) => self.toast = Some((why, Instant::now())),
                 }
             }
-            Cmd::Quit => std::process::exit(0),
+            Cmd::Quit => {
+                // std::process::exit skips Rust destructors, so stop the
+                // session-owned gamma helper explicitly before logging out.
+                let _ = self.night_light_controller.set(false);
+                std::process::exit(0);
+            }
             Cmd::OpenPath(path) => {
                 self.files.open_path(path);
                 self.handle(Cmd::Open(WindowId::Files));
             }
             Cmd::CopyPath(path) => {
-                self.toast = Some((format!("Copied {}", path.display()), Instant::now()));
+                let value = path.to_string_lossy().to_string();
+                match crate::clipboard::Clipboard::write_platform(&value) {
+                    Ok(()) => self.toast = Some((format!("Copied {}", value), Instant::now())),
+                    Err(why) => self.toast = Some((format!("Could not copy path: {why}"), Instant::now())),
+                }
+            }
+            Cmd::FilesTrash(path) => {
+                let parent = path.parent().unwrap_or_else(|| std::path::Path::new("/")).to_path_buf();
+                self.files2.tab_mut().path = parent;
+                self.files2.select_only(&path);
+                match self.files2.delete_selected() {
+                    Ok(count) => {
+                        self.files.load_now();
+                        self.files.begin_load();
+                        self.trash_view.refresh(&self.files2.trash_dir);
+                        self.toast = Some((format!("Moved {count} item(s) to Trash"), Instant::now()));
+                    }
+                    Err(why) => self.toast = Some((format!("Could not move to Trash: {why}"), Instant::now())),
+                }
             }
             Cmd::Undo => {
-                // TODO: Implement undo stack for file operations
-                self.toast = Some((String::from("Undo"), Instant::now()));
+                let message = self.files2.undo().unwrap_or_else(|| "Nothing to undo".into());
+                self.files.load_now();
+                self.files.begin_load();
+                self.trash_view.refresh(&self.files2.trash_dir);
+                self.toast = Some((message, Instant::now()));
+            }
+            Cmd::Redo => {
+                let message = self.files2.redo().unwrap_or_else(|| "Nothing to redo".into());
+                self.files.load_now();
+                self.files.begin_load();
+                self.trash_view.refresh(&self.files2.trash_dir);
+                self.toast = Some((message, Instant::now()));
             }
             Cmd::AskReset => {
                 self.dialog = Some(Dialog {
@@ -3347,8 +3424,11 @@ impl ShellCore {
             }
             Cmd::ClipboardCopyText(text) => match crate::clipboard::Clipboard::write_platform(&text) {
                 Ok(()) => {
-                    self.clipboard.admit(&text, "hub");
-                    self.toast = Some(("Copied to the clipboard.".into(), Instant::now()));
+                    let message = match self.clipboard.admit(&text, "hub") {
+                        Ok(_) => "Copied to the clipboard.".to_string(),
+                        Err(refusal) => format!("Copied. {}", refusal.reason()),
+                    };
+                    self.toast = Some((message, Instant::now()));
                 }
                 Err(why) => {
                     self.toast = Some((why, Instant::now()));
@@ -4887,9 +4967,18 @@ impl ShellCore {
             }
         } else if let Some(chord) = pressed_chord(ctx) {
             let text_focus = ctx.memory(|memory| memory.focused().is_some());
-            let terminal_focused = self.active == Some(WindowId::Terminal);
-            let app = if terminal_focused { Some(crate::shortcuts::App::Terminal) } else { None };
-            if let Some(action) = self.shortcuts.dispatch(&chord, app, text_focus) {
+            let app = match self.active {
+                Some(WindowId::Terminal) => Some(crate::shortcuts::App::Terminal),
+                Some(WindowId::Files | WindowId::FilesTab) => Some(crate::shortcuts::App::Files),
+                Some(WindowId::Browser) => Some(crate::shortcuts::App::Browser),
+                Some(WindowId::Assistant) => Some(crate::shortcuts::App::Assistant),
+                _ => None,
+            };
+            // Let text inputs keep their native editing shortcuts. Files
+            // history chords are active only when no text field owns focus.
+            let file_text_editing = text_focus && app == Some(crate::shortcuts::App::Files);
+            let action = if file_text_editing { None } else { self.shortcuts.dispatch(&chord, app, text_focus) };
+            if let Some(action) = action {
                 match action {
                     "palette" | "search" => cmds.push(Cmd::Palette(true)),
                     "launcher" => cmds.push(Cmd::OpenLauncher(!self.launcher_open)),
@@ -4936,6 +5025,8 @@ impl ShellCore {
                     "brightness-down" => cmds.push(Cmd::NudgeBrightness(-0.06)),
                     "groups" => cmds.push(Cmd::GroupsOpen(true)),
                     "assistant" => cmds.push(Cmd::Open(WindowId::Assistant)),
+                    "files-undo" => cmds.push(Cmd::Undo),
+                    "files-redo" => cmds.push(Cmd::Redo),
                     "terminal-tab" => cmds.push(Cmd::TerminalNewTab),
                     "terminal-kill" => cmds.push(Cmd::TerminalKill),
                     "terminal-clear" => cmds.push(Cmd::TerminalClear),
@@ -4962,9 +5053,6 @@ impl ShellCore {
                 self.windows_layer(ui, screen, &ty, &mut cmds);
                 self.dock(ui, screen, &ty, &mut cmds);
                 self.quick_cluster(ui, screen, &ty, &mut cmds);
-                // The Display & Audio window owns night light so both surfaces
-                // (window and Control Center) read the same switch.
-                self.night_light = self.display_audio.night_light;
                 if self.notif_open {
                     self.notification_center(ui, screen, &ty, &mut cmds);
                 }
@@ -5039,25 +5127,7 @@ impl ShellCore {
                         let cx = screen.center().x;
                         let cy = screen.center().y;
                         let mark = Rect::from_center_size(Pos2::new(cx, cy - 58.0), Vec2::new(44.0, 40.0));
-                        painter.add(egui::Shape::convex_polygon(
-                            vec![
-                                Pos2::new(mark.left(), mark.bottom()),
-                                Pos2::new(mark.left() + mark.width() * 0.42, mark.top()),
-                                Pos2::new(mark.left() + mark.width() * 0.58, mark.top() + mark.height() * 0.24),
-                                Pos2::new(mark.left() + mark.width() * 0.40, mark.bottom()),
-                            ],
-                            self.theme.colors.accent(),
-                            Stroke::NONE,
-                        ));
-                        painter.add(egui::Shape::convex_polygon(
-                            vec![
-                                Pos2::new(mark.left() + mark.width() * 0.60, mark.bottom()),
-                                Pos2::new(mark.left() + mark.width() * 0.70, mark.top() + mark.height() * 0.42),
-                                Pos2::new(mark.right(), mark.bottom()),
-                            ],
-                            self.theme.colors.text_primary().gamma_multiply(0.9),
-                            Stroke::NONE,
-                        ));
+                        crate::icons::brand_mark(&painter, mark, &self.theme);
                         painter.text(Pos2::new(cx, cy + 2.0), Align2::CENTER_BOTTOM, "Setting up your desktop", ty.semibold(ty.heading), self.theme.colors.text_primary());
                         let bar = Rect::from_center_size(Pos2::new(cx, cy + 24.0), Vec2::new((screen.width() * 0.28).clamp(200.0, 360.0), 4.0));
                         painter.rect_filled(bar, 2.0, self.theme.colors.surface(3));
@@ -5107,7 +5177,6 @@ impl ShellCore {
                         painter.galley(Pos2::new(rect.left() + 16.0, rect.center().y - galley.size().y / 2.0), galley, self.theme.colors.text_primary().gamma_multiply(alpha));
                     }
                 }
-                self.night_light(ui, screen);
             });
 
         for cmd in cmds {
@@ -5125,7 +5194,7 @@ impl ShellCore {
             .as_ref()
             .map(|(_, when)| when.elapsed() < Duration::from_secs(3))
             .unwrap_or(false);
-        if toast_live || self.night_light_fade != target_fade(self.night_light) || self.launcher_open {
+        if toast_live || self.launcher_open {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
         // Only the open System Monitor needs the full process list every
@@ -5436,11 +5505,6 @@ impl ShellCore {
         );
         let mark_w = crate::redesign::brand_size(screen);
         let mark = Rect::from_center_size(brand_center, Vec2::new(mark_w, mark_w * 0.92));
-        for (grow, alpha) in [(24.0, 0.06), (13.0, 0.09), (5.0, 0.12)] {
-            let mut glow_painter = painter.clone();
-            glow_painter.multiply_opacity(alpha);
-            widgets::brand_mark_mono(&glow_painter, mark.expand(grow), self.theme.colors.accent());
-        }
         let mut mark_painter = painter.clone();
         mark_painter.multiply_opacity(0.90);
         widgets::brand_mark(&mark_painter, mark, &self.theme);
@@ -5687,12 +5751,26 @@ impl ShellCore {
         // Quick settings at the foot of the panel: real values, fixed steps.
         let footer = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - 96.0), Vec2::new(rect.width() - 20.0, 86.0));
         painter.line_segment([footer.left_top(), footer.right_top()], Stroke::new(1.0, self.theme.colors.border_subtle()));
-        let mut rows = vec![("Volume", self.volume, OsdKind::Volume)];
-        if let Some(percent) = self.power.display.brightness_percent() {
-            rows.push(("Brightness", percent / 100.0, OsdKind::Brightness));
+        let mut rows = Vec::new();
+        let volume_unavailable = self.audio.error.is_some();
+        if !volume_unavailable {
+            rows.push(("Volume", self.volume, OsdKind::Volume));
+        } else {
+            painter.text(
+                Pos2::new(footer.left() + 8.0, footer.top() + 16.0),
+                Align2::LEFT_CENTER,
+                "Volume unavailable",
+                ty.regular(ty.caption),
+                self.theme.colors.text_tertiary(),
+            );
+        }
+        if (self.power.support.brightnessctl || self.power.support.sysfs_backlight) {
+            if let Some(percent) = self.power.display.brightness_percent() {
+                rows.push(("Brightness", percent / 100.0, OsdKind::Brightness));
+            }
         }
         for (row_index, (label, value, kind)) in rows.into_iter().enumerate() {
-            let y = footer.top() + 16.0 + row_index as f32 * 34.0;
+            let y = footer.top() + 16.0 + (if volume_unavailable { 34.0 } else { 0.0 }) + row_index as f32 * 34.0;
             painter.text(Pos2::new(footer.left() + 8.0, y), Align2::LEFT_CENTER, label, ty.regular(ty.caption), self.theme.colors.text_secondary());
             let track = Rect::from_min_size(Pos2::new(footer.left() + 92.0, y - 2.0), Vec2::new(footer.width() - 176.0, 4.0));
             painter.rect_filled(track, 2.0, self.theme.colors.surface(3));
@@ -6144,9 +6222,6 @@ impl ShellCore {
             painter.rect_filled(layout.brand, self.theme.radii().component("control"), self.theme.colors.surface(3).gamma_multiply(0.50));
         }
         let mark = Rect::from_center_size(Pos2::new(layout.brand.left() + 16.0, layout.brand.center().y), Vec2::new(20.0, 18.0));
-        let mut glow_painter = painter.clone();
-        glow_painter.multiply_opacity(0.20);
-        widgets::brand_mark(&glow_painter, mark.expand(3.0), &self.theme);
         widgets::brand_mark(&painter, mark, &self.theme);
         painter.text(
             Pos2::new(mark.right() + 9.0, layout.brand.center().y),
@@ -6208,7 +6283,13 @@ impl ShellCore {
 
         let vol = Rect::from_center_size(Pos2::new(cursor + 17.0, cy), Vec2::new(34.0, 34.0));
         cursor = vol.right() + 2.0;
-        let volume_tip = if self.audio.muted { "Sound muted".to_string() } else { format!("Volume {:.0}%", self.volume * 100.0) };
+        let volume_tip = if let Some(error) = &self.audio.error {
+            format!("Sound unavailable: {error}")
+        } else if self.audio.muted {
+            "Sound muted".to_string()
+        } else {
+            format!("Volume {:.0}%", self.volume * 100.0)
+        };
         let vresp = ui.interact(vol.expand(self.hit_pad()), egui::Id::new("panel-volume"), Sense::click());
         let vfocused = self.focus.register(vresp.id, vol);
         if vresp.hovered() {
@@ -6577,7 +6658,12 @@ impl ShellCore {
                     WindowId::Tasky => crate::screens::tasky::draw(&mut self.tasky, &mut self.tasky_ai, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Calendar => crate::screens::calendar::draw(&mut self.calendar, &mut self.calendar_view, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Trash => crate::screens::trash::draw(&mut self.trash_view, &self.files2.trash_dir, &self.theme, ty, body_ui, body, &mut self.focus, cmds),
-                    WindowId::DisplayAudio => crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus),
+                    WindowId::DisplayAudio => {
+                        // Both Display & Audio and Control Center operate the
+                        // same output-wide Night Light setting.
+                        self.display_audio.night_light = self.night_light;
+                        crate::screens::display_audio::draw(&mut self.display_audio, &self.theme, ty, body_ui, body, &mut self.focus, cmds)
+                    },
                     WindowId::Dev => crate::screens::dev::draw(&mut self.dev, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Gaming => crate::screens::gaming::draw(&mut self.gaming, &self.theme, ty, body_ui, body, &mut self.focus),
                     WindowId::Browser => {
@@ -6845,10 +6931,10 @@ impl ShellCore {
             if focused {
                 widgets::focus_ring(&painter, &self.theme, hit);
             }
-            // The same jewel tile family as the launcher and the desktop.
+            // The same distinct application glyph used in the launcher and desktop.
             let tile = Rect::from_center_size(hit.center(), Vec2::splat(slot * 0.86 * grow));
             widgets::app_tile(&painter, &self.theme, tile, glyphs[index], id.key(), self.theme.radii().component("card"), glyph * 0.95 * grow);
-            // Running applications get one small violet dot under the tile.
+            // Running applications get one small violet status dot beside the glyph.
             if open {
                 let color = if self.active == Some(*id) { self.theme.colors.accent() } else { self.theme.colors.accent().gamma_multiply(0.75) };
                 if vertical {
@@ -7083,20 +7169,6 @@ impl ShellCore {
         out
     }
 
-    fn night_light(&mut self, ui: &Ui, screen: Rect) {
-        let target = target_fade(self.night_light);
-        let step = if self.reduced_motion { 1.0 } else { 0.08 };
-        self.night_light_fade += (target - self.night_light_fade).clamp(-step, step);
-        if self.night_light_fade <= 0.001 {
-            return;
-        }
-        ui.painter().rect_filled(
-            screen,
-            0.0,
-            self.theme.colors.warning().gamma_multiply(0.10 * self.night_light_fade),
-        );
-    }
-
     /// Show the token path the way a person would type it, not the host path.
     pub fn relative_tokens_path(&self) -> String {
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -7157,10 +7229,6 @@ fn pressed_chord(ctx: &egui::Context) -> Option<crate::shortcuts::Chord> {
         }
     });
     found
-}
-
-fn target_fade(on: bool) -> f32 {
-    if on { 1.0 } else { 0.0 }
 }
 
 fn apply_style(ctx: &egui::Context, theme: &Theme, ty: &Type, reduced: bool) {
@@ -7277,6 +7345,14 @@ impl eframe::App for Shell {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.core.night_light {
+            if let Err(why) = self.core.night_light_controller.check() {
+                self.core.night_light = false;
+                self.core.prefs.night_light = false;
+                self.core.save_state();
+                self.core.toast = Some((format!("Night light stopped: {why}"), Instant::now()));
+            }
+        }
         self.core.poll_clipboard(ctx);
         self.core.draw(ctx);
         if let Some(path) = self.core.args.capture.clone() {

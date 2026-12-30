@@ -1,10 +1,11 @@
-"""Aether Flow materials must stay a real, resolvable token system.
+"""AetherOS surfaces must stay a real, resolvable token system.
 
 Checks the spec file against itself and against design/theme.toml:
 1. the five documented materials and four rendering modes exist
 2. every material names theme colour tokens that exist, never hex
-3. opacity rises from clear to thick, and solid content stays opaque
-4. every material documents a fallback, border, blur and contrast floor
+3. application surfaces remain opaque and blur/reflection-free
+4. only small floating controls may use a near-opaque treatment
+5. every material documents a fallback, border, blur and contrast floor
 """
 
 import os
@@ -66,15 +67,24 @@ class Materials(unittest.TestCase):
             self.assertGreaterEqual(material["min-text-contrast"], 4.5)
             self.assertGreaterEqual(material["fallback-opacity"]["dark"], 0.9)
 
-    def test_depth_order(self):
-        doc = load()["material"]
-        clear = doc["glass-clear"]["opacity"]["dark"]
-        regular = doc["glass-regular"]["opacity"]["dark"]
-        thick = doc["glass-thick"]["opacity"]["dark"]
-        self.assertLess(clear, regular)
-        self.assertLess(regular, thick)
-        self.assertEqual(doc["surface-solid"]["opacity"]["dark"], 1.0)
-        self.assertEqual(doc["surface-solid"]["blur-px"], 0)
+    def test_working_surfaces_are_opaque_and_blur_free(self):
+        doc = load()
+        materials = doc["material"]
+        for name in ("glass-regular", "glass-thick", "glass-active", "surface-solid"):
+            self.assertEqual(materials[name]["opacity"]["dark"], 1.0, name)
+            self.assertEqual(materials[name]["opacity"]["light"], 1.0, name)
+            self.assertEqual(materials[name]["blur-px"], 0, name)
+            self.assertEqual(materials[name]["highlight-opacity"]["dark"], 0.0, name)
+            self.assertEqual(materials[name]["highlight-opacity"]["light"], 0.0, name)
+        for mode in doc["mode"].values():
+            self.assertEqual(mode["blur-px"], 0)
+            self.assertEqual(mode["reflection"], 0.0)
+
+    def test_only_small_floating_controls_may_be_near_opaque(self):
+        clear = load()["material"]["glass-clear"]
+        self.assertGreaterEqual(clear["opacity"]["dark"], 0.95)
+        self.assertGreaterEqual(clear["opacity"]["light"], 0.95)
+        self.assertEqual(clear["blur-px"], 0)
 
     def test_shell_reads_the_spec(self):
         rust = open(RUST, encoding="utf-8").read()

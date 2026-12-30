@@ -63,6 +63,26 @@ fn open_receive_file(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
+/// Publish a verified partial file without ever replacing an existing path.
+/// A hard link in the same receive directory is atomic and fails with
+/// AlreadyExists if another file (including a symlink) appeared meanwhile.
+fn finalize_received_file(part: &Path, destination: &Path) -> io::Result<()> {
+    fs::hard_link(part, destination)?;
+    // The destination is already atomically published. A cleanup failure may
+    // leave a harmless duplicate .part file, but must not report the transfer
+    // as failed after the verified destination is available.
+    let _ = fs::remove_file(part);
+    Ok(())
+}
+
+fn destination_exists(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Receiver side of `send`.
 pub fn serve_send(
     session: &mut Session,
@@ -83,6 +103,10 @@ pub fn serve_send(
     paths.ensure_data()?;
     let part = paths.received.join(format!("{name}.part"));
     let final_path = paths.received.join(name);
+    if destination_exists(&final_path)? {
+        session.send_text("ERROR destination already exists")?;
+        return Ok(());
+    }
     let existing = if resume && part.exists() {
         fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0)
     } else {
@@ -120,10 +144,14 @@ pub fn serve_send(
                     let server_digest = sha256_of_path(&part)?;
                     let matched = received == size && digest_matches(client_digest, &server_digest);
                     if matched {
-                        if final_path.exists() {
-                            let _ = fs::remove_file(&final_path);
+                        if let Err(error) = finalize_received_file(&part, &final_path) {
+                            let _ = fs::remove_file(&part);
+                            if error.kind() == io::ErrorKind::AlreadyExists {
+                                session.send_text("ERROR destination already exists")?;
+                                return Ok(());
+                            }
+                            return Err(error);
                         }
-                        fs::rename(&part, &final_path)?;
                         session.send_text(&format!("SHA256 {server_digest} match=1"))?;
                     } else {
                         let _ = fs::remove_file(&part);
@@ -312,6 +340,9 @@ pub fn client_fetch(
     paths.ensure_data()?;
     let part = paths.received.join(format!("{name}.part"));
     let final_path = paths.received.join(name);
+    if destination_exists(&final_path)? {
+        return Ok(TransferOutcome::Error("destination already exists".into()));
+    }
     let have = if resume && part.exists() {
         fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0)
     } else {
@@ -395,10 +426,13 @@ pub fn client_fetch(
                         && constant_time_eq(&server_digest, &remote)
                         && digest_matches(&local, &server_digest)
                     {
-                        if final_path.exists() {
-                            let _ = fs::remove_file(&final_path);
+                        if let Err(error) = finalize_received_file(&part, &final_path) {
+                            let _ = fs::remove_file(&part);
+                            if error.kind() == io::ErrorKind::AlreadyExists {
+                                return Ok(TransferOutcome::Error("destination already exists".into()));
+                            }
+                            return Err(error);
                         }
-                        fs::rename(&part, &final_path)?;
                         return Ok(TransferOutcome::Verified { local, remote: server_digest });
                     }
                     let _ = fs::remove_file(&part);
@@ -437,6 +471,32 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn verified_receive_never_replaces_an_existing_destination() {
+        let home = TempHome::new("no-overwrite");
+        let part = home.0.join("report.txt.part");
+        let destination = home.0.join("report.txt");
+        fs::write(&part, b"new received content").unwrap();
+        fs::write(&destination, b"keep the user's original").unwrap();
+
+        let error = finalize_received_file(&part, &destination).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&destination).unwrap(), b"keep the user's original");
+        assert_eq!(fs::read(&part).unwrap(), b"new received content");
+    }
+
+    #[test]
+    fn verified_receive_publishes_only_after_no_clobber_link_succeeds() {
+        let home = TempHome::new("no-overwrite-success");
+        let part = home.0.join("report.txt.part");
+        let destination = home.0.join("report.txt");
+        fs::write(&part, b"verified content").unwrap();
+
+        finalize_received_file(&part, &destination).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"verified content");
+        assert!(!part.exists());
     }
 
     #[test]

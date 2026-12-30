@@ -26,8 +26,8 @@ impl GlassMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            GlassMode::Enhanced => "Enhanced Glass",
-            GlassMode::Balanced => "Balanced",
+            GlassMode::Enhanced => "Polished",
+            GlassMode::Balanced => "Standard",
             GlassMode::Lightweight => "Lightweight",
             GlassMode::Instant => "Instant",
         }
@@ -284,7 +284,9 @@ impl<'a> GlassContext<'a> {
         let mut fill_a = (material.opacity.pick(self.theme.mode) + boost).clamp(0.0, 1.0);
         let mut border_a = material.border_opacity.pick(self.theme.mode);
         let mut highlight_a = material.highlight_opacity.pick(self.theme.mode);
-        let solid = name == "surface-solid" || self.reduce_transparency || self.high_contrast || self.mode == GlassMode::Instant;
+        // Large application surfaces, dialogs and active controls are opaque by default.
+        // Only the small "glass-clear" floating-control material may be translucent.
+        let solid = name != "glass-clear" || self.reduce_transparency || self.high_contrast || self.mode == GlassMode::Instant;
         // Precomposed fallback: without a compositor backdrop blur, content
         // behind a floating panel ghosts through its text. Hold a per-material
         // opacity floor instead of stacking arbitrary alphas.
@@ -337,8 +339,8 @@ pub fn shadow(painter: &Painter, rect: Rect, radius: f32, light_mode: bool) {
     painter.rect_filled(rect.translate(Vec2::new(0.0, 2.0)).expand(1.0), radius + 1.0, Color32::from_black_alpha(inner));
 }
 
-/// Paint one Aether Flow surface: tint, optional reflection band, top edge
-/// highlight and a 1 px border. `radius` must come from the token radius map.
+/// Paint one AetherOS surface: solid token fill, restrained edge and border.
+/// `radius` must come from the token radius map.
 pub fn paint(painter: &Painter, rect: Rect, radius: f32, style: &GlassStyle) {
     if rect.width() <= 0.0 || rect.height() <= 0.0 {
         return;
@@ -389,21 +391,21 @@ pub fn glass_tokens(
     depth: &str,
     active: bool,
 ) -> GlassStyle {
-    let (fill_token, fill_alpha, border_alpha, highlight_alpha): (&str, f32, f32, f32) = if active {
-        ("surface-3", 0.72, 0.55, 0.16)
+    let (fill_token, border_alpha): (&str, f32) = if active {
+        ("surface-3", 0.72)
     } else {
         match depth {
-            "glass-thick" => ("surface-3", 0.80, 0.42, 0.12),
-            "glass-regular" => ("surface-1", 0.82, 0.46, 0.11),
-            _ => ("surface-2", 0.58, 0.34, 0.10),
+            "glass-thick" => ("surface-3", 0.58),
+            "glass-regular" => ("surface-1", 0.48),
+            _ => ("surface-2", 0.42),
         }
     };
     let base = theme.colors.get(fill_token);
     let edge = if active { theme.colors.accent() } else { theme.colors.get("border-strong") };
-    let fill = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), (fill_alpha * 255.0).round() as u8);
+    let fill = Color32::from_rgb(base.r(), base.g(), base.b());
     let border = Color32::from_rgba_unmultiplied(edge.r(), edge.g(), edge.b(), (border_alpha * 255.0).round() as u8);
-    let highlight = Color32::from_rgba_unmultiplied(255, 255, 255, (highlight_alpha * 255.0).round() as u8);
-    let style = GlassStyle { fill, border, highlight, reflection: if active { 0.06 } else { 0.035 }, blur_px: 0.0, solid: false };
+    let highlight = Color32::TRANSPARENT;
+    let style = GlassStyle { fill, border, highlight, reflection: 0.0, blur_px: 0.0, solid: true };
     paint(painter, rect, radius, &style);
     style
 }

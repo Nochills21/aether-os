@@ -1331,15 +1331,6 @@ impl DisplayAudio {
         }
     }
 
-    pub fn toggle_night_light(&mut self) {
-        self.night_light = !self.night_light;
-        self.log.push(format!(
-            "{} night light {} (Aether compositor tint)",
-            now_label(),
-            if self.night_light { "on" } else { "off" }
-        ));
-    }
-
     pub fn set_volume(&mut self, percent: u8) {
         let percent = percent.min(100);
         let Some(sink) = self.default_sink().cloned() else { return };
@@ -2078,9 +2069,7 @@ fn parse_geometry(token: &str) -> Option<(u32, u32, i32, i32)> {
 }
 
 pub fn parse_brightnessctl(output: &str) -> Option<u8> {
-    let line = output.lines().next()?;
-    let percent = line.split(',').nth(3)?.trim().trim_end_matches('%');
-    percent.parse().ok()
+    crate::backlight::parse_brightnessctl_percent(output)
 }
 
 pub fn parse_pactl_info(text: &str) -> (String, String, String) {
@@ -2527,9 +2516,19 @@ fn execute(runner: &dyn Runner, change: &Change) -> Result<String, String> {
         Change::Display(configs) => apply_displays(runner, configs, false),
         Change::Revert(configs) => apply_displays(runner, configs, true),
         Change::Brightness(percent) => {
-            let percent = percent.to_string();
-            run_checked(runner, "brightnessctl", &["set", &format!("{percent}%")])?;
-            Ok(format!("Brightness set to {percent}%"))
+            let percent = (*percent).clamp(1, 100);
+            match run_checked(runner, "brightnessctl", &["set", &format!("{percent}%")]) {
+                Ok(()) => Ok(format!("Brightness set to {percent}%")),
+                Err(command_error) => match crate::backlight::set_percent_with(
+                    std::path::Path::new("/sys/class/backlight"),
+                    percent,
+                    |path| runner.can_write_file(path),
+                    |path, value| runner.write_file(path, value),
+                ) {
+                    Ok(device) => Ok(format!("Brightness set to {percent}% using the {} kernel backlight", device.name)),
+                    Err(sysfs_error) => Err(format!("{command_error}; sysfs fallback: {sysfs_error}")),
+                },
+            }
         }
         Change::Icc { device, profile, title } => {
             run_checked(runner, "colormgr", &["device-add-profile", device, profile])?;
@@ -2720,8 +2719,20 @@ fn collect(runner: &dyn Runner) -> Snapshot {
 
     if let Ok(output) = runner.run("brightnessctl", &["-m"]) {
         if output.code == 0 {
-            snapshot.brightness = parse_brightnessctl(&output.stdout);
+            snapshot.brightness = crate::backlight::parse_brightnessctl_percent(&output.stdout);
             snapshot.support.brightness = snapshot.brightness.is_some();
+        }
+    }
+    // Some AMD laptop backlights are exposed directly by the kernel even when
+    // brightnessctl does not enumerate them. Fall back to the writable sysfs
+    // class, and expose the slider only when that path can actually be opened.
+    if !snapshot.support.brightness {
+        if let Some(device) = crate::backlight::discover_writable_with(
+            std::path::Path::new("/sys/class/backlight"),
+            |path| runner.can_write_file(path),
+        ) {
+            snapshot.brightness = Some(device.percent());
+            snapshot.support.brightness = true;
         }
     }
 

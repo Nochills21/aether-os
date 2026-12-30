@@ -167,7 +167,7 @@ const PS: &str = " 1234 firefox 31.5 4.2\n 4321 tracker-miner-fs 12.0 1.1\n  555
 fn add_laptop(runner: &ScriptRunner, percent: &str, status: &str, ac: &str) {
     runner.add("powerprofilesctl --version", 0, "1.5\n");
     runner.add("powerprofilesctl get", 0, "balanced\n");
-    runner.add("brightnessctl --version", 0, "brightnessctl 0.5.1\n");
+    runner.add("brightnessctl -m", 0, "intel_backlight,backlight,4800,40%,12000\n");
     runner.add("systemctl --version", 0, "systemd 255\n");
     runner.add("cat /sys/class/power_supply/AC/online", 0, ac);
     runner.add("cat /sys/class/power_supply/BAT0/capacity", 0, percent);
@@ -273,7 +273,7 @@ pub fn self_test() -> i32 {
         checks.check("energy preferences read", power.cpu.epps.len() == 5, format!("{}", power.cpu.epps.len()));
         checks.check("current clock read", power.cpu.cur_mhz == Some(1200), format!("{:?}", power.cpu.cur_mhz));
         checks.check("maximum clock read", power.cpu.max_mhz == Some(4700), format!("{:?}", power.cpu.max_mhz));
-        checks.check("brightness read", power.display.brightness == Some(4800), format!("{:?}", power.display.brightness));
+        checks.check("brightness read as a percentage", power.display.brightness == Some(40), format!("{:?}", power.display.brightness));
         checks.check(
             "brightness as a percentage",
             power.display.brightness_percent().is_some_and(|percent| (percent - 40.0).abs() < 0.5),
@@ -437,17 +437,20 @@ pub fn self_test() -> i32 {
     // 5. Automatic dimming on battery and restoring on AC.
     {
         let runner = laptop_runner("15", "Discharging", "0");
+        // Start above the dim target so this verifies a real reduction and
+        // restoration, not a no-op at the target itself.
+        runner.set("brightnessctl -m", 0, "intel_backlight,backlight,9600,80%,12000\n");
         let mut power = Power::new(runner.clone());
         settle(&mut power);
         checks.check("a low battery warns", power.hints.iter().any(|hint| hint.id == "battery-low"), "no warning");
         checks.check("the display dims below the threshold", runner.ran("brightnessctl set 40%"), "not dimmed");
         checks.check("dimming is remembered", power.dimmed, "not dimmed");
-        checks.check("the previous brightness is kept", power.saved_brightness == Some(4800), format!("{:?}", power.saved_brightness));
+        checks.check("the previous brightness percentage is kept", power.saved_brightness == Some(80), format!("{:?}", power.saved_brightness));
         runner.set("cat /sys/class/power_supply/AC/online", 0, "1\n");
         runner.set("cat /sys/class/power_supply/BAT0/status", 0, "Charging\n");
         scan(&mut power);
         checks.check("the charger is noticed", power.source == Source::Ac, power.source.short());
-        checks.check("brightness is restored on AC", runner.ran("brightnessctl set 4800"), "not restored");
+        checks.check("brightness is restored on AC in percentage units", runner.ran("brightnessctl set 80%"), format!("{:?}", runner.calls()));
         checks.check("dimming is forgotten on AC", !power.dimmed, "still dimmed");
         checks.check(
             "charging is noticed",
@@ -482,7 +485,6 @@ pub fn self_test() -> i32 {
         let runner = Arc::new(ScriptRunner::new());
         runner.add("powerprofilesctl --version", 0, "1.5\n");
         runner.add("powerprofilesctl get", 0, "balanced\n");
-        runner.add("brightnessctl --version", 0, "brightnessctl 0.5.1\n");
         runner.add("systemctl --version", 0, "systemd 255\n");
         runner.add("cat /sys/class/power_supply/AC/online", 0, "1\n");
         runner.add("cat /sys/class/power_supply/ADP1/online", 0, "1\n");
@@ -494,6 +496,11 @@ pub fn self_test() -> i32 {
         settle(&mut desktop);
         checks.check("a desktop reports AC", desktop.source == Source::Ac, desktop.source.short());
         checks.check("a desktop reports no battery", !desktop.battery.present, "battery invented");
+        checks.check(
+            "a brightness executable alone does not imply a controllable backlight",
+            !desktop.support.brightnessctl && !desktop.support.sysfs_backlight,
+            format!("brightnessctl={}, sysfs={}", desktop.support.brightnessctl, desktop.support.sysfs_backlight),
+        );
         checks.check("a missing battery has no percentage", desktop.battery.percent.is_none(), "invented");
         checks.check(
             "missing health explains itself",
@@ -640,7 +647,7 @@ pub fn self_test() -> i32 {
                     || call.starts_with("sensors")
                     || call.starts_with("powerprofilesctl get")
                     || call.starts_with("powerprofilesctl --version")
-                    || call.starts_with("brightnessctl --version")
+                    || call.starts_with("brightnessctl -m")
                     || call.starts_with("systemctl --version")
                     || call.starts_with("powerprofilesctl set balanced")
             }),
@@ -668,7 +675,7 @@ pub fn demo_power() -> Power {
     power.source = Source::Battery;
     power.profile = Profile::Balanced;
     power.applied = Some(Profile::Balanced);
-    power.support = Support { power_profiles_daemon: true, brightnessctl: true, systemd: true };
+    power.support = Support { power_profiles_daemon: true, brightnessctl: true, sysfs_backlight: false, systemd: true };
     power.battery = Battery {
         present: true,
         percent: Some(68.0),

@@ -67,7 +67,11 @@ class PowerSelfTest(unittest.TestCase):
 
     def test_self_test_passes(self):
         run = subprocess.run([BIN, "--test-power"], capture_output=True, text=True)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        if run.returncode != 0:
+            failures = [line for line in run.stdout.splitlines() if line.startswith("FAIL  power ::")]
+            summary = [line for line in run.stdout.splitlines() if line.startswith("power self-test:")]
+            self.fail("\n".join(failures + summary) or (run.stdout + run.stderr)[-5000:])
+        self.assertRegex(run.stdout, r"power self-test: \d+ passed, 0 failed")
         self.assertRegex(run.stdout, r"power self-test: \d+ passed, 0 failed")
         checks = [line for line in run.stdout.splitlines() if line.startswith("PASS  power ::")]
         self.assertGreaterEqual(len(checks), 120, "expected the full power check set")

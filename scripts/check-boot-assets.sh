@@ -208,7 +208,12 @@ if [ -f "$QA_SERIAL" ]; then
 else
     bad 'qa: serial QA drop-in is missing'
 fi
-has "$SESSION" 'chvt 2' 'session: a failed session moves the console to VT2'
+has "$SESSION" '/dev/tty' 'session: startup failures are written to the active terminal without root'
+if grep -Eq 'sudo -n (tee|chvt)' "$SESSION"; then
+    bad 'session: failure reporting must not depend on passwordless sudo'
+else
+    ok 'session: installed failure reporting does not depend on passwordless sudo'
+fi
 has "$SESSION" 'sleep 3600' 'session: a failed session does not exit, so greetd cannot restart it in a loop'
 has "$SESSION" 'aether-doctor' 'session: the doctor runs before the session gives up'
 has "$SESSION" 'RUST_BACKTRACE=1' 'session: a shell panic keeps its backtrace'

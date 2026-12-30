@@ -1,11 +1,9 @@
-//! Zen-Lite: AetherOS's optional Gecko browser surface.
+//! Aether Browser: AetherOS's optional external-browser and profile manager.
 //!
-//! This module is the browser's Aether half: the tab and session model, the
-//! sleeping policy, bookmarks, history, downloads, permissions, the privacy and
-//! performance preferences that are handed to Gecko, and the local-only Aether
-//! AI grants. Pages themselves are rendered by the Gecko engine that ships in
-//! the image; nothing here pretends to render HTML or to measure a page's
-//! frame rate.
+//! This module owns Aether's local link list, bookmarks, history, downloads,
+//! preferences and local-only AI grants. It detects and launches a separate
+//! Gecko-based browser process. It does not embed that process, render its pages,
+//! or synchronize its live tabs, navigation, downloads or per-tab performance.
 //!
 //! Everything that touches the user's profile is explicit: preferences are
 //! merged into a delimited block in `user.js`, so the rest of that file is
@@ -69,7 +67,7 @@ impl Section {
 
     pub fn intro(self) -> &'static str {
         match self {
-            Section::Browse => "Tabs, the address bar and the page surface, without a second launcher.",
+            Section::Browse => "A local list of links and browser preferences. Websites open in a separate browser window.",
             Section::Library => "Bookmarks, history and downloads kept in the Aether profile.",
             Section::Performance => "Tab sleeping, background throttling, process count, video decoding and cache.",
             Section::Privacy => "HTTPS-only, tracking protection, cookie isolation, permissions and uBlock Origin.",
@@ -216,7 +214,7 @@ pub enum Security {
 impl Security {
     pub fn label(self) -> &'static str {
         match self {
-            Security::Secure => "HTTPS",
+            Security::Secure => "HTTPS URL",
             Security::Insecure => "Not secure",
             Security::Local => "Local",
             Security::Internal => "Browser page",
@@ -225,7 +223,7 @@ impl Security {
 
     pub fn detail(self) -> &'static str {
         match self {
-            Security::Secure => "The connection is encrypted. The certificate itself is checked by Gecko.",
+            Security::Secure => "This address uses HTTPS. This screen cannot inspect the live TLS connection; the external browser validates the certificate.",
             Security::Insecure => "Plain HTTP. Anyone on the path can read or change the page.",
             Security::Local => "A page served from this machine.",
             Security::Internal => "A browser-internal page; it has no network connection.",
@@ -940,7 +938,7 @@ impl Support {
     pub fn binary_label(&self) -> String {
         match &self.binary {
             Some(path) => format!("{path} · {}", if self.version.is_empty() { "version not reported" } else { &self.version }),
-            None => "No Zen-Lite binary found".into(),
+            None => "No supported external Gecko browser found".into(),
         }
     }
 
@@ -960,6 +958,25 @@ impl Support {
 
     pub fn pref(&self, key: &str) -> Option<String> {
         self.profile_prefs.get(key).cloned()
+    }
+}
+
+fn profile_roots(home: &Path, binary: Option<&str>) -> Vec<PathBuf> {
+    let name = binary
+        .and_then(|path| Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    match name {
+        "zen" | "zen-bin" | "zen-lite" => vec![
+            home.join(".zen"),
+            home.join(".var/app/app.zen_browser.zen/.zen"),
+            home.join(".var/app/app.zen_browser.zen/.mozilla/firefox"),
+        ],
+        "firefox" | "firefox-esr" | "firefox-bin" => vec![
+            home.join(".mozilla/firefox"),
+            home.join(".var/app/org.mozilla.firefox/.mozilla/firefox"),
+        ],
+        _ => Vec::new(),
     }
 }
 
@@ -1003,12 +1020,7 @@ pub fn collect_support(runner: &dyn Runner) -> Support {
     }
 
     let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/"));
-    let roots = [
-        home.join(".zen"),
-        home.join(".mozilla/firefox"),
-        home.join(".var/app/app.zen_browser.zen/.zen"),
-        home.join(".var/app/app.zen_browser.zen/.mozilla/firefox"),
-    ];
+    let roots = profile_roots(&home, support.binary.as_deref());
     support.profile = roots.iter().find_map(|root| find_profile(root));
 
     if let Some(profile) = support.profile.clone() {
@@ -1196,7 +1208,7 @@ pub fn launch_plan(support: &Support, url: &str, private: bool) -> Result<Launch
     let program = support
         .binary
         .clone()
-        .ok_or_else(|| "No Zen-Lite binary is installed, so there is no Gecko surface to open.".to_string())?;
+        .ok_or_else(|| "No supported external Gecko browser is installed, so Aether cannot open this link.".to_string())?;
     let mut args = Vec::new();
     if private {
         args.push("--private-window".to_string());
@@ -2123,11 +2135,11 @@ impl Browser {
         match launch_plan(&self.support, url, private) {
             Ok(plan) => {
                 self.pending = Some(Pending {
-                    title: format!("Open {} in Zen-Lite?", display_url(url)),
+                    title: format!("Open {} in the external browser?", display_url(url)),
                     body: if private {
-                        "A private window is used: history, cookies and cache for this window are discarded when it closes.".into()
+                        "The external browser opens a separate private window and applies its own private-mode storage rules. This Aether screen does not display or synchronize that window.".into()
                     } else {
-                        "The address is handed to the Gecko engine that ships with AetherOS.".to_string()
+                        "The address opens in a separate external browser window. Its live page and tabs are not displayed or synchronized here.".to_string()
                     },
                     detail: plan.display(),
                     action: PendingAction::OpenUrl { url: url.to_string(), private },
@@ -2139,7 +2151,7 @@ impl Browser {
 
     pub fn request_apply_prefs(&mut self) {
         let Some(profile) = self.support.profile.clone() else {
-            self.notice = Some("No Gecko profile was found. Open Zen-Lite once, then try again.".into());
+            self.notice = Some("No Gecko profile was found. Open the external browser once, then try again.".into());
             return;
         };
         let target = profile.join("user.js");

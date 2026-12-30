@@ -241,6 +241,7 @@ pub struct Prefs {
     pub pointer: Pointer,
     pub panel_seconds: bool,
     pub panel_battery_percent: bool,
+    pub night_light: bool,
 }
 
 impl Default for Prefs {
@@ -263,13 +264,14 @@ impl Default for Prefs {
             pointer: Pointer::default(),
             panel_seconds: false,
             panel_battery_percent: true,
+            night_light: false,
         }
     }
 }
 
 /// The current on-disk version. Version 1 files (no `schema` key or
 /// `schema = 1`) are read with every newer key at its default.
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 
 #[derive(serde::Deserialize, serde::Serialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -330,6 +332,8 @@ struct File {
     panel_seconds: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     panel_battery_percent: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    night_light: Option<bool>,
     #[serde(default)]
     pointer: PointerFile,
 }
@@ -438,6 +442,7 @@ pub fn parse(source: &str) -> Result<Prefs, String> {
         pointer,
         panel_seconds: file.panel_seconds.unwrap_or(d.panel_seconds),
         panel_battery_percent: file.panel_battery_percent.unwrap_or(d.panel_battery_percent),
+        night_light: file.night_light.unwrap_or(d.night_light),
     })
 }
 
@@ -464,6 +469,7 @@ pub fn render(prefs: &Prefs) -> String {
         }),
         panel_seconds: Some(prefs.panel_seconds),
         panel_battery_percent: Some(prefs.panel_battery_percent),
+        night_light: Some(prefs.night_light),
         pointer: PointerFile {
             speed: Some((p.speed * 100.0).round() / 100.0),
             accel: Some(p.accel.key().to_string()),
@@ -512,10 +518,12 @@ mod tests {
             pointer: Pointer { speed: -0.4, accel: Accel::Flat, natural_scroll: true, tap_to_click: false, disable_while_typing: false, scroll_factor: 2.0, left_handed: true, cursor_size: 48 },
             panel_seconds: true,
             panel_battery_percent: false,
+            night_light: true,
             ..Prefs::default()
         };
         let back = parse(&render(&prefs)).expect("parses");
         assert_eq!(back, prefs);
+        assert!(back.night_light);
     }
 
     #[test]

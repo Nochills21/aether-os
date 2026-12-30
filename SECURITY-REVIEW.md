@@ -15,7 +15,7 @@ This review records the 21 December 2026 audit: static scans, dependency review,
 - **Critical: 0 found.**
 - **High: 0 found.**
 - **Medium / Medium-Low: 2 found (MR-01, MR-02), both fixed and verified by tests and a clean OSV scan of `services/aether-connect`.**
-- **Low: 6 found (MR-03 to MR-08); 5 fixed (MR-03 to MR-07), 1 accepted residual (MR-08).**
+- **Low: 6 found (MR-03 to MR-08); all 6 fixed at source.**
 - **Info: 3 recorded residuals (MR-09 to MR-11); no code change.**
 - **Dependencies after fixes:** `services/aether-connect/Cargo.lock` has no OSV advisory (`snow 0.10.2`, `curve25519-dalek 5.1.0`). `shell/Cargo.lock` retains `curve25519-dalek 4.1.3` (low, AVX-512 backend limit) and six unmaintained-crate notices. No Critical or High advisory remains in either lock file.
 - **Protected AI unchanged:** `ai/**`, `shell/src/ai_client.rs` and `shell/src/screens/assistant.rs` have no diff against the audit baseline.
@@ -31,8 +31,8 @@ This review records the 21 December 2026 audit: static scans, dependency review,
 | MR-05 | Low | Local accounts module | `shell/src/accounts.rs` repeated SHA-256 20,000 times with a non-CSPRNG salt; `remove(id, "")` skipped password verification when empty; `set_initial_password` overwrote an existing password. The working tree wires this module into the shell's local profile sign-in screen and user menu, separate from PAM, greetd and OS sessions | A local profile could lose or reset its password without proving the old one; weak offline hashing if the module later gates privileged actions | **Fixed guards; KDF residual accepted.** `remove` verifies whenever the account has a password; `set_initial_password` only accepts passwordless accounts; first-run setup uses internal `sync_verified_password` only after `apply_account` verifies/sets the system password, preserving repeat setup. **Verified:** shell tests pass, including 10 account integration tests; assertions now cover refused empty-password removal and refused second `set_initial_password`. **Residual:** SHA-256 KDF stays because this is a local shell profile boundary, not OS authentication; migrate to Argon2id before it gates privileged actions. |
 | MR-06 | Low | Local update store paths | `shell/src/updates.rs`: `parse_packages` did not validate `version`; `pending()` trusted `version`, `file` and `sha256` from `pending.txt` before joining paths and removing directories | A local write to the user update store could make `apply`/`promote` write outside the ready directory or remove an unintended directory; same-user only today | **Fixed.** Added `safe_component` (non-empty, <=128 bytes, ASCII alphanumeric plus `. - _ +`, no `..`) and `safe_sha256` (64 hex); `parse_packages` validates version, file and sha256; `pending()` validates all three. Existing update tests extended with traversal, bad-digest and pending-manifest cases. **Verified:** shell tests pass. |
 | MR-07 | Low | Greeter wrapper marker | `build/live/config/includes.chroot/usr/lib/aether/greeter` fell back to `/tmp/aether-greeter-ok` when `XDG_RUNTIME_DIR` was unset | A local user could pre-create the marker in sticky `/tmp`, making a crashed greeter look successful and skipping renderer/agetty fallbacks (graphical sign-in DoS) | **Fixed.** The fallback now creates a private `mktemp -d "${TMPDIR:-/tmp}/aether-greeter.XXXXXX"` directory (mode 0700), removes stale markers, traps EXIT/HUP/INT/TERM and cleans the directory before `exec agreety`. **Verified:** `sh -n` and ShellCheck at warning severity report 0 findings. **NOT TESTED:** greeter runtime in a guest. |
-| MR-08 | Low | Rescue backup and log targets | `usr/bin/aether-rescue` accepts any absolute path outside `/home` as an rsync target; `collect_logs` writes fixed names into a user-supplied root directory and follows existing symlinks there | A mistyped target or malicious symlink in the chosen export directory can overwrite files outside the backup/log folder. Root-operated recovery tool only, with typed confirmation | **Accepted residual.** No change in this pass; restrict targets to `/media`, `/mnt`, `/run/media` and use a fresh temp directory for logs in a future change. Not a privilege-boundary bypass. |
-| MR-09 | Info | Aether Connect listener limits | `server.rs` handles one session synchronously; `serve_send` can replace a same-named received file after digest verification | A stalled on-link handshake can delay other peers until the 10 s handshake timeout; a file-enabled paired peer can replace a same-named received file | **Open design residual.** Mitigated by off-link rejection, opt-in `files`, short timeouts and digest checks. |
+| MR-08 | Low | Rescue backup and log targets | Rescue export previously reused arbitrary existing directories and accepted backup targets on the root filesystem | A mistyped path or pre-planted symlink could redirect root-owned backup or log writes | **Fixed.** Log exports now resolve path components, accept only dedicated export roots under `/run`, `/tmp`, `/media`, `/mnt` or `/run/media`, and atomically create a new private mode-0700 directory. User-data backups must be placed on an actual mounted volume under `/media`, `/mnt` or `/run/media`; their destination must also be a new private directory. Regression checks assert the guardrails. Runtime testing on removable media remains NOT TESTED. |
+| MR-09 | Info | Aether Connect listener limits | `server.rs` handles one session synchronously | A stalled on-link handshake can delay other peers until the 10 s handshake timeout | **Partly fixed.** Same-name replacement is closed by an atomic no-clobber publish in both receive paths, with unit and loopback regression coverage. The single-session listener/availability limit remains open. |
 | MR-10 | Info | AI client reply buffering | `shell/src/ai_client.rs::request` reads the loopback HTTP reply to EOF with no byte cap | A local process on the loopback AI port can return a large reply and consume shell memory | **Open residual, protected file, not edited.** Recorded for the AI owners. |
 | MR-11 | Info | AppArmor and firewall management | No custom Aether AppArmor profile; default-deny nftables exists but the shell has no rule editor; AI AppArmor path mismatch | Confinement and user-facing port control remain thin; no bypass of the default-deny policy found | **Open product gap, unchanged.** |
 
@@ -52,11 +52,96 @@ All commands ran on the Windows host unless marked otherwise.
 | Secrets after fixes | Gitleaks 8.30.1 `dir --redact --config .gitleaks.toml` on `shell/src`, `services/aether-connect`, the live script directory, `docs`, `README.md` and this report | **No leaks found** in every path; Stage 3 full history scan was also clean |
 | Protected AI diff | `git diff --stat -- ai shell/src/ai_client.rs shell/src/screens/assistant.rs` | **empty** |
 
+## Recovery-branch follow-up — 23 December 2026
+
+The recovery branch includes additional source corrections after the 21 December
+audit baseline:
+
+- **Session failure visibility:** the installed-system failure path previously
+  relied on `sudo -n tee` and `sudo -n chvt`, although installed users
+  intentionally do not have passwordless sudo. It now writes diagnostics to
+  the session's controlling terminal and keeps the failed session visible.
+  The boot-asset gate rejects a return to passwordless-sudo-dependent output.
+- **Power behaviour:** brightnessctl values are percentages, so automatic
+  restoration now uses the same percentage unit. Auto-dim only lowers a screen
+  that is currently above its target; a manual brightness adjustment cancels
+  the pending automatic restore. The self-test now starts at 80%, dims to 40%,
+  and checks the 80% restore rather than exercising a no-op.
+- **Rescue exports:** logs are written only into a newly created private
+  directory under approved export roots. User-data backups require a mounted
+  external volume and a new private destination, preventing writes into
+  arbitrary existing system directories.
+- **Browser test accuracy:** the launch-plan test asserts the executable
+  returned by browser discovery; it no longer hard-codes the unshipped
+  `zen-lite` executable.
+- **Organization policy trust:** the local `signature_verified_by` value was
+  serialized alongside user-editable policy data. It is now skipped by
+  serialization/deserialization, so a marker inserted into the local JSON
+  cannot restore trusted status after restart. A policy must be verified
+  against the pinned key again in the current process.
+- **Organization preview honesty:** the UI no longer claims a local mode
+  selection enrolled a device or suggests a live management service exists.
+  It labels records and policy state as local, removes fixed 1,400-seat sample
+  data from the normal overview, and explicitly says enrollment, remote
+  actions and policy synchronization are unavailable in this build.
+- **Aether Connect file integrity:** both incoming-send and fetch-receive paths
+  now publish verified partial files with an atomic no-clobber hard link.
+  Existing destination files and symlinks are refused; a paired peer can no
+  longer silently replace a same-named received file. Unit and loopback
+  regressions cover collisions in both transfer directions.
+- **Extension install file integrity:** installing a repository manifest now
+  uses exclusive file creation and mode 0600. An existing manifest or
+  pre-existing symlink is refused even when the in-memory extension registry
+  has not yet been scanned; tests verify the original file/target is unchanged.
+- **Extension download redirects:** curl now restricts both the initial URL and
+  redirect targets to HTTP/HTTPS and caps redirects at five. This prevents a
+  signed extension repository from redirecting the system curl process to a
+  different URL scheme.
+- **Extension discovery resource bound:** the scanner now rejects symlinks and
+  non-regular manifest files and enforces the SDK's 256 KB manifest limit
+  before parsing, with a bounded read. Regression tests cover oversized files
+  and symlink targets.
+- **Connect private-state temp file:** the old predictable `.tmp` path was
+  opened with truncation and could follow a pre-created symlink. The writer
+  now allocates a random sibling name with exclusive creation, no-follow on
+  Unix and mode 0600. A regression verifies that a pre-planted symlink target
+  is unchanged.
+- **Connect discovery identity:** UDP and mDNS advertisements previously
+  accepted a supplied fingerprint without checking it against the public key.
+  Both parsers now derive the fingerprint from the public key and refuse a
+  mismatch, preventing a forged fingerprint label from being shown for a
+  different key.
+- **Connect network boundary:** TCP connections now validate resolved socket
+  addresses against the local-network policy instead of trusting a hostname's
+  `.local` or `.lan` suffix. A hostname resolving only to an off-link IP is
+  refused.
+- **Connect state integrity:** config/device directories reject final
+  symlinks, private modes are applied through opened directory/file handles,
+  and identity/device/pending state reads are bounded and no-follow. Device
+  IDs are matched to filenames and public-key fingerprints are re-derived.
+  Failed state replacement no longer deletes the existing file as a fallback.
+- **Files and Trash integrity:** incomplete copies are rolled back; Linux moves
+  use atomic no-replace rename and only fall back to copy on cross-device
+  errors. Search does not traverse directory symlinks and respects the hidden
+  preference. Trash metadata is no-follow and capped at 16 KB, records and
+  directories are private, and trash/restore renames cannot replace existing
+  files.
+- **Installer account collision:** the Calamares users module runs `useradd`
+  against the installed root. The live image already contains a locked
+  `aether` account, so that username is now forbidden on the account-creation
+  page; otherwise the post-install cleanup would run too late to prevent the
+  collision.
+
+These are source-level corrections. The latest Linux CI run must pass before
+they are considered gate-verified; the new session and removable-media paths
+also still need guest/hardware runtime checks. The protected AI/Kiln files were
+not edited.
+
 ## Remaining risk and NOT TESTED
 
 - **Toolchain:** `aether-connect` now needs rustc **>= 1.87** (`snow 0.10.2`). The earlier WSL build host used rustc 1.85.1; it must be upgraded before the next Linux/ISO build. No Linux-target build was run in this pass.
 - **NOT TESTED:** fresh ISO, guest boot, installed PAM flow, live `chpasswd`, greeter marker fallback in a running guest, real oversized curl response, Aether Connect two-device/phone/Bluetooth/mDNS/firewall tests, Secure Boot/MOK, real hardware, AppArmor/firewall enforcement, hosted backend (none exists).
-- **Accepted/open residuals:** MR-05 weak KDF for the local profile UI, MR-08 rescue targets, MR-09 single-session listener/same-name replacement, MR-10 protected AI read loop, MR-11 AppArmor/firewall gap, shell `curve25519-dalek 4.1.3` low advisory and unmaintained-crate notices, developer rustup bootstrap checksum.
+- **Accepted/open residuals:** MR-05 weak KDF for the local profile UI, MR-09 single-session listener availability, MR-10 protected AI read loop, MR-11 AppArmor/firewall gap, shell `curve25519-dalek 4.1.3` low advisory and unmaintained-crate notices, developer rustup bootstrap checksum.
 - No absolute security guarantee is claimed. All findings above are source- and test-evidence based.
 
 ---

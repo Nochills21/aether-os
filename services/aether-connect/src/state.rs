@@ -5,7 +5,7 @@
 //! `~/.local/share/aether/connect/`.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -83,10 +83,61 @@ fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // Open the directory itself without following a final symlink, then
+        // chmod the opened inode rather than resolving the pathname again.
+        let directory = OpenOptions::new()
+            .read(true)
+            .custom_flags(0o200000 | 0o400000) // O_DIRECTORY | O_NOFOLLOW
+            .open(path)?;
+        if !directory.metadata()?.is_dir() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "private state path is not a directory"));
+        }
+        directory.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.file_type().is_dir() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "private state path must be a real directory"));
+        }
     }
     Ok(())
+}
+
+const MAX_IDENTITY_BYTES: u64 = 1024;
+const MAX_DEVICE_RECORD_BYTES: u64 = 64 * 1024;
+const MAX_PENDING_BYTES: u64 = 16 * 1024;
+
+/// Read private JSON/state without following a final symlink or allocating
+/// from an attacker-controlled file length. On Unix, repair permissions on
+/// the opened inode rather than chmodding the pathname.
+fn read_private_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    let mut file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "private state path is not a regular file"));
+    }
+    if file.metadata()?.len() > limit {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("private state file exceeds {limit} bytes")));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("private state file exceeds {limit} bytes")));
+    }
+    Ok(bytes)
 }
 
 /// Write a file atomically with mode 0600 on Unix.
@@ -95,15 +146,38 @@ pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
         create_private_dir(parent)?;
     }
     let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("aether");
-    let temporary = path.with_file_name(format!(".{name}.tmp"));
-    let mut options = OpenOptions::new();
-    options.create(true).write(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&temporary)?;
+    // Use an unpredictable sibling path and O_EXCL semantics. A predictable
+    // temp name opened with truncate could follow a pre-created symlink.
+    let (temporary, mut file) = {
+        let mut created = None;
+        for _ in 0..8 {
+            let mut random = [0u8; 16];
+            getrandom::getrandom(&mut random)
+                .map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))?;
+            let candidate = path.with_file_name(format!(
+                ".{name}.{}.{}.tmp",
+                std::process::id(),
+                hex::encode(random)
+            ));
+            let mut options = OpenOptions::new();
+            options.create_new(true).write(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+                options.custom_flags(0o400000); // O_NOFOLLOW
+            }
+            match options.open(&candidate) {
+                Ok(file) => {
+                    created = Some((candidate, file));
+                    break;
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        created.ok_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate a unique private temporary file"))?
+    };
     file.write_all(data)?;
     file.flush()?;
     drop(file);
@@ -112,9 +186,11 @@ pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))?;
     }
-    if fs::rename(&temporary, path).is_err() {
-        let _ = fs::remove_file(path);
-        fs::rename(&temporary, path)?;
+    if let Err(error) = fs::rename(&temporary, path) {
+        // Never delete the old state file merely because replacement failed.
+        // Preserve the previous identity/record and discard only our temp.
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
     }
     Ok(())
 }
@@ -127,16 +203,21 @@ pub struct Identity {
 
 impl Identity {
     pub fn load_or_create(paths: &Paths) -> io::Result<Self> {
-        let file = paths.identity_file();
-        if file.exists() {
-            let bytes = fs::read(&file)?;
-            let identity: Identity = serde_json::from_slice(&bytes)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("identity.key: {error}")))?;
-            identity.private_bytes()?;
-            identity.public_bytes()?;
-            return Ok(identity);
-        }
+        // Re-assert private directory permissions on every invocation, not
+        // only when generating a new identity.
         paths.ensure_config()?;
+        let file = paths.identity_file();
+        match read_private_file(&file, MAX_IDENTITY_BYTES) {
+            Ok(bytes) => {
+                let identity: Identity = serde_json::from_slice(&bytes)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("identity.key: {error}")))?;
+                identity.private_bytes()?;
+                identity.public_bytes()?;
+                return Ok(identity);
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
         let keypair = Builder::new(noise_params())
             .generate_keypair()
             .map_err(|error| io::Error::new(io::ErrorKind::Other, format!("key generation failed: {error}")))?;
@@ -222,12 +303,19 @@ pub fn load_device(paths: &Paths, id: &str) -> io::Result<Option<DeviceRecord>> 
         return Ok(None);
     }
     let file = paths.device_file(id);
-    if !file.exists() {
-        return Ok(None);
-    }
-    let bytes = fs::read(file)?;
-    let record: DeviceRecord = serde_json::from_slice(&bytes)
+    let bytes = match read_private_file(&file, MAX_DEVICE_RECORD_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut record: DeviceRecord = serde_json::from_slice(&bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("device record: {error}")))?;
+    if record.id != id {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "device record id does not match its file name"));
+    }
+    let public_key = decode_key(&record.public_key)?;
+    record.fingerprint = crate::naming::fingerprint(&public_key);
+    record.enabled = canonical_enabled(&record.enabled);
     Ok(Some(record))
 }
 
@@ -255,18 +343,36 @@ pub fn remove_device(paths: &Paths, id: &str) -> io::Result<()> {
 }
 
 pub fn load_devices(paths: &Paths) -> io::Result<Vec<DeviceRecord>> {
+    paths.ensure_config()?;
     let mut devices = Vec::new();
-    if let Ok(entries) = fs::read_dir(&paths.devices) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+    for entry in fs::read_dir(&paths.devices)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(expected_id) = path.file_stem().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        if !is_valid_id(expected_id) {
+            continue;
+        }
+        let Ok(bytes) = read_private_file(&path, MAX_DEVICE_RECORD_BYTES) else {
+            continue;
+        };
+        if let Ok(mut record) = serde_json::from_slice::<DeviceRecord>(&bytes) {
+            if record.id != expected_id {
                 continue;
             }
-            if let Ok(bytes) = fs::read(&path) {
-                if let Ok(record) = serde_json::from_slice::<DeviceRecord>(&bytes) {
-                    devices.push(record);
-                }
-            }
+            let Ok(public_key) = decode_key(&record.public_key) else {
+                continue;
+            };
+            record.fingerprint = crate::naming::fingerprint(&public_key);
+            record.enabled = canonical_enabled(&record.enabled);
+            devices.push(record);
         }
     }
     devices.sort_by(|left, right| left.id.cmp(&right.id));
@@ -275,12 +381,17 @@ pub fn load_devices(paths: &Paths) -> io::Result<Vec<DeviceRecord>> {
 
 pub fn load_pending(paths: &Paths) -> io::Result<Option<PendingPair>> {
     let file = paths.pending_file();
-    if !file.exists() {
-        return Ok(None);
-    }
-    let bytes = fs::read(file)?;
+    let bytes = match read_private_file(&file, MAX_PENDING_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let pending: PendingPair = serde_json::from_slice(&bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("pending.json: {error}")))?;
+    if !is_valid_id(&pending.id) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "pending pairing record has an invalid device id"));
+    }
+    decode_key(&pending.public_key)?;
     Ok(Some(pending))
 }
 
@@ -423,6 +534,75 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn private_writer_does_not_follow_a_precreated_temporary_symlink() {
+        use std::os::unix::fs::symlink;
+        let home = TempHome::new("writer-symlink");
+        let target = home.0.join("identity.key");
+        let outside = home.0.join("protected.txt");
+        let predictable_temp = home.0.join(".identity.key.tmp");
+        fs::write(&outside, b"keep this file").unwrap();
+        symlink(&outside, &predictable_temp).unwrap();
+
+        write_private(&target, b"new private state").unwrap();
+
+        assert_eq!(fs::read(&outside).unwrap(), b"keep this file");
+        assert_eq!(fs::read(&target).unwrap(), b"new private state");
+        assert!(fs::symlink_metadata(&predictable_temp).unwrap().file_type().is_symlink());
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn loading_an_existing_identity_repairs_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = TempHome::new("identity-permissions");
+        let paths = Paths::from_home(&home.0);
+        let identity = Identity::load_or_create(&paths).unwrap();
+        fs::set_permissions(paths.identity_file(), fs::Permissions::from_mode(0o644)).unwrap();
+
+        let loaded = Identity::load_or_create(&paths).unwrap();
+        assert_eq!(loaded.public_key, identity.public_key);
+        assert_eq!(fs::metadata(paths.identity_file()).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::metadata(&paths.config).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn loading_an_identity_rejects_a_symlink_without_reading_its_target() {
+        use std::os::unix::fs::symlink;
+        let home = TempHome::new("identity-symlink");
+        let paths = Paths::from_home(&home.0);
+        paths.ensure_config().unwrap();
+        let outside = home.0.join("outside.key");
+        fs::write(&outside, b"not an identity").unwrap();
+        symlink(&outside, paths.identity_file()).unwrap();
+
+        let error = Identity::load_or_create(&paths).unwrap_err();
+        assert!(error.kind() != io::ErrorKind::NotFound, "{error}");
+        assert_eq!(fs::read(&outside).unwrap(), b"not an identity");
+        assert!(fs::symlink_metadata(paths.identity_file()).unwrap().file_type().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_directory_helper_refuses_symlink_targets_without_chmodding_them() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let home = TempHome::new("private-dir-symlink");
+        let external = home.0.join("external");
+        fs::create_dir(&external).unwrap();
+        fs::set_permissions(&external, fs::Permissions::from_mode(0o755)).unwrap();
+        let linked = home.0.join("received");
+        symlink(&external, &linked).unwrap();
+
+        let error = create_private_dir(&linked).unwrap_err();
+        assert!(error.kind() == io::ErrorKind::FilesystemLoop || error.kind() == io::ErrorKind::NotADirectory || error.kind() == io::ErrorKind::InvalidInput, "{error}");
+        assert_eq!(fs::metadata(&external).unwrap().permissions().mode() & 0o777, 0o755);
+        assert!(fs::symlink_metadata(&linked).unwrap().file_type().is_symlink());
+    }
+
     #[test]
     fn devices_default_to_battery_only_and_revoke_removes_the_record() {
         let home = TempHome::new("devices");
@@ -447,6 +627,65 @@ mod tests {
         remove_device(&paths, "phone").unwrap();
         assert!(load_device(&paths, "phone").unwrap().is_none());
         assert!(load_devices(&paths).unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn device_and_pending_loaders_reject_symlink_files() {
+        use std::os::unix::fs::symlink;
+        let home = TempHome::new("state-file-symlink");
+        let paths = Paths::from_home(&home.0);
+        paths.ensure_config().unwrap();
+
+        let outside_device = home.0.join("outside-device.json");
+        fs::write(&outside_device, serde_json::to_vec(&sample_device("phone")).unwrap()).unwrap();
+        symlink(&outside_device, paths.device_file("phone")).unwrap();
+        assert!(load_device(&paths, "phone").is_err());
+        assert!(load_devices(&paths).unwrap().is_empty());
+        assert!(fs::read(&outside_device).unwrap().len() > 0);
+
+        let pending = PendingPair {
+            id: "tab".into(),
+            name: "Kitchen tablet".into(),
+            kind: "tablet".into(),
+            os: "android".into(),
+            addr: "192.168.1.44".into(),
+            port: 41338,
+            public_key: "bb".repeat(32),
+            fingerprint: "CC:DD".into(),
+            code: "482913".into(),
+            attempts: 0,
+        };
+        let outside_pending = home.0.join("outside-pending.json");
+        fs::write(&outside_pending, serde_json::to_vec(&pending).unwrap()).unwrap();
+        symlink(&outside_pending, paths.pending_file()).unwrap();
+        assert!(load_pending(&paths).is_err());
+    }
+
+    #[test]
+    fn device_and_pending_loaders_reject_oversized_state() {
+        let home = TempHome::new("state-file-size");
+        let paths = Paths::from_home(&home.0);
+        paths.ensure_config().unwrap();
+        fs::write(paths.device_file("large"), "x".repeat(MAX_DEVICE_RECORD_BYTES as usize + 1)).unwrap();
+        assert_eq!(load_device(&paths, "large").unwrap_err().kind(), io::ErrorKind::InvalidData);
+
+        fs::write(paths.pending_file(), "x".repeat(MAX_PENDING_BYTES as usize + 1)).unwrap();
+        assert_eq!(load_pending(&paths).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_private_state_replace_does_not_delete_the_previous_file() {
+        let home = TempHome::new("write-preserve");
+        let target = home.0.join("state.json");
+        fs::write(&target, "old state").unwrap();
+        // Make the destination a directory: rename must fail and the old
+        // directory must remain. The temporary file is discarded.
+        fs::remove_file(&target).unwrap();
+        fs::create_dir(&target).unwrap();
+        assert!(write_private(&target, b"new state").is_err());
+        assert!(target.is_dir());
     }
 
     #[test]

@@ -209,11 +209,11 @@ fn items(menu: &MenuState) -> Vec<Item> {
             Item { label: "Aether Spaces", shortcut: "Ctrl Alt S", cmd: Some(Cmd::Toggle(crate::app::WindowId::Spaces)), icon: Icon::Grid, danger: false, enabled: true, divider: false, reason: "" },
         ],
         MenuKind::File => vec![
-            Item { label: "Open", shortcut: "Enter", cmd: Some(Cmd::Toast("Opened in the preview pane".into())), icon: Icon::Doc, danger: false, enabled: true, divider: false, reason: "" },
-            Item { label: "Copy path", shortcut: "Ctrl C", cmd: menu.target.clone().map(Cmd::CopyPath), icon: Icon::Check, danger: false, enabled: menu.target.is_some(), divider: false, reason: "" },
-            Item { label: "Open containing folder", shortcut: "", cmd: Some(Cmd::Toast("This is the containing folder".into())), icon: Icon::Folder, danger: false, enabled: true, divider: false, reason: "" },
-            Item { label: "Rename", shortcut: "F2", cmd: None, icon: Icon::Doc, danger: false, enabled: false, divider: true, reason: "Files is read-only in this build" },
-            Item { label: "Move to Trash", shortcut: "Del", cmd: None, icon: Icon::Trash, danger: true, enabled: false, divider: false, reason: "Deleting is deliberately disabled here" },
+            Item { label: "Open", shortcut: "Enter", cmd: menu.target.clone().map(Cmd::OpenPath), icon: Icon::Doc, danger: false, enabled: menu.target.is_some(), divider: false, reason: "Select an item first" },
+            Item { label: "Copy path", shortcut: "Ctrl C", cmd: menu.target.clone().map(Cmd::CopyPath), icon: Icon::Check, danger: false, enabled: menu.target.is_some(), divider: false, reason: "Select an item first" },
+            Item { label: "Open containing folder", shortcut: "", cmd: menu.target.as_ref().and_then(|path| path.parent().map(|parent| Cmd::OpenPath(parent.to_path_buf()))), icon: Icon::Folder, danger: false, enabled: menu.target.as_ref().and_then(|path| path.parent()).is_some(), divider: false, reason: "The selected item has no parent folder" },
+            Item { label: "Rename", shortcut: "F2", cmd: None, icon: Icon::Doc, danger: false, enabled: false, divider: true, reason: "Rename is not connected to the Files interface yet" },
+            Item { label: "Move to Trash", shortcut: "Del", cmd: menu.target.clone().map(Cmd::FilesTrash), icon: Icon::Trash, danger: true, enabled: menu.target.is_some(), divider: false, reason: "Select an item first" },
         ],
     }
 }

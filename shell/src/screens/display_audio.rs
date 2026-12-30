@@ -7,6 +7,7 @@
 //! A new display layout shows a countdown card so an unreadable mode can be
 //! undone without a monitor.
 
+use crate::app::Cmd;
 use crate::display_audio::{format_scale, Check, DiagStatus, DisplayAudio, LidAction, Placement, Section};
 use crate::fonts::Type;
 use crate::screens::settings::slider;
@@ -19,7 +20,7 @@ const SCALE_PRESETS: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 const TIMEOUTS: [(u32, &str); 5] = [(60, "1 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min"), (0, "Never")];
 const RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 
-pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect, focus: &mut Focus) {
+pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, body: Rect, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     let painter = ui.painter().clone();
     painter.rect_filled(body, 0.0, theme.colors.surface(0));
 
@@ -186,9 +187,9 @@ pub fn draw(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, bod
 
     let area = Rect::from_min_max(Pos2::new(content.left(), top), content.max);
     match active {
-        Section::Overview => overview(state, theme, ty, ui, area, focus),
+        Section::Overview => overview(state, theme, ty, ui, area, focus, cmds),
         Section::Displays => displays(state, theme, ty, ui, area, focus),
-        Section::Color => color(state, theme, ty, ui, area, focus),
+        Section::Color => color(state, theme, ty, ui, area, focus, cmds),
         Section::Audio => audio(state, theme, ty, ui, area, focus),
         Section::Mixing => mixing(state, theme, ty, ui, area, focus),
         Section::Diagnostics => diagnostics(state, theme, ty, ui, area, focus),
@@ -260,7 +261,7 @@ fn confirm_card(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui,
 // Overview
 // ---------------------------------------------------------------------------
 
-fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus) {
+fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     scrolled(ui, area, 700.0, "display-audio-overview", |ui, area| {
         let p = ui.painter().clone();
         let mut y = area.top();
@@ -387,10 +388,10 @@ fn overview(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, are
         let night = Rect::from_min_size(Pos2::new(quick.right() - 50.0, line - 2.0), Vec2::new(36.0, 20.0));
         let sw = widgets::put(ui, night, |ui| widgets::switch(ui, theme, focus, state.night_light, "da-night"));
         if widgets::activated(ui.ctx(), &sw, focus.visible && focus.ring == Some(night)) {
-            state.toggle_night_light();
+            cmds.push(Cmd::ToggleNightLight);
         }
         p.text(Pos2::new(quick.right() - 58.0, line + 3.0), Align2::RIGHT_TOP, "Night light", ty.medium(ty.meta), theme.colors.text_primary());
-        p.text(Pos2::new(quick.right() - 14.0, line + 28.0), Align2::RIGHT_TOP, "Aether compositor tint", ty.regular(ty.caption), theme.colors.text_tertiary());
+        p.text(Pos2::new(quick.right() - 14.0, line + 28.0), Align2::RIGHT_TOP, "Display-wide colour temperature", ty.regular(ty.caption), theme.colors.text_tertiary());
         y += 208.0;
 
         // Audio devices at a glance.
@@ -689,7 +690,7 @@ fn displays(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, are
 // Color & power
 // ---------------------------------------------------------------------------
 
-fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus) {
+fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: Rect, focus: &mut Focus, cmds: &mut Vec<Cmd>) {
     scrolled(ui, area, 720.0, "display-color", |ui, area| {
         let p = ui.painter().clone();
         let mut y = area.top();
@@ -718,14 +719,14 @@ fn color(state: &mut DisplayAudio, theme: &Theme, ty: &Type, ui: &mut Ui, area: 
         p.text(
             Pos2::new(night.left() + 14.0, night.top() + 32.0),
             Align2::LEFT_TOP,
-            "A warm tint drawn by the Aether compositor, not a gamma or ICC change. It does not alter screenshots or video colour.",
+            "Changes colour temperature across the whole display, including other application windows.",
             ty.regular(ty.caption),
             theme.colors.text_tertiary(),
         );
         let sw_rect = Rect::from_min_size(Pos2::new(night.right() - 50.0, night.top() + 10.0), Vec2::new(36.0, 20.0));
         let sw = widgets::put(ui, sw_rect, |ui| widgets::switch(ui, theme, focus, state.night_light, "color-night"));
         if widgets::activated(ui.ctx(), &sw, focus.visible && focus.ring == Some(sw_rect)) {
-            state.toggle_night_light();
+            cmds.push(Cmd::ToggleNightLight);
         }
         y += 78.0;
 

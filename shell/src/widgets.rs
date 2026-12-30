@@ -8,7 +8,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Response,
 
 // The icon language lives in `icons.rs`; these re-exports keep every existing
 // `widgets::Icon` / `widgets::icon` / `widgets::app_tile` caller unchanged.
-pub use crate::icons::{app_color, app_icon, app_ink, app_tile, brand_mark, brand_mark_mono, icon, Icon};
+pub use crate::icons::{app_color, app_icon, app_tile, brand_mark, brand_mark_mono, icon, Icon};
 
 /// Tab order and the visible ring. Every custom control registers here in draw
 /// order, so focus follows the screen layout rather than the code layout.

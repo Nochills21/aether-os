@@ -1,7 +1,7 @@
 # AetherOS feature inventory
 
 Everything the repository builds, and whether a person can reach it on the
-desktop. Written 20 December 2026 against branch `mission/aether-os-2026-12`.
+desktop. Reconciled 23 December 2026 against the recovery branch and tracked package inputs.
 
 How each app was checked: the shell was started with nothing seeded (the same
 state a fresh machine has), the window was opened, and the result was looked
@@ -10,13 +10,14 @@ at. Each app was also put through the automated overlapping-text check at
 check ran on the Windows build of the shell, not in a booted ISO. The next
 ISO's end-to-end test covers those.
 
-## Apps in the launcher (20)
+## Apps in the launcher (21)
 
 | App | What it does on a real machine | Status |
 | --- | --- | --- |
-| Zen-Lite | The Aether browser. Runs on the Firefox engine that ships in the image. | In launcher and dock |
-| Files | Browse, open, rename, move and trash files. | In launcher and dock |
+| Zen-Lite | Aether browser management UI that currently launches the external Firefox ESR process; its tab/session model is not synchronized with the engine and it is not yet a custom Zen fork. | In launcher and dock; real integration is open |
+| Files | Browse and preview files; the context menu can open items, copy paths, open containing folders and move selected items to Trash. Undo/Redo is available with Ctrl+Z / Ctrl+Shift+Z while Files is focused. Rename and copy/move between folders remain unavailable in the visible interface. | In launcher and dock |
 | Tasky | Native task app: lists, Today, Upcoming, Starred, due dates, priority, steps, repeating tasks, notes. Saved on this computer. | New. In launcher and dock |
+| Calendar | Month view and local events/reminders, also exposed through the desktop calendar panel. | In launcher; widget opens the calendar panel |
 | Settings | 12 pages: appearance, display, sound, network, power, pointer, keyboard, accounts and others. | In launcher and dock |
 | Aether Terminal | Built-in terminal. | In launcher and dock |
 | Aether Store | Installs apps through apt or Flatpak when they are present. | In launcher and dock |
@@ -25,7 +26,7 @@ ISO's end-to-end test covers those.
 | Displays & Audio | Screens, scale, outputs, volume. | In launcher; opens from the top-bar volume icon |
 | Aether Power | Battery, power profiles, what is using power. | In launcher; opens from the top-bar battery icon |
 | Aether Hardware | Devices and drivers, Bluetooth. | In launcher |
-| Aether Recovery | Snapshots and repair tools. | In launcher |
+| Aether Recovery | Read-only system diagnostics, independent backups and restores, plus recovery-boot tools. Snapshot creation and rollback are available only on supported Btrfs, NixOS or atomic foundations; the current ext4 image has no system-snapshot or A/B rollback support. | In launcher; ext4 snapshot rollback unavailable |
 | Aether AI | The on-device assistant. | In launcher |
 | Weather | Forecast for a chosen place (needs internet). | In launcher |
 | Aether Connect | Pairs with other AetherOS computers on the same network and sends files between them (`aether-connect` ships in the image). There is no phone app yet. | Brought back today |
@@ -35,8 +36,7 @@ ISO's end-to-end test covers those.
 | Aether Dev | Finds Git projects and installed toolchains, and runs build and test commands. | Brought back today |
 | Trash | Restore or permanently delete trashed files. | In launcher |
 
-Bundled outside the shell: **Neritium** (music player, auto-update left on) and
-the **AetherOS installer** (Calamares, graphical).
+Planned image package outside the shell: **Neritium** (music player). The recovery build now stages pinned v1.2.29 with SHA-256 verification; clean ISO installation and launch verification are pending. The **AetherOS graphical installer** uses Calamares.
 
 ## Built but kept out of the launcher
 
@@ -54,7 +54,7 @@ command palette (Ctrl+K).
 
 | Piece | Status |
 | --- | --- |
-| Session (greetd → labwc → Aether shell) | Works on the Zenbook (ISO 4e8150b). |
+| Session (greetd → labwc → Aether shell) | Previously booted on the Zenbook with ISO 4e8150b. The current recovery branch has not yet been booted as a fresh ISO or revalidated on the physical machine. |
 | Lock screen | Fixed today: no longer asks for a password on an account that has none. |
 | Power menu (Lock, Sign out, Restart, Shut down) | New today. |
 | First-run setup (account, password) | Exists. Wi-Fi step and online accounts are still to do. |
@@ -63,5 +63,5 @@ command palette (Ctrl+K).
 | Text installer (`aether-installer`) | Kept as the fallback. Erases a whole disk only. |
 | Rescue boot entry (`aether-rescue`) | In the image. |
 | Diagnostics (`aether-doctor`) | In the image. |
-| Boot menu and splash | Still copper-coloured; restyle to violet is still to do. |
-| Zenbook Wi-Fi and screen brightness | Still to do (see AETHER_ZENBOOK_REPORT.md). |
+| Boot menu and splash | The recovery branch restores the two-piece Aether mark in the boot splash. The full boot-menu palette and end-to-end boot appearance still need screenshot and live-boot review. |
+| Zenbook Wi-Fi and screen brightness | Wi-Fi/firmware remains unverified. A shared writable AMD/sysfs backlight fallback is implemented on the recovery branch; a fresh ISO and physical ASUS brightness test are still required. |

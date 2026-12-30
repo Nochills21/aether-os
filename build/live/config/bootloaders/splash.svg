@@ -1,16 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
-  <defs>
-    <radialGradient id="glow" cx="50%" cy="0%" r="95%">
-      <stop offset="0" stop-color="#2B2247"/>
-      <stop offset="0.55" stop-color="#15131A"/>
-      <stop offset="1" stop-color="#11100E"/>
-    </radialGradient>
-  </defs>
-  <rect width="800" height="600" fill="url(#glow)"/>
-  <circle cx="690" cy="95" r="170" fill="#7C5CE8" opacity="0.08"/>
-  <circle cx="690" cy="95" r="105" fill="none" stroke="#B39CFF" stroke-opacity="0.14" stroke-width="2"/>
-  <!-- The AetherOS mark: a violet peak with a cut-out, as in the top bar. -->
-  <path d="M72 128 L101 72 L130 128 L114 128 L101 101 L88 128 Z" fill="#7C5CE8"/>
+  <rect width="800" height="600" fill="#171614"/>
+  <!-- The same two-leg Aether mark used by the desktop and shell. -->
+  <path d="M72 128 L92.16 72 L100 72 L84.32 128 Z" fill="#7C5CE8"/>
+  <path d="M100 72 L107.84 72 L128 128 L115.68 128 Z" fill="#B39CFF"/>
+  <path d="M85.16 108.96 L114.84 108.96 L117.36 115.68 L82.64 115.68 Z" fill="#7C5CE8"/>
   <text x="146" y="126" font-family="DejaVu Sans" font-weight="bold" font-size="58" fill="#F2EDE4" letter-spacing="1">AetherOS</text>
   <text x="74" y="176" font-family="DejaVu Sans" font-size="20" fill="#B9B1A4">Calm, focused, yours.</text>
   <text x="74" y="556" font-family="DejaVu Sans" font-size="16" fill="#9A9184">AetherOS 0.0.1</text>

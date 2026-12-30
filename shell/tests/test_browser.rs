@@ -183,7 +183,7 @@ fn ai_requires_a_grant_and_audits_refusals() {
 fn launch_plans_are_exact_argv_and_never_use_a_shell() {
     let support = demo_browser().support;
     let plan = launch_plan(&support, "https://example.org", false).expect("plan");
-    assert_eq!(plan.program, "/usr/bin/zen-lite");
+    assert_eq!(plan.program, support.binary.clone().expect("demo browser binary"));
     assert_eq!(plan.args, vec!["https://example.org".to_string()]);
     let private = launch_plan(&support, "https://example.org", true).expect("private plan");
     assert_eq!(private.args, vec!["--private-window".to_string(), "https://example.org".to_string()]);

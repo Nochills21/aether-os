@@ -471,8 +471,10 @@ pub struct Policy {
     pub revoked: bool,
     pub key_id: String,
     pub signature: Option<String>,
-    /// Set by the management client after it verified the signature. This
-    /// console never verifies signatures itself, so it refuses anything else.
+    /// Set only in memory after this process verifies the signature against
+    /// the pinned management key. Never deserialize trust from the local
+    /// console file: that file is user-editable and is not an attestation.
+    #[serde(skip)]
     pub signature_verified_by: Option<String>,
 }
 

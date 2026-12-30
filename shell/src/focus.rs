@@ -5,8 +5,6 @@
 //! real notification store, theme, volume and windows. That keeps the rules
 //! testable and prevents a second source of truth for those settings.
 
-use std::collections::BTreeMap;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Notifications {
     All,

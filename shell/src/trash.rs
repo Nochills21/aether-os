@@ -11,7 +11,7 @@
 //! than copying and deleting behind the person's back.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +52,80 @@ fn encode_path(path: &Path) -> String {
     out
 }
 
+fn ensure_private_dir(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // chmod the opened directory inode so a path swap cannot redirect it
+        // to a symlink target between a metadata check and set_permissions.
+        let directory = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0o200000 | 0o400000) // O_DIRECTORY | O_NOFOLLOW
+            .open(path)?;
+        if !directory.metadata()?.is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} must be a real directory", path.display()),
+            ));
+        }
+        directory.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.file_type().is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} must be a real directory, not a symlink or special file", path.display()),
+            ));
+        }
+    }
+    Ok(())
+}
+
+const MAX_TRASHINFO_BYTES: u64 = 16 * 1024;
+
+fn read_trash_info(path: &Path) -> std::io::Result<String> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0o400000); // O_NOFOLLOW
+    }
+    #[cfg(not(unix))]
+    if fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "trash metadata symlinks are not followed",
+        ));
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "trash metadata is not a regular file",
+        ));
+    }
+    if metadata.len() > MAX_TRASHINFO_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "trash metadata exceeds 16 KB",
+        ));
+    }
+    let mut text = String::new();
+    file.take(MAX_TRASHINFO_BYTES + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_TRASHINFO_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "trash metadata exceeds 16 KB",
+        ));
+    }
+    Ok(text)
+}
+
 fn decode_path(text: &str) -> Option<PathBuf> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -87,6 +161,26 @@ impl Trash {
         Self { root }
     }
 
+    fn ensure_layout(&self) -> std::io::Result<()> {
+        if self.root.parent().is_none() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the filesystem root cannot be used as a trash directory",
+            ));
+        }
+        fs::create_dir_all(&self.root)?;
+        let root_meta = fs::symlink_metadata(&self.root)?;
+        if !root_meta.file_type().is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the trash root must be a real directory, not a symlink or special file",
+            ));
+        }
+        ensure_private_dir(&self.files_dir())?;
+        ensure_private_dir(&self.info_dir())?;
+        Ok(())
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -104,20 +198,34 @@ impl Trash {
     pub fn trash(&self, path: &Path) -> Result<PathBuf, String> {
         let original = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_err(|e| e.to_string())?.join(path) };
         let base = original.file_name().ok_or_else(|| "That item has no name.".to_string())?.to_string_lossy().to_string();
-        fs::create_dir_all(self.files_dir()).map_err(|e| format!("Could not create the trash folder: {e}"))?;
-        fs::create_dir_all(self.info_dir()).map_err(|e| format!("Could not create the trash folder: {e}"))?;
+        self.ensure_layout().map_err(|error| format!("Could not prepare the private trash folder: {error}"))?;
         // Claim a free name by creating its info file; two deletions of the same name get " 2", " 3" and so on.
         let (name, mut info_file) = {
             let mut attempt = 1u32;
             loop {
                 let candidate = if attempt == 1 { base.clone() } else { format!("{base} {attempt}") };
-                match fs::OpenOptions::new().write(true).create_new(true).open(self.info_dir().join(format!("{candidate}.trashinfo"))) {
+                let mut options = fs::OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                match options.open(self.info_dir().join(format!("{candidate}.trashinfo"))) {
                     Ok(file) => {
-                        if self.files_dir().join(&candidate).symlink_metadata().is_err() {
-                            break (candidate, file);
+                        match self.files_dir().join(&candidate).symlink_metadata() {
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                                break (candidate, file);
+                            }
+                            Ok(_) => {
+                                let _ = fs::remove_file(self.info_dir().join(format!("{candidate}.trashinfo")));
+                                attempt += 1;
+                            }
+                            Err(error) => {
+                                let _ = fs::remove_file(self.info_dir().join(format!("{candidate}.trashinfo")));
+                                return Err(format!("Could not inspect the trash destination: {error}"));
+                            }
                         }
-                        let _ = fs::remove_file(self.info_dir().join(format!("{candidate}.trashinfo")));
-                        attempt += 1;
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => attempt += 1,
                     Err(error) => return Err(format!("Could not record the deletion: {error}")),
@@ -136,7 +244,7 @@ impl Trash {
             return Err(format!("Could not record the deletion: {error}"));
         }
         let target = self.files_dir().join(&name);
-        if let Err(error) = fs::rename(&original, &target) {
+        if let Err(error) = rename_no_replace(&original, &target) {
             let _ = fs::remove_file(&info_path);
             return Err(error.to_string());
         }
@@ -146,12 +254,15 @@ impl Trash {
     /// Everything in the trash that has a readable record, newest first. An
     /// item without a record is not listed: it cannot be restored honestly.
     pub fn list(&self) -> Vec<Entry> {
+        if self.ensure_layout().is_err() {
+            return Vec::new();
+        }
         let Ok(read) = fs::read_dir(self.info_dir()) else { return Vec::new() };
         let mut entries = Vec::new();
         for item in read.flatten() {
             let file_name = item.file_name().to_string_lossy().to_string();
             let Some(name) = file_name.strip_suffix(".trashinfo") else { continue };
-            let Ok(text) = fs::read_to_string(item.path()) else { continue };
+            let Ok(text) = read_trash_info(&item.path()) else { continue };
             let (mut path, mut date) = (None, String::new());
             for line in text.lines() {
                 if let Some(value) = line.strip_prefix("Path=") {
@@ -178,25 +289,32 @@ impl Trash {
         if let Some(parent) = entry.original.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("Could not recreate the folder: {e}"))?;
         }
-        fs::rename(self.files_dir().join(&entry.name), &entry.original).map_err(|e| e.to_string())?;
+        rename_no_replace(&self.files_dir().join(&entry.name), &entry.original).map_err(|e| e.to_string())?;
         let _ = fs::remove_file(self.info_dir().join(format!("{}.trashinfo", entry.name)));
         Ok(entry.original)
     }
 
     /// Permanently remove one item.
     pub fn delete_forever(&self, name: &str) -> Result<(), String> {
+        self.ensure_layout().map_err(|error| format!("Could not access the private trash folder: {error}"))?;
         if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
             return Err("That is not a trash item name.".into());
         }
         let target = self.files_dir().join(name);
-        let result = match target.symlink_metadata() {
+        match target.symlink_metadata() {
             Ok(meta) if meta.is_dir() => fs::remove_dir_all(&target),
             Ok(_) => fs::remove_file(&target),
-            Err(_) => Ok(()),
-        };
-        result.map_err(|e| e.to_string())?;
-        let _ = fs::remove_file(self.info_dir().join(format!("{name}.trashinfo")));
-        Ok(())
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+        .map_err(|error| format!("Could not permanently remove {}: {error}", target.display()))?;
+
+        let info = self.info_dir().join(format!("{name}.trashinfo"));
+        match fs::remove_file(&info) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("The item is gone but its trash record could not be removed: {error}")),
+        }
     }
 
     /// Permanently remove everything. Returns how many items went.
@@ -216,6 +334,44 @@ impl Trash {
     }
 }
 
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "source path contains a NUL byte")
+        })?;
+        let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "destination path contains a NUL byte")
+        })?;
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("{} already exists", to.display()),
+            ));
+        }
+        std::fs::rename(from, to)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,6 +381,21 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("home")).unwrap();
         (base.join("home"), Trash::new(base.join("Trash")))
+    }
+
+    #[test]
+    fn rename_no_replace_preserves_an_existing_destination() {
+        let (home, _) = sandbox("rename-collision");
+        let source = home.join("source.txt");
+        let destination = home.join("destination.txt");
+        fs::write(&source, "source").unwrap();
+        fs::write(&destination, "keep this").unwrap();
+
+        let error = rename_no_replace(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&source).unwrap(), "source");
+        assert_eq!(fs::read_to_string(&destination).unwrap(), "keep this");
+        let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[test]
@@ -246,6 +417,78 @@ mod tests {
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn trash_directories_and_metadata_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let (home, trash) = sandbox("private-layout");
+        fs::create_dir_all(trash.files_dir()).unwrap();
+        fs::create_dir_all(trash.info_dir()).unwrap();
+        fs::set_permissions(trash.files_dir(), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(trash.info_dir(), fs::Permissions::from_mode(0o755)).unwrap();
+        let source = home.join("private.txt");
+        fs::write(&source, "private").unwrap();
+
+        trash.trash(&source).unwrap();
+
+        assert_eq!(fs::metadata(trash.files_dir()).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(trash.info_dir()).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(trash.info_dir().join("private.txt.trashinfo")).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trash_refuses_a_symlinked_metadata_directory() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("symlink-layout");
+        fs::create_dir_all(trash.files_dir()).unwrap();
+        let outside = home.parent().unwrap().join("outside-info");
+        fs::create_dir_all(&outside).unwrap();
+        symlink(&outside, trash.info_dir()).unwrap();
+
+        let source = home.join("private.txt");
+        fs::write(&source, "private").unwrap();
+        assert!(trash.trash(&source).is_err());
+        assert!(source.exists());
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        assert!(trash.list().is_empty());
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trash_listing_does_not_follow_metadata_symlinks() {
+        use std::os::unix::fs::symlink;
+        let (home, trash) = sandbox("info-symlink");
+        let source = home.join("visible.txt");
+        fs::write(&source, "visible").unwrap();
+        let moved = trash.trash(&source).unwrap();
+        let info = trash.info_dir().join("visible.txt.trashinfo");
+        fs::remove_file(&info).unwrap();
+        let external = home.parent().unwrap().join("external.txt");
+        fs::write(&external, "[Trash Info]\\nPath=/etc/shadow\\nDeletionDate=2026-12-23T00:00:00\\n").unwrap();
+        symlink(&external, &info).unwrap();
+
+        assert!(trash.list().is_empty(), "a metadata symlink is not a trash record");
+        assert!(moved.exists(), "the item remains safely in the trash");
+        assert!(fs::read_to_string(&external).unwrap().contains("Path=/etc/shadow"));
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn trash_listing_ignores_oversized_metadata() {
+        let (home, trash) = sandbox("info-oversized");
+        let source = home.join("visible.txt");
+        fs::write(&source, "visible").unwrap();
+        trash.trash(&source).unwrap();
+        let info = trash.info_dir().join("visible.txt.trashinfo");
+        fs::write(&info, "x".repeat(MAX_TRASHINFO_BYTES as usize + 1)).unwrap();
+
+        assert!(trash.list().is_empty(), "oversized metadata is ignored");
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
     #[test]
     fn same_name_twice_keeps_both() {
         let (home, trash) = sandbox("twice");
@@ -263,6 +506,20 @@ mod tests {
         assert!(blocked.contains("already in"), "{blocked}");
         assert_eq!(fs::read_to_string(&file).unwrap(), "one", "the restored file was not overwritten");
         assert_eq!(trash.list().len(), 1, "the blocked item is still in the trash");
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn permanent_delete_removes_only_the_record_when_item_is_already_missing() {
+        let (home, trash) = sandbox("delete-missing");
+        let file = home.join("missing.txt");
+        fs::write(&file, "data").unwrap();
+        trash.trash(&file).unwrap();
+        let stored = trash.files_dir().join("missing.txt");
+        fs::remove_file(&stored).unwrap();
+
+        assert!(trash.delete_forever("missing.txt").is_ok());
+        assert!(trash.info_dir().join("missing.txt.trashinfo").symlink_metadata().is_err());
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 

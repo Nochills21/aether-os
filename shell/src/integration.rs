@@ -511,17 +511,22 @@ pub fn self_test() -> i32 {
         for tool in Tool::ALL {
             runner.add(&format!("{} {}", tool.program(), tool.args().join(" ")), 0, "1.0\n");
         }
-        runner.add("nmcli radio wifi on", 0, "");
-        runner.add("bluetoothctl power off", 0, "");
-        runner.add("powerprofilesctl set power-saver", 0, "");
         let map = Integration::probe(runner.clone());
+        // Non-root sessions correctly elevate mutations through pkexec. Script
+        // that exact fixed argv rather than accidentally testing a root-only
+        // path on CI.
+        let elevated = !is_root() && map.available(Tool::Pkexec);
+        let prefix = if elevated { "pkexec " } else { "" };
+        runner.add(&format!("{prefix}nmcli radio wifi on"), 0, "");
+        runner.add(&format!("{prefix}bluetoothctl power off"), 0, "");
+        runner.add(&format!("{prefix}powerprofilesctl set power-saver"), 0, "");
         let before = runner.calls().len();
         let ok = map.run_action(Action::WifiOn);
-        checks.check("a Wi-Fi change runs nmcli with fixed arguments", ok.is_ok() && runner.calls().iter().any(|call| call == "nmcli radio wifi on"), format!("{ok:?} {:?}", runner.calls()));
+        checks.check("a Wi-Fi change runs nmcli with fixed arguments", ok.is_ok() && runner.calls().iter().any(|call| call == &format!("{prefix}nmcli radio wifi on")), format!("{ok:?} {:?}", runner.calls()));
         let ok = map.run_action(Action::BluetoothOff);
-        checks.check("a Bluetooth change runs bluetoothctl with fixed arguments", ok.is_ok() && runner.calls().iter().any(|call| call == "bluetoothctl power off"), format!("{ok:?}"));
+        checks.check("a Bluetooth change runs bluetoothctl with fixed arguments", ok.is_ok() && runner.calls().iter().any(|call| call == &format!("{prefix}bluetoothctl power off")), format!("{ok:?}"));
         let ok = map.run_action(Action::PowerSaver);
-        checks.check("a power profile change runs powerprofilesctl", ok.is_ok() && runner.calls().iter().any(|call| call == "powerprofilesctl set power-saver"), format!("{ok:?}"));
+        checks.check("a power profile change runs powerprofilesctl", ok.is_ok() && runner.calls().iter().any(|call| call == &format!("{prefix}powerprofilesctl set power-saver")), format!("{ok:?}"));
         let calls = runner.calls();
         checks.check("no action runs through a shell", !calls.iter().any(|call| call.contains("sh -c") || call.contains("bash -c") || call.contains("cmd /c")), format!("{calls:?}"));
         checks.check("no action carries a password or secret", !calls.iter().any(|call| call.to_lowercase().contains("password") || call.contains("secret")), format!("{calls:?}"));

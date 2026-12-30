@@ -288,7 +288,6 @@ pub fn draw(
     }
     if open_calendar {
         cmds.push(Cmd::ToggleCalendar(true));
-        cmds.push(Cmd::Open(crate::app::WindowId::Calendar));
     }
     if open_monitor {
         cmds.push(Cmd::Open(crate::app::WindowId::Monitor));
